@@ -252,6 +252,7 @@ export function validateExamEntryForm(input: {
   const rowErrors: Record<string, SubjectRowErrors> = {};
   const nonBlankRows = input.rows.filter(
     (r) =>
+      Boolean(r.subject_id) ||
       safeTrim(r.subject) !== '' ||
       safeTrim(r.total_q) !== '' ||
       safeTrim(r.correct) !== '' ||
@@ -262,32 +263,39 @@ export function validateExamEntryForm(input: {
 
   for (const row of rowsToValidate) {
     const rErr: SubjectRowErrors = {};
-    if (!safeTrim(row.subject)) {
-      rErr.subject = 'نام درس الزامی است';
+    const hasSubjectId = row.subject_id !== undefined && row.subject_id !== null && row.subject_id > 0;
+    if (!hasSubjectId && !safeTrim(row.subject)) {
+      rErr.subject = 'انتخاب یا وارد کردن نام درس الزامی است';
     }
 
-    const totalStr = safeTrim(row.total_q);
+    const totalStr = safeTrim(row.total_q)
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
     const totalNum = Number(totalStr);
     if (!totalStr) {
       rErr.total_q = 'الزامی';
-    } else if (Number.isNaN(totalNum) || totalNum < 1) {
+    } else if (Number.isNaN(totalNum) || !Number.isInteger(totalNum) || totalNum < 1) {
       rErr.total_q = 'حداقل ۱ سوال';
     }
 
-    const correctStr = safeTrim(row.correct);
-    const wrongStr = safeTrim(row.wrong);
+    const correctStr = safeTrim(row.correct)
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+    const wrongStr = safeTrim(row.wrong)
+      .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+      .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
     const correctNum = correctStr === '' ? 0 : Number(correctStr);
     const wrongNum = wrongStr === '' ? 0 : Number(wrongStr);
 
     if (correctStr === '') {
       rErr.correct = 'الزامی';
-    } else if (Number.isNaN(correctNum) || correctNum < 0) {
+    } else if (Number.isNaN(correctNum) || !Number.isInteger(correctNum) || correctNum < 0) {
       rErr.correct = 'نامعتبر';
     }
 
     if (wrongStr === '') {
       rErr.wrong = 'الزامی';
-    } else if (Number.isNaN(wrongNum) || wrongNum < 0) {
+    } else if (Number.isNaN(wrongNum) || !Number.isInteger(wrongNum) || wrongNum < 0) {
       rErr.wrong = 'نامعتبر';
     }
 

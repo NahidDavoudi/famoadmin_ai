@@ -17,6 +17,7 @@ import {
   Pencil,
   ListFilter,
   RefreshCw,
+  Database,
 } from 'lucide-react';
 import API from '../lib/api';
 import {
@@ -63,6 +64,7 @@ import { DataTable, type Column } from '../components/DataTable';
 import { ExamShareLinksModal } from '../components/ExamShareLinksModal';
 import { ExamCommentsSection } from '../components/ExamCommentsSection';
 import { EditExamResultModal } from '../components/EditExamResultModal';
+import { ExamStandardizeModal } from '../components/ExamStandardizeModal';
 import { JalaliDatePicker } from '../components/JalaliDatePicker';
 
 const EXAMS_LIST_SORT_CONFIG: TableSortConfig<ExamsListSortKey> = {
@@ -150,6 +152,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   // Edit Exam Result Modal state
   const [editingExam, setEditingExam] = useState<ExamListItem | null>(null);
   const [resolvingSubjectEdit, setResolvingSubjectEdit] = useState(false);
+  const [standardizeOpen, setStandardizeOpen] = useState(false);
 
   const [shareModalState, setShareModalState] = useState<{
     isOpen: boolean;
@@ -620,6 +623,10 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
         student_id: sub.student_id || details.student.id,
         file_id: sub.file_id ?? null,
         exam_date: sub.exam_date || currentExamDate,
+        exam_session_id: sub.exam_session_id ?? null,
+        exam_session_topic_id: sub.exam_session_topic_id ?? null,
+        subject_id: sub.subject_id ?? null,
+        topic_ids: sub.topic_ids || [],
         subject: sub.subject,
         chapter: sub.chapter ?? null,
         total_q: sub.total_q,
@@ -826,6 +833,17 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 <span>چاپ کارنامه</span>
               </ActionButton>
             </>
+          )}
+          {view !== 'details' && effectiveRole === 'admin' && (
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => setStandardizeOpen(true)}
+              icon={<Database className="w-4 h-4" />}
+              className="px-3.5 py-2"
+            >
+              <span>استانداردسازی داده‌های قبلی</span>
+            </ActionButton>
           )}
           {view !== 'details' && (
             <ActionButton
@@ -1162,9 +1180,20 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     cellClassName: 'min-w-0 whitespace-normal break-words',
                     cell: (row) => (
                       <div>
-                        <div className="font-bold text-slate-800">{row.subject}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-slate-800">{row.subject}</span>
+                          {row.subject_id ? (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                              #{toPersianDigits(row.subject_id)}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                              متنی
+                            </span>
+                          )}
+                        </div>
                         {row.chapter && (
-                          <div className="text-[11px] text-slate-500 line-clamp-1">
+                          <div className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
                             {row.chapter}
                           </div>
                         )}
@@ -2258,6 +2287,22 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
           exam={editingExam}
           onClose={() => setEditingExam(null)}
           onSuccess={handleEditSuccess}
+          showToast={showToast}
+        />
+      )}
+
+      {/* Legacy Exam Data Standardization Modal (admin only) */}
+      {effectiveRole === 'admin' && (
+        <ExamStandardizeModal
+          isOpen={standardizeOpen}
+          onClose={() => setStandardizeOpen(false)}
+          onStandardized={async () => {
+            if (view === 'list') {
+              await loadExamsList(listPage);
+            } else if (view === 'dates') {
+              await loadDates(monthFilter);
+            }
+          }}
           showToast={showToast}
         />
       )}

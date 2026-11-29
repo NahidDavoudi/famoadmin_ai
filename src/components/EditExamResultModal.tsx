@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Calculator,
   Calendar,
-  BookOpen,
   User,
   Wand2,
 } from 'lucide-react';
@@ -25,6 +24,10 @@ import type { ExamListItem, ToastType } from '../types';
 import { Modal } from './Modal';
 import { JalaliDatePicker } from './JalaliDatePicker';
 import { ActionButton, FieldError, getFieldClass } from './FormControls';
+import {
+  CurriculumSubjectPicker,
+  type CurriculumSelectionValue,
+} from './CurriculumSubjectPicker';
 
 export interface EditExamResultModalProps {
   isOpen: boolean;
@@ -43,6 +46,8 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
 }) => {
   const [form, setForm] = useState<ExamEditFormInput>({
     exam_date: '',
+    subject_id: null,
+    topic_ids: [],
     subject: '',
     chapter: '',
     total_q: '1',
@@ -51,6 +56,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
     skipped: '0',
     student_id: undefined,
   });
+  const [topicLabels, setTopicLabels] = useState<string[]>([]);
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -59,6 +65,8 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
     if (isOpen && exam) {
       setForm({
         exam_date: exam.exam_date || '',
+        subject_id: exam.subject_id ?? null,
+        topic_ids: Array.isArray(exam.topic_ids) ? exam.topic_ids : [],
         subject: exam.subject || '',
         chapter: exam.chapter || '',
         total_q: String(exam.total_q ?? 1),
@@ -67,6 +75,14 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
         skipped: String(exam.skipped ?? 0),
         student_id: exam.student_id,
       });
+      setTopicLabels(
+        exam.chapter
+          ? exam.chapter
+              .split(/\s*[|؛;]\s*/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : []
+      );
       setTouched(false);
       setServerError(null);
       setSaving(false);
@@ -85,6 +101,19 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
 
   const handleFieldChange = (field: keyof ExamEditFormInput, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
+    setTouched(true);
+    if (serverError) setServerError(null);
+  };
+
+  const handleCurriculumChange = (nextVal: CurriculumSelectionValue) => {
+    setForm((prev) => ({
+      ...prev,
+      subject_id: nextVal.subject_id,
+      topic_ids: nextVal.topic_ids,
+      subject: nextVal.subject,
+      chapter: nextVal.chapter,
+    }));
+    setTopicLabels(nextVal.topic_labels);
     setTouched(true);
     if (serverError) setServerError(null);
   };
@@ -257,68 +286,29 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
             <FieldError message={touched ? validation.errors.exam_date : undefined} />
           </div>
 
-          {/* Subject & Chapter */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label
-                  htmlFor="editExamSubject"
-                  className="text-xs font-bold text-slate-700 flex items-center gap-1"
-                >
-                  <BookOpen className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
-                  <span>
-                    نام درس <span className="text-red-500">*</span>
-                  </span>
-                </label>
-                <span
-                  dir="ltr"
-                  className={`text-[11px] tabular-nums ${
-                    form.subject.trim().length > 50 ? 'text-red-600 font-bold' : 'text-slate-400'
-                  }`}
-                >
-                  {form.subject.trim().length}/50
-                </span>
-              </div>
-              <input
-                id="editExamSubject"
-                type="text"
-                maxLength={60}
-                disabled={saving}
-                value={form.subject}
-                aria-invalid={Boolean(touched && validation.errors.subject)}
-                onChange={(e) => handleFieldChange('subject', e.target.value)}
-                placeholder="مثلاً: ریاضی"
-                className={getFieldClass(Boolean(touched && validation.errors.subject), 'py-2.5')}
-              />
-              <FieldError message={touched ? validation.errors.subject : undefined} />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label htmlFor="editExamChapter" className="text-xs font-bold text-slate-700">
-                  مبحث (اختیاری)
-                </label>
-                <span
-                  dir="ltr"
-                  className={`text-[11px] tabular-nums ${
-                    form.chapter.trim().length > 100 ? 'text-red-600 font-bold' : 'text-slate-400'
-                  }`}
-                >
-                  {form.chapter.trim().length}/100
-                </span>
-              </div>
-              <input
-                id="editExamChapter"
-                type="text"
-                maxLength={110}
-                disabled={saving}
-                value={form.chapter}
-                aria-invalid={Boolean(touched && validation.errors.chapter)}
-                onChange={(e) => handleFieldChange('chapter', e.target.value)}
-                placeholder="مثلاً: مشتق (در صورت خالی بودن null ذخیره می‌شود)"
-                className={getFieldClass(Boolean(touched && validation.errors.chapter), 'py-2.5')}
-              />
-              <FieldError message={touched ? validation.errors.chapter : undefined} />
+          {/* Standard Curriculum Subject & Topics Picker (subject_id + topic_ids) */}
+          <div className="space-y-1.5">
+            <CurriculumSubjectPicker
+              studentId={exam.student_id}
+              disabled={saving}
+              subjectInputId="editExamSubject"
+              chapterInputId="editExamChapter"
+              subjectError={touched ? validation.errors.subject : undefined}
+              chapterError={touched ? validation.errors.chapter : undefined}
+              value={{
+                subject_id: form.subject_id ?? null,
+                subject: form.subject,
+                topic_ids: form.topic_ids || [],
+                topic_labels: topicLabels,
+                chapter: form.chapter,
+              }}
+              onChange={handleCurriculumChange}
+            />
+            <div className="flex items-center justify-between text-[11px] text-slate-400 px-0.5">
+              <span>با انتخاب از درخت مباحث، شناسه درس و مبحث (ID) به‌صورت استاندارد ذخیره می‌شود.</span>
+              <span dir="ltr" className="tabular-nums">
+                {form.subject.trim().length}/128 · {form.chapter.trim().length}/255
+              </span>
             </div>
           </div>
 

@@ -14,6 +14,13 @@ import { formatGregorianToJalali } from './jalali';
 
 export interface SubjectDraft {
   id: string;
+  subject_id?: number | null;
+  topic_ids?: number[];
+  topic_labels?: string[];
+  exam_session_topic_id?: number | null;
+  auto_count?: number | null;
+  is_manual?: boolean;
+  origin?: 'shelf' | 'manual';
   subject: string;
   chapter: string;
   total_q: string;
@@ -93,9 +100,40 @@ export function normalizeExamSubject(sub: Partial<SubjectResult> | null | undefi
     percentage = Math.round((((correct * 3 - wrong) / (total_q * 3)) * 100) * 10) / 10;
   }
 
+  const rawTopicIds = Array.isArray(sub?.topic_ids)
+    ? sub.topic_ids
+        .map((id) => safeNumber(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    : undefined;
+
   return {
     ...sub,
     ...(sub?.id !== undefined && sub?.id !== null ? { id: safeNumber(sub.id) } : {}),
+    ...(sub?.exam_session_id !== undefined
+      ? {
+          exam_session_id:
+            sub.exam_session_id !== null && safeNumber(sub.exam_session_id) > 0
+              ? safeNumber(sub.exam_session_id)
+              : null,
+        }
+      : {}),
+    ...(sub?.exam_session_topic_id !== undefined
+      ? {
+          exam_session_topic_id:
+            sub.exam_session_topic_id !== null && safeNumber(sub.exam_session_topic_id) > 0
+              ? safeNumber(sub.exam_session_topic_id)
+              : null,
+        }
+      : {}),
+    ...(sub?.subject_id !== undefined
+      ? {
+          subject_id:
+            sub.subject_id !== null && safeNumber(sub.subject_id) > 0
+              ? safeNumber(sub.subject_id)
+              : null,
+        }
+      : {}),
+    ...(rawTopicIds !== undefined ? { topic_ids: rawTopicIds } : {}),
     subject: safeTrim(sub?.subject),
     chapter: sub?.chapter ? safeTrim(sub.chapter) : null,
     total_q,
@@ -704,6 +742,8 @@ export function calculateRawExamPercentagePreview(
 
 export interface ExamEditFormInput {
   exam_date: string;
+  subject_id?: number | null;
+  topic_ids?: number[];
   subject: string;
   chapter: string;
   total_q: string | number;
@@ -746,15 +786,17 @@ export function validateExamEditForm(input: ExamEditFormInput): {
   }
 
   const subject = safeTrim(input.subject);
-  if (!subject) {
-    errors.subject = 'نام درس نمی‌تواند خالی باشد';
-  } else if (subject.length > 50) {
-    errors.subject = 'نام درس نباید بیشتر از ۵۰ کاراکتر باشد';
+  const hasSubjectId =
+    input.subject_id !== undefined && input.subject_id !== null && Number(input.subject_id) >= 1;
+  if (!subject && !hasSubjectId) {
+    errors.subject = 'انتخاب یا وارد کردن نام درس الزامی است';
+  } else if (subject.length > 128) {
+    errors.subject = 'نام درس نباید بیشتر از ۱۲۸ کاراکتر باشد';
   }
 
   const chapter = safeTrim(input.chapter);
-  if (chapter.length > 100) {
-    errors.chapter = 'نام مبحث نباید بیشتر از ۱۰۰ کاراکتر باشد';
+  if (chapter.length > 255) {
+    errors.chapter = 'نام مبحث نباید بیشتر از ۲۵۵ کاراکتر باشد';
   }
 
   const totalQ = parseStrictInteger(input.total_q);
@@ -826,6 +868,17 @@ export function buildUpdateExamResultPayload(
     skipped: parseStrictInteger(input.skipped) ?? 0,
   };
 
+  if (input.subject_id !== undefined) {
+    const sid = parseStrictInteger(input.subject_id);
+    payload.subject_id = sid !== null && sid >= 1 ? sid : null;
+  }
+
+  if (input.topic_ids !== undefined) {
+    payload.topic_ids = Array.isArray(input.topic_ids)
+      ? Array.from(new Set(input.topic_ids.filter((id) => Number.isInteger(id) && id >= 1)))
+      : [];
+  }
+
   const studentId = parseStrictInteger(input.student_id);
   if (studentId !== null && studentId >= 1) {
     payload.student_id = studentId;
@@ -842,11 +895,31 @@ export function normalizeExamListItem(
   raw: Partial<ExamListItem> | Record<string, unknown> | null | undefined
 ): ExamListItem {
   const r = (raw || {}) as Partial<ExamListItem>;
+  const topicIds = Array.isArray(r.topic_ids)
+    ? r.topic_ids
+        .map((id) => safeNumber(id))
+        .filter((id) => Number.isInteger(id) && id > 0)
+    : [];
   return {
     id: safeNumber(r.id),
     student_id: safeNumber(r.student_id),
     file_id: r.file_id !== undefined && r.file_id !== null ? safeNumber(r.file_id) : null,
     exam_date: safeTrim(r.exam_date),
+    exam_session_id:
+      r.exam_session_id !== undefined && r.exam_session_id !== null && safeNumber(r.exam_session_id) > 0
+        ? safeNumber(r.exam_session_id)
+        : null,
+    exam_session_topic_id:
+      r.exam_session_topic_id !== undefined &&
+      r.exam_session_topic_id !== null &&
+      safeNumber(r.exam_session_topic_id) > 0
+        ? safeNumber(r.exam_session_topic_id)
+        : null,
+    subject_id:
+      r.subject_id !== undefined && r.subject_id !== null && safeNumber(r.subject_id) > 0
+        ? safeNumber(r.subject_id)
+        : null,
+    topic_ids: topicIds,
     subject: safeTrim(r.subject),
     chapter: safeTrim(r.chapter) || null,
     total_q: safeNumber(r.total_q),
@@ -940,6 +1013,8 @@ export function applyUpdatedExamRowToDetails(
             id: updatedExam.id,
             student_id: updatedExam.student_id,
             exam_date: updatedExam.exam_date,
+            subject_id: updatedExam.subject_id ?? s.subject_id ?? null,
+            topic_ids: updatedExam.topic_ids ?? s.topic_ids ?? [],
             subject: updatedExam.subject,
             chapter: updatedExam.chapter ?? null,
             total_q: updatedExam.total_q,

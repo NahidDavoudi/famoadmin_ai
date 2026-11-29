@@ -137,6 +137,10 @@ export interface SubjectResult {
   student_id?: number;
   file_id?: number | null;
   exam_date?: string;
+  exam_session_id?: number | null;
+  exam_session_topic_id?: number | null;
+  subject_id?: number | null;
+  topic_ids?: number[];
   subject: string;
   chapter?: string | null;
   total_q: number;
@@ -152,6 +156,10 @@ export interface ExamListItem {
   student_id: number;
   file_id?: number | null;
   exam_date: string; // YYYY-MM-DD (Gregorian ISO)
+  exam_session_id?: number | null;
+  exam_session_topic_id?: number | null;
+  subject_id?: number | null;
+  topic_ids?: number[];
   subject: string;
   chapter?: string | null;
   total_q: number;
@@ -223,6 +231,8 @@ export interface GetBlogPostsQuery {
 
 export interface UpdateExamResultRequest {
   exam_date?: string;
+  subject_id?: number | null;
+  topic_ids?: number[] | null;
   subject?: string;
   chapter?: string | null;
   total_q?: number;
@@ -267,6 +277,109 @@ export interface ExamComment {
   updated_at: string;
 }
 
+export interface LernitoShelf {
+  id: number;
+  account?: string | null;
+  lernito_id?: string | null;
+  title: string;
+  question_count: number;
+  is_active: boolean;
+  is_assigned?: boolean;
+  notes?: string | null;
+  updated_at?: string | null;
+}
+
+export interface GetLernitoShelvesQuery {
+  account?: string;
+  q?: string;
+  student_id?: number;
+  active_only?: boolean;
+  page?: number;
+  per_page?: number;
+}
+
+export type CurriculumNodeType =
+  | 'grade'
+  | 'field'
+  | 'lesson'
+  | 'book'
+  | 'chapter'
+  | 'subtopic'
+  | 'detail'
+  | string;
+
+export interface CurriculumNode {
+  id: number;
+  parent_id: number | null;
+  title: string;
+  node_type: CurriculumNodeType;
+  path_label: string;
+  subject_id?: number | null;
+  grade?: number | null;
+  field?: string | null;
+  has_children?: boolean;
+}
+
+export interface CurriculumAutocompleteQuery {
+  q?: string;
+  student_id?: number;
+  subject_id?: number;
+  parent_id?: number;
+  node_types?: string;
+  limit?: number;
+}
+
+export interface ExamSessionTopic {
+  id: number | null;
+  subject_id: number | null;
+  lesson: string;
+  topic_ids: number[];
+  topic: string | null;
+  topic_labels: string[];
+  auto_count: number;
+  final_count: number;
+  is_manual: boolean;
+  sort_order?: number;
+}
+
+export interface ExamSessionTopicUpdateItem {
+  subject_id?: number | null;
+  lesson?: string;
+  topic_ids?: number[];
+  topic?: string | null;
+  auto_count?: number;
+  final_count: number;
+  is_manual?: boolean;
+}
+
+export interface ExamSession {
+  id: number;
+  student_id: number;
+  shelf_id: number;
+  shelf_title?: string;
+  shelf_account?: string | null;
+  exam_date: string;
+  question_count?: number;
+  status?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  topics: ExamSessionTopic[];
+  results?: SubjectResult[];
+}
+
+export interface ExamEntrySubmitSubject {
+  subject_id?: number | null;
+  topic_ids?: number[];
+  exam_session_topic_id?: number | null;
+  subject?: string;
+  chapter?: string | null;
+  total_q: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  percentage?: number;
+}
+
 export interface ExamDetailsResponse {
   student: {
     id: number;
@@ -278,6 +391,7 @@ export interface ExamDetailsResponse {
   avg_percentage: number;
   subjects: SubjectResult[];
   comments?: ExamComment[];
+  exam_sessions?: ExamSession[];
 }
 
 export type ExamShareLinkStatus = 'active' | 'expired' | 'revoked';

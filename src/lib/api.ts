@@ -68,7 +68,20 @@ import type {
   TestimonialModerateInput,
   TestimonialBulkRejectInput,
   GetTestimonialsQuery,
+  LernitoShelf,
+  GetLernitoShelvesQuery,
+  ExamSession,
+  ExamSessionTopicUpdateItem,
+  CurriculumNode,
+  CurriculumAutocompleteQuery,
+  ExamEntrySubmitSubject,
 } from '../types';
+import {
+  extractListFromEnvelope,
+  normalizeCurriculumNode,
+  normalizeExamSession,
+  normalizeLernitoShelf,
+} from './exam-curriculum';
 import {
   buildAdmissionFormData,
   chunkBulkRejectIds,
@@ -1939,22 +1952,32 @@ class FamoApiClient {
 
   async getExamDetails(
     examDate: string,
-    studentId: number
+    studentId: number,
+    examSessionId?: number | null
   ): Promise<ApiEnvelope<ExamDetailsResponse>> {
     const query = new URLSearchParams({
       exam_date: examDate,
       student_id: String(studentId),
     });
+    if (examSessionId && examSessionId > 0) {
+      query.set('exam_session_id', String(examSessionId));
+    }
     const res = await this.requestJson<ExamDetailsResponse>(
       `/exams/details?${query.toString()}`,
       {},
       'خطا در بارگذاری جزئیات کارنامه'
     );
+    const rawSessions = Array.isArray(res.data?.exam_sessions)
+      ? res.data.exam_sessions.map((s) =>
+          normalizeExamSession(s as unknown as Record<string, unknown>)
+        )
+      : [];
     return {
       ...res,
       data: {
         ...normalizeExamDetails(res.data),
         comments: Array.isArray(res.data?.comments) ? res.data.comments : [],
+        exam_sessions: rawSessions,
       },
     };
   }
@@ -2016,6 +2039,17 @@ class FamoApiClient {
     const body: Record<string, unknown> = {};
     if (payload.exam_date !== undefined) {
       body.exam_date = safeTrim(payload.exam_date);
+    }
+    if (payload.subject_id !== undefined) {
+      body.subject_id =
+        payload.subject_id !== null && Number(payload.subject_id) >= 1
+          ? Number(payload.subject_id)
+          : null;
+    }
+    if (payload.topic_ids !== undefined) {
+      body.topic_ids = Array.isArray(payload.topic_ids)
+        ? payload.topic_ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id >= 1)
+        : null;
     }
     if (payload.subject !== undefined) {
       body.subject = safeTrim(payload.subject);
@@ -2376,9 +2410,10 @@ class FamoApiClient {
   async submitExamEntry(payload: {
     student_id: number;
     exam_date: string;
-    subjects: SubjectResult[];
-  }): Promise<ApiEnvelope<{ inserted: number }>> {
-    return this.requestJson<{ inserted: number }>(
+    exam_session_id?: number | null;
+    subjects: Array<SubjectResult | ExamEntrySubmitSubject>;
+  }): Promise<ApiEnvelope<{ inserted: number; exam_session_id?: number | null }>> {
+    return this.requestJson<{ inserted: number; exam_session_id?: number | null }>(
       '/exams',
       {
         method: 'POST',
@@ -2386,6 +2421,285 @@ class FamoApiClient {
       },
       'خطا در ثبت نتایج آزمون'
     );
+  }
+
+  // Lernito Shelves, Exam Sessions & Curriculum Tree (/api/v1/admin/lernito/shelves, /exam-sessions, /curriculum)
+  async getLernitoShelves(
+    params: GetLernitoShelvesQuery = {},
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ shelves: LernitoShelf[] }>> {
+    const query = new URLSearchParams({
+      page: String(Math.max(1, safeNumber(params.page, 1))),
+      per_page: String(Math.max(1, safeNumber(params.per_page, 30))),
+    });
+    if (safeTrim(params.account)) query.set('account', safeTrim(params.account));
+    if (safeTrim(params.q)) query.set('q', safeTrim(params.q));
+    if (params.student_id && params.student_id > 0) {
+      query.set('student_id', String(params.student_id));
+    }
+    if (params.active_only !== undefined) {
+      query.set('active_only', params.active_only ? 'true' : 'false');
+    }
+
+    const res = await this.requestJson<unknown>(
+      `/admin/lernito/shelves?${query.toString()}`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری لیست شلف‌های لرنیتو'
+    );
+
+    const rawList = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'shelves',
+      'items',
+      'rows',
+      'data',
+    ]);
+    return {
+      ...res,
+      data: {
+        shelves: rawList.map((item) => normalizeLernitoShelf(item)),
+      },
+    };
+  }
+
+  async getStudentShelves(studentId: number): Promise<ApiEnvelope<{ shelves: LernitoShelf[] }>> {
+    const res = await this.requestJson<unknown>(
+      `/students/${Number(studentId)}/shelves`,
+      {},
+      'خطا در بارگذاری شلف‌های منتسب به دانش‌آموز'
+    );
+    const rawList = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'shelves',
+      'items',
+      'assignments',
+    ]);
+    return {
+      ...res,
+      data: {
+        shelves: rawList.map((item) => ({
+          ...normalizeLernitoShelf(item),
+          is_assigned: true,
+        })),
+      },
+    };
+  }
+
+  async assignStudentShelf(
+    studentId: number,
+    shelfId: number,
+    notes?: string | null
+  ): Promise<ApiEnvelope<Record<string, unknown>>> {
+    return this.requestJson<Record<string, unknown>>(
+      `/students/${Number(studentId)}/shelves`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          shelf_id: Number(shelfId),
+          ...(notes !== undefined ? { notes: safeTrim(notes) || null } : {}),
+        }),
+      },
+      'خطا در انتساب شلف به دانش‌آموز'
+    );
+  }
+
+  async unassignStudentShelf(
+    studentId: number,
+    shelfId: number
+  ): Promise<ApiEnvelope<Record<string, unknown>>> {
+    return this.requestJson<Record<string, unknown>>(
+      `/students/${Number(studentId)}/shelves/${Number(shelfId)}`,
+      { method: 'DELETE' },
+      'خطا در حذف انتساب شلف از دانش‌آموز'
+    );
+  }
+
+  async getExamSessions(params: {
+    student_id?: number;
+    exam_date?: string;
+    shelf_id?: number;
+    page?: number;
+    per_page?: number;
+  } = {}): Promise<ApiEnvelope<{ sessions: ExamSession[] }>> {
+    const query = new URLSearchParams({
+      page: String(Math.max(1, safeNumber(params.page, 1))),
+      per_page: String(Math.max(1, safeNumber(params.per_page, 20))),
+    });
+    if (params.student_id && params.student_id > 0) {
+      query.set('student_id', String(params.student_id));
+    }
+    if (safeTrim(params.exam_date)) {
+      query.set('exam_date', safeTrim(params.exam_date));
+    }
+    if (params.shelf_id && params.shelf_id > 0) {
+      query.set('shelf_id', String(params.shelf_id));
+    }
+    const res = await this.requestJson<unknown>(
+      `/exam-sessions?${query.toString()}`,
+      {},
+      'خطا در بارگذاری جلسات آزمون'
+    );
+    const rawList = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'sessions',
+      'exam_sessions',
+      'items',
+    ]);
+    return {
+      ...res,
+      data: {
+        sessions: rawList.map((item) => normalizeExamSession(item)),
+      },
+    };
+  }
+
+  async createExamSession(payload: {
+    student_id: number;
+    shelf_id: number;
+    exam_date: string;
+  }): Promise<ApiEnvelope<ExamSession>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      '/exam-sessions',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          student_id: Number(payload.student_id),
+          shelf_id: Number(payload.shelf_id),
+          exam_date: safeTrim(payload.exam_date),
+        }),
+      },
+      'خطا در اتصال شلف لرنیتو به جلسه آزمون'
+    );
+    return {
+      ...res,
+      data: normalizeExamSession(res.data || {}),
+    };
+  }
+
+  async getExamSession(id: number): Promise<ApiEnvelope<ExamSession>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/exam-sessions/${Number(id)}`,
+      {},
+      'خطا در دریافت جزئیات جلسه آزمون'
+    );
+    return {
+      ...res,
+      data: normalizeExamSession(res.data || {}),
+    };
+  }
+
+  async updateExamSessionTopics(
+    id: number,
+    topics: ExamSessionTopicUpdateItem[]
+  ): Promise<ApiEnvelope<ExamSession>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/exam-sessions/${Number(id)}/topics`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ topics }),
+      },
+      'خطا در ذخیره ویرایش دروس و مباحث جلسه آزمون'
+    );
+    return {
+      ...res,
+      data: normalizeExamSession(res.data || { id }),
+    };
+  }
+
+  async recalculateExamSessionTopics(id: number): Promise<ApiEnvelope<ExamSession>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/exam-sessions/${Number(id)}/recalculate`,
+      { method: 'POST' },
+      'خطا در بازمحاسبه پیشنهادهای خودکار جلسه آزمون'
+    );
+    return {
+      ...res,
+      data: normalizeExamSession(res.data || { id }),
+    };
+  }
+
+  async autocompleteCurriculum(
+    params: CurriculumAutocompleteQuery = {},
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ nodes: CurriculumNode[] }>> {
+    const query = new URLSearchParams();
+    if (safeTrim(params.q)) query.set('q', safeTrim(params.q));
+    if (params.student_id && params.student_id > 0) {
+      query.set('student_id', String(params.student_id));
+    }
+    if (params.subject_id && params.subject_id > 0) {
+      query.set('subject_id', String(params.subject_id));
+    }
+    if (params.parent_id !== undefined && params.parent_id >= 0) {
+      query.set('parent_id', String(params.parent_id));
+    }
+    if (safeTrim(params.node_types)) {
+      query.set('node_types', safeTrim(params.node_types));
+    }
+    query.set('limit', String(Math.max(1, safeNumber(params.limit, 25))));
+
+    const res = await this.requestJson<unknown>(
+      `/curriculum/autocomplete?${query.toString()}`,
+      signal ? { signal } : {},
+      'خطا در جستجوی درخت مباحث استاندارد'
+    );
+    const rawList = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'items',
+      'nodes',
+      'results',
+      'topics',
+    ]);
+    return {
+      ...res,
+      data: {
+        nodes: rawList.map((n) => normalizeCurriculumNode(n)),
+      },
+    };
+  }
+
+  async getCurriculumNodes(
+    params: { parent_id?: number; student_id?: number; limit?: number } = {},
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ nodes: CurriculumNode[] }>> {
+    const query = new URLSearchParams({
+      parent_id: String(Math.max(0, safeNumber(params.parent_id, 0))),
+      limit: String(Math.max(1, safeNumber(params.limit, 50))),
+    });
+    if (params.student_id && params.student_id > 0) {
+      query.set('student_id', String(params.student_id));
+    }
+    const res = await this.requestJson<unknown>(
+      `/curriculum/nodes?${query.toString()}`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری درخت مباحث'
+    );
+    const rawList = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'nodes',
+      'items',
+      'children',
+    ]);
+    return {
+      ...res,
+      data: {
+        nodes: rawList.map((n) => normalizeCurriculumNode(n)),
+      },
+    };
+  }
+
+  async getCurriculumNodePath(id: number): Promise<ApiEnvelope<{ path: CurriculumNode[] }>> {
+    const res = await this.requestJson<unknown>(
+      `/curriculum/nodes/${Number(id)}/path`,
+      {},
+      'خطا در دریافت مسیر مبحث'
+    );
+    const rawList = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'path',
+      'nodes',
+      'items',
+    ]);
+    return {
+      ...res,
+      data: {
+        path: rawList.map((n) => normalizeCurriculumNode(n)),
+      },
+    };
   }
 
   // Files (/api/v1/files*)

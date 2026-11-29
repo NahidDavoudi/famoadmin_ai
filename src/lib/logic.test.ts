@@ -1246,7 +1246,7 @@ test('Exam result editing RBAC, digit normalization, validation, payload buildin
   const invalidFields = validateExamEditForm({
     exam_date: 'invalid-date',
     subject: '   ',
-    chapter: 'x'.repeat(101),
+    chapter: 'x'.repeat(256),
     total_q: '0',
     correct: '-1',
     wrong: '1.5',
@@ -1263,7 +1263,7 @@ test('Exam result editing RBAC, digit normalization, validation, payload buildin
 
   const longSubject = validateExamEditForm({
     exam_date: '2026-10-25',
-    subject: 'د'.repeat(51),
+    subject: 'د'.repeat(129),
     chapter: '',
     total_q: 20,
     correct: 16,
@@ -1285,9 +1285,11 @@ test('Exam result editing RBAC, digit normalization, validation, payload buildin
   assert.equal(validPersianInput.isValid, true);
   assert.equal(Object.keys(validPersianInput.errors).length, 0);
 
-  // 6. Payload builder omits `percentage`, converts digits, maps empty chapter -> null
+  // 6. Payload builder omits `percentage`, converts digits, maps empty chapter -> null, supports subject_id/topic_ids
   const payload = buildUpdateExamResultPayload({
     exam_date: '2026-10-25',
+    subject_id: 15,
+    topic_ids: [101, 102],
     subject: ' ریاضی ',
     chapter: '   ',
     total_q: '۲۰',
@@ -1298,6 +1300,8 @@ test('Exam result editing RBAC, digit normalization, validation, payload buildin
   });
   assert.deepEqual(payload, {
     exam_date: '2026-10-25',
+    subject_id: 15,
+    topic_ids: [101, 102],
     subject: 'ریاضی',
     chapter: null,
     total_q: 20,
