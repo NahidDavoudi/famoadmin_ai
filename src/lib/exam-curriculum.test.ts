@@ -14,6 +14,7 @@ import {
   normalizePersianText,
   parseTopicIds,
   sessionTopicsToSubjectDrafts,
+  syncRowsWithSavedSessionTopics,
 } from './exam-curriculum';
 
 test('parseTopicIds handles arrays, JSON strings, CSV strings, and object arrays', () => {
@@ -311,3 +312,85 @@ test('flattenCurriculumJsonTree and findBestCurriculumMatch match noisy Persian 
   );
   assert.equal(chip, 'دهم، فصل ۱، گفتار ۱');
 });
+
+test('syncRowsWithSavedSessionTopics remaps freshly inserted topic IDs and prevents stale FK 409 CONFLICT', () => {
+  const rows = [
+    {
+      id: 'row-1',
+      subject_id: 10,
+      topic_ids: [101],
+      topic_labels: ['دهم، فصل ۱'],
+      exam_session_topic_id: 9001, // old ID deleted by PUT /topics
+      subject: 'زیست‌شناسی',
+      chapter: 'دهم، فصل ۱',
+      total_q: '18',
+      correct: '14',
+      wrong: '2',
+      auto_count: 15,
+      is_manual: true,
+      origin: 'shelf' as const,
+    },
+    {
+      id: 'row-2',
+      subject_id: null,
+      topic_ids: [],
+      topic_labels: [],
+      exam_session_topic_id: 9002, // old ID not returned by server
+      subject: 'فیزیک',
+      chapter: '',
+      total_q: '10',
+      correct: '7',
+      wrong: '1',
+      auto_count: 0,
+      is_manual: true,
+      origin: 'manual' as const,
+    },
+  ];
+
+  // Server replaced old IDs 9001/9002 with fresh ID 9501 (only matching row-1)
+  const synced = syncRowsWithSavedSessionTopics(rows, [
+    {
+      id: 9501,
+      subject_id: 10,
+      lesson: 'زیست‌شناسی',
+      topic_ids: [101],
+      topic: 'دهم، فصل ۱',
+      topic_labels: ['دهم، فصل ۱'],
+      auto_count: 15,
+      final_count: 18,
+      is_manual: true,
+    },
+  ]);
+
+  assert.equal(synced[0].exam_session_topic_id, 9501);
+  assert.equal(synced[1].exam_session_topic_id, null);
+
+  // Also verify buildExamSubmitPayload strips exam_session_topic_id when no examSessionId is attached
+  const withoutSession = buildExamSubmitPayload({
+    studentId: 12,
+    examDate: '2026-11-29',
+    examSessionId: null,
+    rows: synced,
+  });
+  assert.equal(withoutSession.payload.exam_session_id, undefined);
+  assert.equal(withoutSession.payload.subjects[0].exam_session_topic_id, null);
+
+  // Verify mergeRecalculatedSessionTopics refreshes exam_session_topic_id on manual rows too
+  const merged = mergeRecalculatedSessionTopics(rows, [
+    {
+      id: 9601,
+      subject_id: 10,
+      lesson: 'زیست‌شناسی',
+      topic_ids: [101],
+      topic: 'دهم، فصل ۱',
+      topic_labels: ['دهم، فصل ۱'],
+      auto_count: 15,
+      final_count: 15,
+      is_manual: false,
+    },
+  ]);
+  assert.equal(merged[0].total_q, '18'); // manual edit preserved
+  assert.equal(merged[0].exam_session_topic_id, 9601); // FK refreshed!
+  assert.equal(merged[1].exam_session_topic_id, null); // unmatched manual row cleared!
+});
+

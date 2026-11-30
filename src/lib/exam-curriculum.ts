@@ -458,8 +458,12 @@ export function mergeRecalculatedSessionTopics(
     if (existing) {
       matchedCurrentIds.add(existing.id);
       if (existing.is_manual) {
-        // Never overwrite admin's manual edits during recalculate
-        merged.push(existing);
+        // Never overwrite admin's manual edits during recalculate,
+        // but ALWAYS refresh `exam_session_topic_id` so we never send a deleted FK ID.
+        merged.push({
+          ...existing,
+          exam_session_topic_id: topic.id ?? null,
+        });
         continue;
       }
       const chapterDisplay =
@@ -476,7 +480,7 @@ export function mergeRecalculatedSessionTopics(
             : chapterDisplay
               ? [chapterDisplay]
               : [],
-        exam_session_topic_id: topic.id ?? existing.exam_session_topic_id,
+        exam_session_topic_id: topic.id ?? null,
         subject: topic.lesson,
         chapter: chapterDisplay,
         total_q: nextCount > 0 ? String(nextCount) : existing.total_q,
@@ -512,7 +516,8 @@ export function mergeRecalculatedSessionTopics(
     }
   }
 
-  // Keep any purely manual rows added by the admin that aren't in the recalculated shelf topics
+  // Keep any purely manual rows added by the admin that aren't in the recalculated shelf topics,
+  // clearing any stale `exam_session_topic_id` that may have been replaced on the server.
   for (const row of currentRows) {
     if (matchedCurrentIds.has(row.id)) continue;
     if (row.is_manual || row.origin === 'manual') {
@@ -523,12 +528,73 @@ export function mergeRecalculatedSessionTopics(
         safeTrim(row.correct) !== '' ||
         safeTrim(row.wrong) !== '';
       if (hasContent) {
-        merged.push(row);
+        merged.push({
+          ...row,
+          exam_session_topic_id: null,
+        });
       }
     }
   }
 
   return merged;
+}
+
+/**
+ * Remaps `exam_session_topic_id` on form rows after `PUT /api/v1/exam-sessions/{id}/topics`
+ * replaces topic rows in the database. Any row that cannot be matched to a freshly returned
+ * topic ID gets `exam_session_topic_id: null` so `POST /api/v1/exams` never sends a deleted
+ * foreign-key ID (which causes MySQL 1452 -> HTTP 409 CONFLICT).
+ */
+export function syncRowsWithSavedSessionTopics(
+  rows: SubjectDraft[],
+  savedTopics: ExamSessionTopic[]
+): SubjectDraft[] {
+  const usedSavedIndices = new Set<number>();
+
+  const findMatchingSavedTopic = (row: SubjectDraft, activeIndex: number): ExamSessionTopic | null => {
+    const candidateAtPos = savedTopics[activeIndex];
+    if (candidateAtPos && !usedSavedIndices.has(activeIndex) && candidateAtPos.id) {
+      const sameSubjectId =
+        row.subject_id && candidateAtPos.subject_id && row.subject_id === candidateAtPos.subject_id;
+      const sameLesson =
+        normalizePersianText(row.subject) !== '' &&
+        normalizePersianText(row.subject) === normalizePersianText(candidateAtPos.lesson);
+      if (sameSubjectId || sameLesson) {
+        usedSavedIndices.add(activeIndex);
+        return candidateAtPos;
+      }
+    }
+
+    for (let i = 0; i < savedTopics.length; i++) {
+      if (usedSavedIndices.has(i)) continue;
+      const t = savedTopics[i];
+      if (!t.id) continue;
+      const sameSubjectId = row.subject_id && t.subject_id && row.subject_id === t.subject_id;
+      const sameLesson =
+        normalizePersianText(row.subject) !== '' &&
+        normalizePersianText(row.subject) === normalizePersianText(t.lesson);
+      if (sameSubjectId || sameLesson) {
+        usedSavedIndices.add(i);
+        return t;
+      }
+    }
+    return null;
+  };
+
+  let activeIdx = 0;
+  return rows.map((row) => {
+    const hasSubject = Boolean(row.subject_id) || safeTrim(row.subject) !== '';
+    const totalNorm = normalizeDigitsToEnglish(row.total_q);
+    if (!hasSubject && !totalNorm) {
+      return { ...row, exam_session_topic_id: null };
+    }
+    const matched = findMatchingSavedTopic(row, activeIdx);
+    activeIdx += 1;
+    return {
+      ...row,
+      exam_session_topic_id: matched?.id ?? null,
+    };
+  });
 }
 
 /**
@@ -611,7 +677,10 @@ export function buildExamSubmitPayload(input: {
       subject_id: row.subject_id && row.subject_id > 0 ? row.subject_id : null,
       topic_ids: cleanTopicIds,
       exam_session_topic_id:
-        row.exam_session_topic_id && row.exam_session_topic_id > 0
+        input.examSessionId &&
+        input.examSessionId > 0 &&
+        row.exam_session_topic_id &&
+        row.exam_session_topic_id > 0
           ? row.exam_session_topic_id
           : null,
       ...(cleanSubject ? { subject: cleanSubject } : {}),

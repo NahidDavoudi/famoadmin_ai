@@ -39,6 +39,7 @@ import {
   formatShelfJalaliDateTime,
   mergeRecalculatedSessionTopics,
   sessionTopicsToSubjectDrafts,
+  syncRowsWithSavedSessionTopics,
 } from '../lib/exam-curriculum';
 import {
   validateExamEntryForm,
@@ -200,6 +201,21 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     };
   }, [selectedStudent, gregorianDate]);
 
+  // If the admin changes the exam date after connecting a shelf session,
+  // detach the mismatched session so we never send a stale exam_session_id / topic FK.
+  useEffect(() => {
+    if (
+      activeSession &&
+      activeSession.exam_date &&
+      gregorianDate &&
+      activeSession.exam_date !== gregorianDate
+    ) {
+      setActiveSession(null);
+      setTopicsDirty(false);
+      setRows((prev) => prev.map((r) => ({ ...r, exam_session_topic_id: null })));
+    }
+  }, [gregorianDate, activeSession]);
+
   const filteredSuggestions = studentQuery.trim()
     ? students
         .filter((s) => {
@@ -301,6 +317,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         const updatePayload = buildSessionTopicsUpdatePayload(rows);
         if (updatePayload.topics.length > 0) {
           await API.updateExamSessionTopics(activeSession.id, updatePayload.topics);
+          setTopicsDirty(false);
         }
       }
       const res = await API.recalculateExamSessionTopics(activeSession.id);
@@ -488,45 +505,81 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         return;
       }
 
-      const { payload, invalidRowSubject } = buildExamSubmitPayload({
+      const preCheck = buildExamSubmitPayload({
         studentId: resolvedStudent.id,
         examDate: gregorianDate,
         examSessionId: activeSession?.id ?? null,
         rows,
       });
 
-      if (invalidRowSubject) {
+      if (preCheck.invalidRowSubject) {
         showToast(
-          `درس «${invalidRowSubject}»: مجموع پاسخ‌های صحیح و غلط بیشتر از کل سوالات است`,
+          `درس «${preCheck.invalidRowSubject}»: مجموع پاسخ‌های صحیح و غلط بیشتر از کل سوالات است`,
           'error'
         );
         return;
       }
 
-      if (payload.subjects.length === 0) {
+      if (preCheck.payload.subjects.length === 0) {
         showToast('لطفاً حداقل یک درس برای ثبت نتیجه وارد کنید', 'error');
         return;
       }
 
       setSubmitting(true);
       try {
-        // Persist manual edits to the linked exam session topics first if any were modified
+        // Persist manual edits to the linked exam session topics FIRST and remap
+        // fresh `exam_session_topic_id` values so POST /exams never sends deleted FK IDs (HTTP 409 CONFLICT).
+        let rowsForSubmit = rows;
         if (activeSession && topicsDirty) {
           const topicUpdate = buildSessionTopicsUpdatePayload(rows);
           if (topicUpdate.topics.length > 0) {
             try {
-              await API.updateExamSessionTopics(activeSession.id, topicUpdate.topics);
+              const savedRes = await API.updateExamSessionTopics(
+                activeSession.id,
+                topicUpdate.topics
+              );
+              let savedTopics = savedRes.data?.topics || [];
+              if (savedTopics.length === 0) {
+                try {
+                  const refreshed = await API.getExamSession(activeSession.id);
+                  savedTopics = refreshed.data?.topics || [];
+                } catch {
+                  savedTopics = [];
+                }
+              }
+              rowsForSubmit = syncRowsWithSavedSessionTopics(rows, savedTopics);
+              setRows(rowsForSubmit);
+              setActiveSession((prev) =>
+                prev ? { ...prev, topics: savedTopics.length > 0 ? savedTopics : prev.topics } : prev
+              );
+              setTopicsDirty(false);
             } catch {
-              // Non-blocking: still allow exam results save to succeed
+              // If saving edited topics fails, strip old topic FKs so POST /exams won't hit a stale FK conflict.
+              rowsForSubmit = rows.map((r) => ({ ...r, exam_session_topic_id: null }));
             }
           }
         }
 
-        await API.submitExamEntry(payload);
+        const { payload: finalPayload } = buildExamSubmitPayload({
+          studentId: resolvedStudent.id,
+          examDate: gregorianDate,
+          examSessionId: activeSession?.id ?? null,
+          rows: rowsForSubmit,
+        });
+
+        await API.submitExamEntry(finalPayload);
         resetForm();
         showToast(`نتایج آزمون برای «${resolvedStudent.name}» با موفقیت ثبت شد`, 'success');
       } catch (err) {
-        showToast((err as Error).message || 'خطا در ثبت نتایج آزمون', 'error');
+        const apiErr = err as Error & { status?: number; code?: string };
+        if (apiErr.status === 409 || apiErr.code === 'CONFLICT') {
+          showToast(
+            'تداخل در ثبت نتایج: ممکن است برای این دانش‌آموز در همین تاریخ درس تکراری وجود داشته باشد یا قبلاً نتیجه‌ای ثبت شده باشد. ردیف‌های درس را بررسی کنید یا شلف را مجدداً متصل کنید.',
+            'error'
+          );
+        } else {
+          showToast(apiErr.message || 'خطا در ثبت نتایج آزمون', 'error');
+        }
       } finally {
         setSubmitting(false);
       }
