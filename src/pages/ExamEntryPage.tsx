@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Loader2,
   Edit3,
+  Clock,
 } from 'lucide-react';
 import API from '../lib/api';
 import {
@@ -35,6 +36,7 @@ import {
 import {
   buildExamSubmitPayload,
   buildSessionTopicsUpdatePayload,
+  formatShelfJalaliDateTime,
   mergeRecalculatedSessionTopics,
   sessionTopicsToSubjectDrafts,
 } from '../lib/exam-curriculum';
@@ -844,9 +846,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                       {shelves.map((shelf) => {
                         const isConnected = activeSession?.shelf_id === shelf.id;
                         const isConnecting = connectingShelfId === shelf.id;
+                        const createdLabel = formatShelfJalaliDateTime(shelf.lernito_created_at);
                         return (
                           <div
                             key={shelf.id}
+                            data-testid={`lernito-shelf-card-${shelf.id}`}
                             className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition-all ${
                               isConnected
                                 ? 'border-emerald-400 bg-emerald-50/50 ring-1 ring-emerald-200'
@@ -855,10 +859,19 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                   : 'border-slate-200 bg-white hover:border-slate-300'
                             }`}
                           >
-                            <div className="space-y-1">
+                            <div className="space-y-1.5">
                               <div className="flex items-start justify-between gap-2">
-                                <div className="font-bold text-xs text-slate-800 leading-5 line-clamp-2">
-                                  {shelf.title}
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  {shelf.color && (
+                                    <span
+                                      aria-hidden="true"
+                                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
+                                      style={{ backgroundColor: shelf.color }}
+                                    />
+                                  )}
+                                  <div className="font-bold text-xs text-slate-800 leading-5 line-clamp-2">
+                                    {shelf.title}
+                                  </div>
                                 </div>
                                 <button
                                   type="button"
@@ -901,6 +914,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                   </span>
                                 )}
                               </div>
+                              {createdLabel && (
+                                <div className="flex items-center gap-1 text-[11px] text-slate-600 bg-slate-100/80 rounded-lg px-2 py-1 tabular-nums">
+                                  <Clock className="w-3 h-3 text-[#445D84] shrink-0" aria-hidden="true" />
+                                  <span className="text-slate-500">ساخت لرنیتو:</span>
+                                  <span className="font-semibold text-slate-700">{createdLabel}</span>
+                                </div>
+                              )}
                             </div>
 
                             <ActionButton

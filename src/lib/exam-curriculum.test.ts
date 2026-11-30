@@ -5,6 +5,7 @@ import {
   buildSessionTopicsUpdatePayload,
   findBestCurriculumMatch,
   flattenCurriculumJsonTree,
+  formatShelfJalaliDateTime,
   formatTopicChipLabel,
   mergeRecalculatedSessionTopics,
   normalizeCurriculumNode,
@@ -45,6 +46,31 @@ test('normalizeLernitoShelf normalizes flat and nested student assignment respon
   assert.equal(nested.title, 'شلف جامع تجربی');
   assert.equal(nested.question_count, 60);
   assert.equal(nested.is_assigned, true);
+
+  const liveShape = normalizeLernitoShelf({
+    id: 325,
+    lernito_id: '6b09a3d7a9daacee2fe29599',
+    account: 'motevasete1',
+    name: 'زهرا ۳ باره',
+    color: '#cddc39',
+    record_count: 5,
+    is_active: true,
+    is_assigned: false,
+    missing_since: null,
+    lernito_created_at: '2026-11-27 15:37:59',
+    lernito_modified_at: '2026-11-27 15:37:59',
+    last_synced_at: '2026-11-29 18:21:14',
+  });
+  assert.equal(liveShape.id, 325);
+  assert.equal(liveShape.title, 'زهرا ۳ باره');
+  assert.equal(liveShape.question_count, 5);
+  assert.equal(liveShape.color, '#cddc39');
+  assert.equal(liveShape.lernito_created_at, '2026-11-27 15:37:59');
+  assert.equal(liveShape.lernito_modified_at, '2026-11-27 15:37:59');
+  assert.equal(liveShape.last_synced_at, '2026-11-29 18:21:14');
+
+  const formattedCreated = formatShelfJalaliDateTime(liveShape.lernito_created_at);
+  assert.ok(formattedCreated && formattedCreated.includes('آذر') && formattedCreated.includes('۱۵:۳۷'));
 });
 
 test('normalizeExamSession and sessionTopicsToSubjectDrafts map auto suggestions and existing scores', () => {

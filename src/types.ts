@@ -282,10 +282,15 @@ export interface LernitoShelf {
   account?: string | null;
   lernito_id?: string | null;
   title: string;
+  color?: string | null;
   question_count: number;
   is_active: boolean;
   is_assigned?: boolean;
+  missing_since?: string | null;
   notes?: string | null;
+  lernito_created_at?: string | null;
+  lernito_modified_at?: string | null;
+  last_synced_at?: string | null;
   updated_at?: string | null;
 }
 

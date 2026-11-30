@@ -15,6 +15,7 @@ import {
   safeTrim,
   type SubjectDraft,
 } from './exam-math';
+import { formatJalaliLong, toPersianDigits } from './jalali';
 
 /**
  * Extracts an array from heterogeneous API response envelopes
@@ -86,7 +87,7 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
     safeTrim(src.title ?? src.name ?? src.shelf_title ?? src.label) ||
     (id > 0 ? `شلف #${id}` : 'شلف بدون عنوان');
   const questionCount = safeNumber(
-    src.question_count ?? src.questions_count ?? src.total_questions ?? src.count,
+    src.record_count ?? src.question_count ?? src.questions_count ?? src.total_questions ?? src.count,
     0
   );
   const rawActive = src.is_active ?? src.active;
@@ -103,17 +104,42 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
     rawAssigned === 'true' ||
     Boolean(src.assigned_at);
 
+  const lernitoCreatedAt = safeTrim(src.lernito_created_at ?? src.created_at) || null;
+  const lernitoModifiedAt = safeTrim(src.lernito_modified_at) || null;
+  const lastSyncedAt = safeTrim(src.last_synced_at ?? src.synced_at) || null;
+
   return {
     id,
     account: safeTrim(src.account ?? src.lernito_account) || null,
     lernito_id: safeTrim(src.lernito_id ?? src.external_id) || null,
     title,
+    color: safeTrim(src.color) || null,
     question_count: Math.max(0, questionCount),
     is_active: isActive,
     is_assigned: isAssigned,
+    missing_since: safeTrim(src.missing_since) || null,
     notes: safeTrim(src.notes) || null,
-    updated_at: safeTrim(src.updated_at ?? src.synced_at ?? src.created_at) || null,
+    lernito_created_at: lernitoCreatedAt,
+    lernito_modified_at: lernitoModifiedAt,
+    last_synced_at: lastSyncedAt,
+    updated_at:
+      safeTrim(src.lernito_modified_at ?? src.last_synced_at ?? src.updated_at ?? src.synced_at ?? src.created_at) ||
+      null,
   };
+}
+
+/**
+ * Formats a Lernito SQL/ISO datetime string (e.g. "2026-11-27 15:37:59")
+ * into a concise Persian Jalali date + time label (e.g. "۶ آذر ۱۴۰۵ · ۱۵:۳۷").
+ */
+export function formatShelfJalaliDateTime(dateStr?: string | null): string | null {
+  const clean = safeTrim(dateStr);
+  if (!clean) return null;
+  const jalaliDate = formatJalaliLong(clean);
+  if (!jalaliDate || jalaliDate === '-') return null;
+  const timeMatch = clean.match(/[ T](\d{2}:\d{2})/);
+  const timePart = timeMatch ? ` · ${timeMatch[1]}` : '';
+  return toPersianDigits(`${jalaliDate}${timePart}`);
 }
 
 /**
@@ -222,13 +248,17 @@ export function normalizeExamSessionTopic(
       ? safeNumber(subjectIdRaw)
       : null;
 
-  const lesson = safeTrim(r.lesson ?? r.subject ?? r.subject_name ?? r.lesson_title);
+  const lesson = safeTrim(
+    r.lesson ?? r.subject ?? r.subject_title ?? r.subject_name ?? r.lesson_title
+  );
   const topicIds = parseTopicIds(r.topic_ids ?? r.topics);
   const topicText = safeTrim(r.topic ?? r.chapter ?? r.topic_label ?? r.topics_text) || null;
 
   let topicLabels: string[] = [];
   if (Array.isArray(r.topic_labels)) {
     topicLabels = (r.topic_labels as unknown[]).map((x) => safeTrim(x)).filter(Boolean);
+  } else if (Array.isArray(r.topic_titles)) {
+    topicLabels = (r.topic_titles as unknown[]).map((x) => safeTrim(x)).filter(Boolean);
   } else if (Array.isArray(r.topics)) {
     topicLabels = (r.topics as unknown[])
       .map((t) => {
