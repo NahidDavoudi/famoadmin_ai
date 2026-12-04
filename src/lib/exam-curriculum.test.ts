@@ -394,3 +394,116 @@ test('syncRowsWithSavedSessionTopics remaps freshly inserted topic IDs and preve
   assert.equal(merged[1].exam_session_topic_id, null); // unmatched manual row cleared!
 });
 
+test('merged_sources parses cleanly from backend topics and formats readable Persian summaries', async () => {
+  const {
+    normalizeExamSessionTopic,
+    formatMergedSourcesSummary,
+    mergeSubjectDraftRows,
+  } = await import('./exam-curriculum');
+
+  const topic = normalizeExamSessionTopic({
+    id: 501,
+    subject_id: 20,
+    lesson: 'ریاضی',
+    topic_ids: [201],
+    topic_labels: ['دهم، فصل ۱، درس ۲'],
+    auto_count: 15,
+    final_count: 15,
+    is_manual: false,
+    merged_sources: [
+      { subject_id: 14, lesson: 'حسابان', count: 3 },
+      { subject_id: 15, lesson: 'هندسه', count: 2 },
+    ],
+  });
+
+  assert.deepEqual(topic.merged_sources, [
+    { subject_id: 14, lesson: 'حسابان', count: 3 },
+    { subject_id: 15, lesson: 'هندسه', count: 2 },
+  ]);
+  assert.equal(formatMergedSourcesSummary(topic.merged_sources), 'شامل ۳ سوال حسابان و ۲ سوال هندسه');
+  assert.equal(
+    formatMergedSourcesSummary([
+      { subject_id: 14, lesson: 'حسابان', count: 3 },
+      { subject_id: 15, lesson: 'هندسه', count: 2 },
+      { subject_id: 16, lesson: 'گسسته', count: 1 },
+    ]),
+    'شامل ۳ سوال حسابان، ۲ سوال هندسه و ۱ سوال گسسته'
+  );
+
+  // Convert to drafts and verify merged_sources carries through
+  const drafts = sessionTopicsToSubjectDrafts([topic]);
+  assert.equal(drafts[0].merged_sources?.length, 2);
+
+  // Manual row merge keeps target topics by default, sums question counts, and records merged_sources
+  const rows = [
+    {
+      id: 'r1',
+      subject_id: 20,
+      topic_ids: [201],
+      topic_labels: ['فصل ۱، درس ۲'],
+      exam_session_topic_id: 501,
+      subject: 'ریاضی',
+      chapter: 'فصل ۱، درس ۲',
+      total_q: '10',
+      correct: '8',
+      wrong: '1',
+      auto_count: 10,
+      is_manual: false,
+      origin: 'shelf' as const,
+      merged_sources: [],
+    },
+    {
+      id: 'r2',
+      subject_id: 14,
+      topic_ids: [301],
+      topic_labels: ['فصل ۲ حسابان'],
+      exam_session_topic_id: 502,
+      subject: 'حسابان',
+      chapter: 'فصل ۲ حسابان',
+      total_q: '3',
+      correct: '2',
+      wrong: '0',
+      auto_count: 3,
+      is_manual: false,
+      origin: 'shelf' as const,
+      merged_sources: [],
+    },
+    {
+      id: 'r3',
+      subject_id: 15,
+      topic_ids: [401],
+      topic_labels: ['فصل ۱ هندسه'],
+      exam_session_topic_id: 503,
+      subject: 'هندسه',
+      chapter: 'فصل ۱ هندسه',
+      total_q: '2',
+      correct: '1',
+      wrong: '1',
+      auto_count: 2,
+      is_manual: false,
+      origin: 'shelf' as const,
+      merged_sources: [],
+    },
+  ];
+
+  const mergedDefault = mergeSubjectDraftRows(rows, ['r1', 'r2', 'r3'], 'r1', false);
+  assert.equal(mergedDefault.length, 1);
+  assert.equal(mergedDefault[0].subject, 'ریاضی');
+  assert.equal(mergedDefault[0].total_q, '15');
+  assert.equal(mergedDefault[0].correct, '11');
+  assert.equal(mergedDefault[0].wrong, '2');
+  assert.deepEqual(mergedDefault[0].topic_ids, [201]); // borrowed topics NOT mixed in by default
+  assert.equal(mergedDefault[0].chapter, 'فصل ۱، درس ۲');
+  assert.equal(mergedDefault[0].is_manual, true);
+  assert.equal(
+    formatMergedSourcesSummary(mergedDefault[0].merged_sources),
+    'شامل ۳ سوال حسابان و ۲ سوال هندسه'
+  );
+
+  // When includeSecondaryTopics = true, secondary topic_ids and labels are appended
+  const mergedWithTopics = mergeSubjectDraftRows(rows, ['r1', 'r2'], 'r1', true);
+  assert.deepEqual(mergedWithTopics[0].topic_ids, [201, 301]);
+  assert.equal(mergedWithTopics[0].chapter, 'فصل ۱، درس ۲ | فصل ۲ حسابان');
+});
+
+

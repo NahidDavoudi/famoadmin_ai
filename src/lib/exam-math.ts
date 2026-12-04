@@ -3,6 +3,7 @@ import type {
   ExamComment,
   ExamDetailsResponse,
   ExamListItem,
+  ExamSessionTopicMergedSource,
   ExamShareLinkItem,
   ExamShareLinkStatus,
   ExamStudentSummary,
@@ -21,6 +22,7 @@ export interface SubjectDraft {
   auto_count?: number | null;
   is_manual?: boolean;
   origin?: 'shelf' | 'manual';
+  merged_sources?: ExamSessionTopicMergedSource[];
   subject: string;
   chapter: string;
   total_q: string;

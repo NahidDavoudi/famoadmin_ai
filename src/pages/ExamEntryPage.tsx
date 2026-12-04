@@ -19,6 +19,7 @@ import {
   Loader2,
   Edit3,
   Clock,
+  GitMerge,
 } from 'lucide-react';
 import API from '../lib/api';
 import {
@@ -36,8 +37,10 @@ import {
 import {
   buildExamSubmitPayload,
   buildSessionTopicsUpdatePayload,
+  formatMergedSourcesSummary,
   formatShelfJalaliDateTime,
   mergeRecalculatedSessionTopics,
+  mergeSubjectDraftRows,
   sessionTopicsToSubjectDrafts,
   syncRowsWithSavedSessionTopics,
 } from '../lib/exam-curriculum';
@@ -47,6 +50,7 @@ import {
 } from '../lib/form-validation';
 import type { ExamSession, LernitoShelf, Student, ToastType } from '../types';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { Modal } from '../components/Modal';
 import { ActionButton, FieldError, getFieldClass } from '../components/FormControls';
 import {
   CurriculumSubjectPicker,
@@ -98,6 +102,10 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const [topicsDirty, setTopicsDirty] = useState(false);
 
   const [rows, setRows] = useState<SubjectDraft[]>(() => [createEmptyRow()]);
+  const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
+  const [isMergeModalOpen, setIsMergeModalOpen] = useState(false);
+  const [mergeTargetId, setMergeTargetId] = useState<string>('');
+  const [mergeIncludeSecondaryTopics, setMergeIncludeSecondaryTopics] = useState(false);
   const [studentError, setStudentError] = useState<string | undefined>(undefined);
   const [rowErrors, setRowErrors] = useState<Record<string, SubjectRowErrors>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -389,12 +397,51 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
   const removeSubjectRow = (id: string) => {
     setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : [createEmptyRow()]));
+    setSelectedRowIds((prev) => prev.filter((rid) => rid !== id));
     if (activeSession) setTopicsDirty(true);
     setRowErrors((prev) => {
       const next = { ...prev };
       delete next[id];
       return next;
     });
+  };
+
+  const toggleRowSelected = (id: string) => {
+    setSelectedRowIds((prev) =>
+      prev.includes(id) ? prev.filter((rid) => rid !== id) : [...prev, id]
+    );
+  };
+
+  const validSelectedRows = useMemo(() => {
+    const idSet = new Set(selectedRowIds);
+    return rows.filter((r) => idSet.has(r.id));
+  }, [rows, selectedRowIds]);
+
+  const openMergeModal = () => {
+    if (validSelectedRows.length < 2) return;
+    setMergeTargetId(validSelectedRows[0].id);
+    setMergeIncludeSecondaryTopics(false);
+    setIsMergeModalOpen(true);
+  };
+
+  const handleConfirmMerge = () => {
+    if (validSelectedRows.length < 2 || !mergeTargetId) return;
+    const targetRow = validSelectedRows.find((r) => r.id === mergeTargetId);
+    setRows((prev) =>
+      mergeSubjectDraftRows(
+        prev,
+        validSelectedRows.map((r) => r.id),
+        mergeTargetId,
+        mergeIncludeSecondaryTopics
+      )
+    );
+    setSelectedRowIds([]);
+    setIsMergeModalOpen(false);
+    if (activeSession) setTopicsDirty(true);
+    showToast(
+      `${toPersianDigits(validSelectedRows.length)} ردیف در درس «${targetRow?.subject || 'مقصد'}» ادغام شد`,
+      'success'
+    );
   };
 
   const clearRowFieldError = (id: string, field: 'subject' | 'numeric') => {
@@ -476,6 +523,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setJMonth(tm);
     setJDay(td);
     setRows([createEmptyRow()]);
+    setSelectedRowIds([]);
+    setIsMergeModalOpen(false);
   }, []);
 
   const handleSubmit = useCallback(
@@ -1018,15 +1067,28 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
               </p>
             </div>
           </div>
-          <ActionButton
-            type="button"
-            cooldownMs={200}
-            onClick={addSubjectRow}
-            icon={<Plus className="w-4 h-4" />}
-            className="bg-white/20 hover:bg-white/30 text-white text-xs font-semibold px-3.5 py-2"
-          >
-            <span>افزودن درس</span>
-          </ActionButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {validSelectedRows.length >= 2 && (
+              <ActionButton
+                type="button"
+                cooldownMs={200}
+                onClick={openMergeModal}
+                icon={<GitMerge className="w-4 h-4" />}
+                className="bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold px-3.5 py-2 shadow-xs"
+              >
+                <span>ادغام {toPersianDigits(validSelectedRows.length)} ردیف</span>
+              </ActionButton>
+            )}
+            <ActionButton
+              type="button"
+              cooldownMs={200}
+              onClick={addSubjectRow}
+              icon={<Plus className="w-4 h-4" />}
+              className="bg-white/20 hover:bg-white/30 text-white text-xs font-semibold px-3.5 py-2"
+            >
+              <span>افزودن درس</span>
+            </ActionButton>
+          </div>
         </div>
 
         <form id="examEntryForm" noValidate onSubmit={handleSubmit} className="p-6 space-y-4">
@@ -1040,6 +1102,12 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
               const rErr = rowErrors[row.id] || {};
               const isAutoSuggested = row.origin === 'shelf' && !row.is_manual;
               const isEditedSuggestion = row.origin === 'shelf' && Boolean(row.is_manual);
+              const isSelectedForMerge = selectedRowIds.includes(row.id);
+              const mergedSummaryText = formatMergedSourcesSummary(row.merged_sources);
+              const hasBorrowedOnlyWithoutTopic =
+                Boolean(mergedSummaryText) &&
+                (!row.topic_ids || row.topic_ids.length === 0) &&
+                !row.chapter.trim();
 
               return (
                 <div
@@ -1048,9 +1116,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                   className={`subject-row rounded-2xl border p-4 flex items-start gap-3 transition-colors ${
                     Object.keys(rErr).length > 0
                       ? 'bg-red-50/20 border-red-300'
-                      : isAutoSuggested
-                        ? 'bg-emerald-50/25 border-emerald-200/80'
-                        : 'bg-slate-50/70 border-slate-200'
+                      : isSelectedForMerge
+                        ? 'bg-amber-50/40 border-amber-400 ring-1 ring-amber-300/60'
+                        : isAutoSuggested
+                          ? 'bg-emerald-50/25 border-emerald-200/80'
+                          : 'bg-slate-50/70 border-slate-200'
                   }`}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName !== 'BUTTON') {
@@ -1059,32 +1129,64 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                     }
                   }}
                 >
-                  <div className="w-8 h-8 rounded-xl bg-[#445D84] text-white font-bold text-xs flex items-center justify-center shrink-0 mt-6 tabular-nums">
-                    {toPersianDigits(idx + 1)}
+                  <div className="flex flex-col items-center gap-2 shrink-0 mt-5">
+                    <div className="w-8 h-8 rounded-xl bg-[#445D84] text-white font-bold text-xs flex items-center justify-center tabular-nums">
+                      {toPersianDigits(idx + 1)}
+                    </div>
+                    {rows.length >= 2 && (
+                      <label
+                        title="انتخاب برای ادغام در یک درس"
+                        className="inline-flex items-center justify-center cursor-pointer p-1 rounded-lg hover:bg-slate-200/70 transition-colors"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isSelectedForMerge}
+                          onChange={() => toggleRowSelected(row.id)}
+                          aria-label={`انتخاب ردیف ${idx + 1} برای ادغام`}
+                          className="w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+                        />
+                      </label>
+                    )}
                   </div>
 
                   <div className="flex-1 min-w-0 space-y-3">
-                    {/* Row provenance badge (auto suggestion vs manual edit vs manual add) */}
-                    {activeSession && (
+                    {/* Row provenance & merged-sources badges */}
+                    {(activeSession || mergedSummaryText) && (
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          {isAutoSuggested ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
-                              <Sparkles className="w-3 h-3" aria-hidden="true" />
-                              <span>پیشنهاد خودکار شلف</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {activeSession &&
+                            (isAutoSuggested ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
+                                <Sparkles className="w-3 h-3" aria-hidden="true" />
+                                <span>پیشنهاد خودکار شلف</span>
+                              </span>
+                            ) : isEditedSuggestion ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
+                                <Edit3 className="w-3 h-3" aria-hidden="true" />
+                                <span>ویرایش دستی (در بازمحاسبه حفظ می‌شود)</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700">
+                                <span>افزوده‌شده دستی</span>
+                              </span>
+                            ))}
+                          {mergedSummaryText && (
+                            <span
+                              data-testid={`merged-sources-badge-${idx}`}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200/80 tabular-nums"
+                            >
+                              <GitMerge className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>{mergedSummaryText}</span>
                             </span>
-                          ) : isEditedSuggestion ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
-                              <Edit3 className="w-3 h-3" aria-hidden="true" />
-                              <span>ویرایش دستی (در بازمحاسبه حفظ می‌شود)</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700">
-                              <span>افزوده‌شده دستی</span>
+                          )}
+                          {hasBorrowedOnlyWithoutTopic && (
+                            <span className="text-[11px] text-amber-700 font-medium">
+                              (سوالات از دروس هم‌ارز بوده؛ در صورت نیاز مبحث را انتخاب کنید)
                             </span>
                           )}
                         </div>
-                        {row.auto_count !== null &&
+                        {activeSession &&
+                          row.auto_count !== null &&
                           row.auto_count !== undefined &&
                           row.auto_count > 0 &&
                           String(row.auto_count) !== normalizeDigitsToEnglish(row.total_q) && (
@@ -1290,6 +1392,94 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={isMergeModalOpen}
+        onClose={() => setIsMergeModalOpen(false)}
+        title="ادغام ردیف‌های درس"
+        subtitle="تعداد سوالات ردیف‌های انتخاب‌شده در درس مقصد جمع می‌شود"
+        icon={<GitMerge className="w-5 h-5" />}
+        size="sm"
+        footer={
+          <div className="flex items-center gap-3">
+            <ActionButton
+              type="button"
+              onClick={handleConfirmMerge}
+              icon={<GitMerge className="w-4 h-4" />}
+              className="flex-1 py-2.5 px-4"
+            >
+              <span>ادغام در درس انتخاب‌شده</span>
+            </ActionButton>
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => setIsMergeModalOpen(false)}
+              className="py-2.5 px-5"
+            >
+              انصراف
+            </ActionButton>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-slate-700">درس مقصد را انتخاب کنید:</p>
+            <div className="space-y-2">
+              {validSelectedRows.map((row) => {
+                const isTarget = mergeTargetId === row.id;
+                return (
+                  <label
+                    key={row.id}
+                    className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                      isTarget
+                        ? 'bg-[#445D84]/5 border-[#445D84] text-[#344868]'
+                        : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <input
+                        type="radio"
+                        name="mergeTargetRow"
+                        checked={isTarget}
+                        onChange={() => setMergeTargetId(row.id)}
+                        className="text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold truncate">
+                          {row.subject || 'درس بدون عنوان'}
+                        </div>
+                        {row.chapter && (
+                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                            {row.chapter}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 tabular-nums shrink-0">
+                      {toPersianDigits(row.total_q || '0')} سوال
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={mergeIncludeSecondaryTopics}
+              onChange={(e) => setMergeIncludeSecondaryTopics(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+            />
+            <span>
+              مباحث ردیف‌های فرعی هم به درس مقصد اضافه شود{' '}
+              <span className="text-slate-500">
+                (پیشنهاد می‌شود خاموش بماند تا شماره فصل‌های درس‌های قرضی با درس مقصد قاطی نشود)
+              </span>
+            </span>
+          </label>
+        </div>
+      </Modal>
 
       <ConfirmModal
         isOpen={confirmClearOpen}

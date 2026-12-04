@@ -3,6 +3,7 @@ import type {
   ExamEntrySubmitSubject,
   ExamSession,
   ExamSessionTopic,
+  ExamSessionTopicMergedSource,
   ExamSessionTopicUpdateItem,
   LernitoShelf,
   SubjectResult,
@@ -291,6 +292,8 @@ export function normalizeExamSessionTopic(
   const isManual =
     r.is_manual === true || r.is_manual === 1 || r.is_manual === '1' || r.is_manual === 'true';
 
+  const mergedSources = parseMergedSources(r.merged_sources ?? r.merged_sources_json);
+
   return {
     id,
     subject_id: subjectId,
@@ -301,8 +304,66 @@ export function normalizeExamSessionTopic(
     auto_count: autoCount,
     final_count: finalCount,
     is_manual: isManual,
-    sort_order: safeNumber(r.sort_order, index),
+    sort_order: safeNumber(r.sort_order ?? r.display_order, index),
+    merged_sources: mergedSources,
   };
+}
+
+/**
+ * Safely parses `merged_sources` (array or JSON string) from backend `exam_session_topics`.
+ */
+export function parseMergedSources(raw: unknown): ExamSessionTopicMergedSource[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      return [];
+    }
+  } else {
+    return [];
+  }
+
+  const out: ExamSessionTopicMergedSource[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const lesson = safeTrim(obj.lesson ?? obj.subject ?? obj.title ?? obj.name);
+    const count = Math.max(0, safeNumber(obj.count ?? obj.question_count, 0));
+    if (!lesson || count <= 0) continue;
+    const sidRaw = obj.subject_id ?? obj.lesson_id;
+    const subjectId =
+      sidRaw !== undefined && sidRaw !== null && safeNumber(sidRaw) > 0
+        ? safeNumber(sidRaw)
+        : null;
+    out.push({ subject_id: subjectId, lesson, count });
+  }
+  return out;
+}
+
+/**
+ * Formats a concise Persian explanation for merged cross-field sources, e.g.
+ * "شامل ۳ سوال حسابان و ۲ سوال هندسه".
+ */
+export function formatMergedSourcesSummary(
+  sources?: ExamSessionTopicMergedSource[] | null
+): string {
+  if (!Array.isArray(sources) || sources.length === 0) return '';
+  const valid = sources.filter((s) => safeTrim(s.lesson) && s.count > 0);
+  if (valid.length === 0) return '';
+  const parts = valid.map(
+    (s) => `${toPersianDigits(s.count)} سوال ${safeTrim(s.lesson)}`
+  );
+  if (parts.length === 1) {
+    return `شامل ${parts[0]}`;
+  }
+  if (parts.length === 2) {
+    return `شامل ${parts[0]} و ${parts[1]}`;
+  }
+  return `شامل ${parts.slice(0, -1).join('، ')} و ${parts[parts.length - 1]}`;
 }
 
 /**
@@ -418,6 +479,7 @@ export function sessionTopicsToSubjectDrafts(
       auto_count: t.auto_count,
       is_manual: t.is_manual,
       origin: t.is_manual && t.auto_count === 0 ? 'manual' : 'shelf',
+      merged_sources: Array.isArray(t.merged_sources) ? [...t.merged_sources] : [],
     };
   });
 }
@@ -487,6 +549,7 @@ export function mergeRecalculatedSessionTopics(
         auto_count: topic.auto_count,
         is_manual: false,
         origin: 'shelf',
+        merged_sources: Array.isArray(topic.merged_sources) ? [...topic.merged_sources] : [],
       });
     } else {
       const chapterDisplay =
@@ -512,6 +575,7 @@ export function mergeRecalculatedSessionTopics(
         auto_count: topic.auto_count,
         is_manual: topic.is_manual,
         origin: topic.is_manual && topic.auto_count === 0 ? 'manual' : 'shelf',
+        merged_sources: Array.isArray(topic.merged_sources) ? [...topic.merged_sources] : [],
       });
     }
   }
@@ -537,6 +601,114 @@ export function mergeRecalculatedSessionTopics(
   }
 
   return merged;
+}
+
+/**
+ * Manually merges multiple selected `SubjectDraft` rows into a chosen target row.
+ * - Sums `total_q` (and `correct`/`wrong` when entered on absorbed rows).
+ * - Keeps ONLY the target row's topics by default (`includeSecondaryTopics = false`)
+ *   so borrowed subjects' chapters don't pollute the target subject's report card.
+ * - Appends absorbed rows into `merged_sources` for full transparency.
+ */
+export function mergeSubjectDraftRows(
+  rows: SubjectDraft[],
+  selectedRowIds: string[],
+  targetRowId: string,
+  includeSecondaryTopics = false
+): SubjectDraft[] {
+  const selectedSet = new Set(selectedRowIds);
+  if (selectedSet.size < 2 || !selectedSet.has(targetRowId)) {
+    return rows;
+  }
+
+  const target = rows.find((r) => r.id === targetRowId);
+  if (!target) return rows;
+
+  const secondaryRows = rows.filter((r) => selectedSet.has(r.id) && r.id !== targetRowId);
+  if (secondaryRows.length === 0) return rows;
+
+  const sumField = (getter: (r: SubjectDraft) => string): string => {
+    const involved = [target, ...secondaryRows];
+    const hasAny = involved.some((r) => normalizeDigitsToEnglish(getter(r)) !== '');
+    if (!hasAny) return '';
+    const sum = involved.reduce((acc, r) => {
+      const n = parseStrictInteger(getter(r));
+      return acc + (n !== null && n >= 0 ? n : 0);
+    }, 0);
+    return String(sum);
+  };
+
+  const mergedTopicIds = [...(target.topic_ids || [])];
+  const mergedTopicLabels = [...(target.topic_labels || [])];
+  const mergedChapters: string[] = safeTrim(target.chapter) ? [safeTrim(target.chapter)] : [];
+
+  if (includeSecondaryTopics) {
+    const seenIds = new Set(mergedTopicIds);
+    const seenLabels = new Set(mergedTopicLabels.map((l) => normalizePersianText(l)));
+    for (const sec of secondaryRows) {
+      for (const tid of sec.topic_ids || []) {
+        if (!seenIds.has(tid)) {
+          seenIds.add(tid);
+          mergedTopicIds.push(tid);
+        }
+      }
+      for (const lbl of sec.topic_labels || []) {
+        const norm = normalizePersianText(lbl);
+        if (norm && !seenLabels.has(norm)) {
+          seenLabels.add(norm);
+          mergedTopicLabels.push(lbl);
+        }
+      }
+      const ch = safeTrim(sec.chapter);
+      if (ch && !mergedChapters.some((c) => normalizePersianText(c) === normalizePersianText(ch))) {
+        mergedChapters.push(ch);
+      }
+    }
+  }
+
+  const sourceMap = new Map<string, ExamSessionTopicMergedSource>();
+  const addSource = (src: ExamSessionTopicMergedSource) => {
+    const label = safeTrim(src.lesson);
+    if (!label || src.count <= 0) return;
+    const key = src.subject_id ? `sid:${src.subject_id}` : `name:${normalizePersianText(label)}`;
+    const prev = sourceMap.get(key);
+    if (prev) {
+      prev.count += src.count;
+    } else {
+      sourceMap.set(key, { subject_id: src.subject_id ?? null, lesson: label, count: src.count });
+    }
+  };
+
+  for (const s of target.merged_sources || []) addSource(s);
+  for (const sec of secondaryRows) {
+    const secCount =
+      parseStrictInteger(sec.total_q) ?? (sec.auto_count && sec.auto_count > 0 ? sec.auto_count : 0);
+    const secExistingSources = sec.merged_sources || [];
+    const secBorrowedSum = secExistingSources.reduce((acc, s) => acc + s.count, 0);
+    const ownCount = Math.max(0, secCount - secBorrowedSum);
+    if (ownCount > 0 && safeTrim(sec.subject)) {
+      addSource({ subject_id: sec.subject_id ?? null, lesson: safeTrim(sec.subject), count: ownCount });
+    } else if (secCount > 0 && secExistingSources.length === 0 && safeTrim(sec.subject)) {
+      addSource({ subject_id: sec.subject_id ?? null, lesson: safeTrim(sec.subject), count: secCount });
+    }
+    for (const s of secExistingSources) addSource(s);
+  }
+
+  const updatedTarget: SubjectDraft = {
+    ...target,
+    total_q: sumField((r) => r.total_q),
+    correct: sumField((r) => r.correct),
+    wrong: sumField((r) => r.wrong),
+    topic_ids: mergedTopicIds,
+    topic_labels: mergedTopicLabels,
+    chapter: includeSecondaryTopics ? mergedChapters.join(' | ') : target.chapter,
+    merged_sources: Array.from(sourceMap.values()),
+    is_manual: true,
+  };
+
+  return rows
+    .filter((r) => !selectedSet.has(r.id) || r.id === targetRowId)
+    .map((r) => (r.id === targetRowId ? updatedTarget : r));
 }
 
 /**

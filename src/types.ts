@@ -334,6 +334,12 @@ export interface CurriculumAutocompleteQuery {
   limit?: number;
 }
 
+export interface ExamSessionTopicMergedSource {
+  subject_id: number | null;
+  lesson: string;
+  count: number;
+}
+
 export interface ExamSessionTopic {
   id: number | null;
   subject_id: number | null;
@@ -345,6 +351,7 @@ export interface ExamSessionTopic {
   final_count: number;
   is_manual: boolean;
   sort_order?: number;
+  merged_sources?: ExamSessionTopicMergedSource[];
 }
 
 export interface ExamSessionTopicUpdateItem {
