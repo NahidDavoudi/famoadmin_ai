@@ -18,6 +18,7 @@ import {
   ListFilter,
   RefreshCw,
   Database,
+  Award,
 } from 'lucide-react';
 import API from '../lib/api';
 import {
@@ -68,6 +69,8 @@ import { EditExamResultModal } from '../components/EditExamResultModal';
 import { ExamStandardizeModal } from '../components/ExamStandardizeModal';
 import { JalaliDatePicker } from '../components/JalaliDatePicker';
 import { PrintableTopicSummary } from '../components/PrintableTopicSummary';
+import { WeeklyRankingView } from '../components/WeeklyRankingView';
+import type { StudentDirectoryEntry } from '../lib/weekly-ranking';
 import {
   PRINT_MAIN_TABLE_TOPIC_MAX_WIDTH_PX,
   PRINT_TEACHER_CELL_TOPIC_MAX_WIDTH_PX,
@@ -96,18 +99,30 @@ const EXAM_STUDENTS_SORT_CONFIG: TableSortConfig<ExamStudentsSortKey> = {
   ],
 };
 
-function getInitialExamsViewFromUrl(): { view: ExamViewLevel; examDate: string | null } {
-  if (typeof window === 'undefined') return { view: 'dates', examDate: null };
+function getInitialExamsViewFromUrl(): {
+  view: ExamViewLevel;
+  examDate: string | null;
+  weekDate: string | null;
+} {
+  if (typeof window === 'undefined') return { view: 'dates', examDate: null, weekDate: null };
   const params = new URLSearchParams(window.location.search);
   const urlView = params.get('view');
   const urlExamDate = safeTrim(params.get('exam_date'));
+  const urlWeekDate = safeTrim(params.get('week_date'));
+  if (urlView === 'weekly_ranking') {
+    return {
+      view: 'weekly_ranking',
+      examDate: null,
+      weekDate: /^\d{4}-\d{2}-\d{2}$/.test(urlWeekDate) ? urlWeekDate : null,
+    };
+  }
   if (urlView === 'list') {
-    return { view: 'list', examDate: null };
+    return { view: 'list', examDate: null, weekDate: null };
   }
   if (urlView === 'students' && /^\d{4}-\d{2}-\d{2}$/.test(urlExamDate)) {
-    return { view: 'students', examDate: urlExamDate };
+    return { view: 'students', examDate: urlExamDate, weekDate: null };
   }
-  return { view: 'dates', examDate: null };
+  return { view: 'dates', examDate: null, weekDate: null };
 }
 
 interface ExamsPageProps {
@@ -116,7 +131,7 @@ interface ExamsPageProps {
   userRole?: UserRole | string;
 }
 
-type ExamViewLevel = 'dates' | 'students' | 'details' | 'list';
+type ExamViewLevel = 'dates' | 'students' | 'details' | 'list' | 'weekly_ranking';
 
 export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, userRole }) => {
   const effectiveRole = safeTrim(userRole || API.currentActorRole || 'admin').toLowerCase();
@@ -125,6 +140,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const initialUrlState = getInitialExamsViewFromUrl();
   const [view, setView] = useState<ExamViewLevel>(initialUrlState.view);
   const [selectedDate, setSelectedDate] = useState<string | null>(initialUrlState.examDate);
+  const [rankingWeekDate, setRankingWeekDate] = useState<string | null>(initialUrlState.weekDate);
   const [monthFilter, setMonthFilter] = useState('');
   const [loading, setLoading] = useState(true);
 
@@ -158,6 +174,9 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const [studentFilterOptions, setStudentFilterOptions] = useState<
     Array<{ id: number; name: string }>
   >([]);
+  const [studentDirectory, setStudentDirectory] = useState<Map<number, StudentDirectoryEntry>>(
+    () => new Map()
+  );
 
   // Edit Exam Result Modal state
   const [editingExam, setEditingExam] = useState<ExamListItem | null>(null);
@@ -174,26 +193,43 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const listSortRef = useRef<ReturnType<typeof useTableSort<ExamsListSortKey>> | null>(null);
   const studentsSortRef = useRef<ReturnType<typeof useTableSort<ExamStudentsSortKey>> | null>(null);
 
-  const syncExamsUrlMeta = useCallback((nextView: ExamViewLevel, examDate?: string | null) => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (nextView === 'list') {
-      params.set('view', 'list');
-      params.delete('exam_date');
-    } else if (nextView === 'students' && examDate) {
-      params.set('view', 'students');
-      params.set('exam_date', examDate);
-    } else if (nextView === 'dates') {
-      params.delete('view');
-      params.delete('exam_date');
-      params.delete('sort');
-      params.delete('order');
-      params.delete('page');
-    }
-    const qs = params.toString();
-    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
-    window.history.replaceState(window.history.state, '', nextUrl);
-  }, []);
+  const syncExamsUrlMeta = useCallback(
+    (nextView: ExamViewLevel, examDate?: string | null, weekDate?: string | null) => {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      if (nextView === 'weekly_ranking') {
+        params.set('view', 'weekly_ranking');
+        params.delete('exam_date');
+        params.delete('sort');
+        params.delete('order');
+        params.delete('page');
+        if (weekDate && /^\d{4}-\d{2}-\d{2}$/.test(weekDate)) {
+          params.set('week_date', weekDate);
+        } else {
+          params.delete('week_date');
+        }
+      } else if (nextView === 'list') {
+        params.set('view', 'list');
+        params.delete('exam_date');
+        params.delete('week_date');
+      } else if (nextView === 'students' && examDate) {
+        params.set('view', 'students');
+        params.set('exam_date', examDate);
+        params.delete('week_date');
+      } else if (nextView === 'dates') {
+        params.delete('view');
+        params.delete('exam_date');
+        params.delete('week_date');
+        params.delete('sort');
+        params.delete('order');
+        params.delete('page');
+      }
+      const qs = params.toString();
+      const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+      window.history.replaceState(window.history.state, '', nextUrl);
+    },
+    []
+  );
 
   const loadDates = useCallback(
     async (month = monthFilter) => {
@@ -223,6 +259,11 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
           setStudentFilterOptions(
             list.map((s) => ({ id: s.id, name: s.name }))
           );
+          const dir = new Map<number, StudentDirectoryEntry>();
+          for (const s of list) {
+            dir.set(s.id, { name: s.name, grade: s.grade, field: s.field });
+          }
+          setStudentDirectory(dir);
         }
       })
       .catch(() => {
@@ -468,9 +509,14 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   );
   studentsSortRef.current = studentsSortCtrl;
 
-  // Initial mount: restore view from URL (?view=list or ?view=students&exam_date=YYYY-MM-DD) or load dates
+  // Initial mount: restore view from URL (?view=list | ?view=weekly_ranking | ?view=students&exam_date=YYYY-MM-DD) or load dates
   useEffect(() => {
-    if (initialUrlState.view === 'list') {
+    if (initialUrlState.view === 'weekly_ranking') {
+      setLoading(false);
+      API.getExamDates()
+        .then((res) => setDates(res.data?.dates || []))
+        .catch(() => {});
+    } else if (initialUrlState.view === 'list') {
       setLoading(false);
       loadExamsList(listSortCtrl.page, {
         sort: listSortCtrl.sort,
@@ -508,6 +554,32 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
       order: listSortCtrl.order,
     });
   };
+
+  const handleOpenWeeklyRanking = (targetDate?: string | null) => {
+    setView('weekly_ranking');
+    setSelectedDate(null);
+    setDetails(null);
+    setLoading(false);
+    if (targetDate && /^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      setRankingWeekDate(targetDate);
+      syncExamsUrlMeta('weekly_ranking', null, targetDate);
+    } else {
+      syncExamsUrlMeta('weekly_ranking', null, rankingWeekDate);
+    }
+    if (dates.length === 0) {
+      API.getExamDates()
+        .then((res) => setDates(res.data?.dates || []))
+        .catch(() => {});
+    }
+  };
+
+  const handleWeeklyRankingDateChange = useCallback(
+    (weekStartIso: string) => {
+      setRankingWeekDate(weekStartIso);
+      syncExamsUrlMeta('weekly_ranking', null, weekStartIso);
+    },
+    [syncExamsUrlMeta]
+  );
 
   const handleSelectDate = async (examDate: string) => {
     await loadExamStudentsForDate(examDate, 1, {
@@ -807,9 +879,11 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
       ? 'آزمون‌های برگزار شده'
       : view === 'list'
         ? 'فهرست نتایج دروس آزمون‌ها'
-        : view === 'students'
-          ? `شرکت‌کنندگان آزمون ${formatJalaliLong(selectedDate)}`
-          : `نتایج ${details?.student?.name || ''} - آزمون ${formatJalaliLong(activeExamDate)}`;
+        : view === 'weekly_ranking'
+          ? 'رتبه‌بندی هفتگی نتایج آزمون'
+          : view === 'students'
+            ? `شرکت‌کنندگان آزمون ${formatJalaliLong(selectedDate)}`
+            : `نتایج ${details?.student?.name || ''} - آزمون ${formatJalaliLong(activeExamDate)}`;
 
   return (
     <div id="page-exams" className="space-y-6">
@@ -820,11 +894,11 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
             <span>{pageTitle}</span>
           </h1>
 
-          {(view === 'dates' || view === 'list') && (
+          {(view === 'dates' || view === 'list' || view === 'weekly_ranking') && (
             <div
               role="tablist"
               aria-label="حالت نمایش آزمون‌ها"
-              className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1"
+              className="inline-flex flex-wrap items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1"
             >
               <button
                 type="button"
@@ -853,11 +927,35 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 <ListFilter className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>فهرست ردیف‌های نتایج</span>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'weekly_ranking'}
+                onClick={() => handleOpenWeeklyRanking()}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  view === 'weekly_ranking'
+                    ? 'bg-[#445D84] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Award className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>رتبه‌بندی هفتگی و چاپ</span>
+              </button>
             </div>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          {view === 'students' && selectedDate && (
+            <ActionButton
+              type="button"
+              onClick={() => handleOpenWeeklyRanking(selectedDate)}
+              icon={<Award className="w-4 h-4" />}
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <span>رتبه‌بندی و چاپ این هفته</span>
+            </ActionButton>
+          )}
           {view === 'details' && details && (
             <>
               <ActionButton
@@ -885,7 +983,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               </ActionButton>
             </>
           )}
-          {view !== 'details' && effectiveRole === 'admin' && (
+          {view !== 'details' && view !== 'weekly_ranking' && effectiveRole === 'admin' && (
             <ActionButton
               type="button"
               variant="secondary"
@@ -896,7 +994,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               <span>استانداردسازی داده‌های قبلی</span>
             </ActionButton>
           )}
-          {view !== 'details' && (
+          {view !== 'details' && view !== 'weekly_ranking' && (
             <ActionButton
               type="button"
               variant="secondary"
@@ -914,7 +1012,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               <span>لینک‌های اشتراک کارنامه</span>
             </ActionButton>
           )}
-          {view !== 'dates' && view !== 'list' && (
+          {view !== 'dates' && view !== 'list' && view !== 'weekly_ranking' && (
             <ActionButton
               type="button"
               variant="secondary"
@@ -1609,6 +1707,14 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
             </div>
           )}
         </div>
+      ) : view === 'weekly_ranking' ? (
+        <WeeklyRankingView
+          examDates={dates}
+          studentDirectory={studentDirectory}
+          initialWeekDate={rankingWeekDate}
+          onWeekDateChange={handleWeeklyRankingDateChange}
+          showToast={showToast}
+        />
       ) : (
         details && (
           <div id="printable-report-card" className="w-full max-w-full">

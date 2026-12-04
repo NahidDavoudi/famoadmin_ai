@@ -155,7 +155,8 @@ body {
   #mainPanel > main,
   #mainPanel > main > div,
   #page-exams,
-  #printable-report-card {
+  #printable-report-card,
+  #printable-weekly-ranking {
     display: block !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -181,12 +182,15 @@ body {
     display: none !important;
   }
 
-  #printable-report-card * {
+  #printable-report-card *,
+  #printable-weekly-ranking * {
     max-width: 100% !important;
   }
 
   #printable-report-card .overflow-x-auto,
-  #printable-report-card .overflow-hidden {
+  #printable-report-card .overflow-hidden,
+  #printable-weekly-ranking .overflow-x-auto,
+  #printable-weekly-ranking .overflow-hidden {
     overflow: visible !important;
   }
 
@@ -196,10 +200,15 @@ body {
     white-space: nowrap !important;
   }
 
-  #printable-report-card table {
+  #printable-report-card table,
+  #printable-weekly-ranking table {
     width: 100% !important;
     border-collapse: collapse !important;
     table-layout: auto !important;
+  }
+
+  #printable-weekly-ranking thead {
+    display: table-header-group;
   }
 
   #printable-report-card th,
@@ -210,9 +219,22 @@ body {
     line-height: 1.35 !important;
   }
 
+  #printable-weekly-ranking th,
+  #printable-weekly-ranking td {
+    border: 1px solid #94a3b8 !important;
+    padding: 5px 8px !important;
+    font-size: 11.5px !important;
+    line-height: 1.45 !important;
+  }
+
   .print-avoid-break {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .print-page-break-before {
+    break-before: page;
+    page-break-before: always;
   }
 }
 

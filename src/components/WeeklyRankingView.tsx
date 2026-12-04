@@ -1,0 +1,555 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Award,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Printer,
+  RefreshCw,
+  Users,
+  X,
+} from 'lucide-react';
+import API from '../lib/api';
+import { formatGregorianToJalali, getTodayGregorianIso, toPersianDigits } from '../lib/jalali';
+import {
+  buildWeeklyRankingGroups,
+  formatGradePersianWord,
+  formatIranianWeekLabel,
+  formatRankingPercentage,
+  getIranianWeekRange,
+  groupExamDatesIntoWeeks,
+  shiftIsoDateByDays,
+  type StudentDirectoryEntry,
+  type WeeklyRankingGroup,
+} from '../lib/weekly-ranking';
+import type { ExamDateSummary, ExamListItem, ToastType } from '../types';
+import { ActionButton } from './FormControls';
+import { JalaliDatePicker } from './JalaliDatePicker';
+
+interface WeeklyRankingViewProps {
+  examDates: ExamDateSummary[];
+  studentDirectory: Map<number, StudentDirectoryEntry>;
+  initialWeekDate?: string | null;
+  onWeekDateChange?: (weekStart: string) => void;
+  showToast: (message: string, type?: ToastType) => void;
+}
+
+function getRankBadgeClass(rank: number): string {
+  if (rank === 1) {
+    return 'bg-amber-100 text-amber-900 border-amber-300';
+  }
+  if (rank === 2) {
+    return 'bg-slate-200/80 text-slate-800 border-slate-300';
+  }
+  if (rank === 3) {
+    return 'bg-orange-100 text-orange-900 border-orange-300';
+  }
+  return 'bg-slate-50 text-slate-700 border-slate-200';
+}
+
+export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
+  examDates,
+  studentDirectory,
+  initialWeekDate,
+  onWeekDateChange,
+  showToast,
+}) => {
+  const weekOptions = useMemo(() => groupExamDatesIntoWeeks(examDates), [examDates]);
+
+  const [selectedWeekStart, setSelectedWeekStart] = useState<string>(() => {
+    if (initialWeekDate && /^\d{4}-\d{2}-\d{2}$/.test(initialWeekDate)) {
+      return getIranianWeekRange(initialWeekDate).weekStart;
+    }
+    if (weekOptions.length > 0) {
+      return weekOptions[0].weekStart;
+    }
+    return getIranianWeekRange(getTodayGregorianIso()).weekStart;
+  });
+
+  const userPickedWeekRef = useRef(Boolean(initialWeekDate));
+
+  // If initialWeekDate prop updates (e.g. user clicked "رتبه‌بندی این هفته" from an exam date), sync it
+  useEffect(() => {
+    if (initialWeekDate && /^\d{4}-\d{2}-\d{2}$/.test(initialWeekDate)) {
+      const targetStart = getIranianWeekRange(initialWeekDate).weekStart;
+      userPickedWeekRef.current = true;
+      setSelectedWeekStart(targetStart);
+    }
+  }, [initialWeekDate]);
+
+  // If examDates load asynchronously and user hasn't explicitly picked a week, snap to latest week with exams
+  useEffect(() => {
+    if (!userPickedWeekRef.current && weekOptions.length > 0) {
+      setSelectedWeekStart(weekOptions[0].weekStart);
+    }
+  }, [weekOptions]);
+
+  const { weekStart, weekEnd } = useMemo(
+    () => getIranianWeekRange(selectedWeekStart),
+    [selectedWeekStart]
+  );
+
+  const weekLabel = useMemo(
+    () => formatIranianWeekLabel(weekStart, weekEnd),
+    [weekStart, weekEnd]
+  );
+
+  const [rows, setRows] = useState<ExamListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterGrade, setFilterGrade] = useState<string>('');
+  const [filterField, setFilterField] = useState<string>('');
+  const [pageBreakPerGroup, setPageBreakPerGroup] = useState(false);
+
+  const requestSeqRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const loadWeekRows = useCallback(
+    async (startIso: string, endIso: string) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      const reqId = ++requestSeqRef.current;
+
+      setLoading(true);
+      try {
+        const fetched = await API.getExamsForDateRange(startIso, endIso, controller.signal);
+        if (reqId !== requestSeqRef.current) return;
+        setRows(fetched);
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError' || reqId !== requestSeqRef.current) return;
+        showToast((err as Error)?.message || 'خطا در بارگذاری نتایج هفته', 'error');
+        setRows([]);
+      } finally {
+        if (reqId === requestSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [showToast]
+  );
+
+  useEffect(() => {
+    onWeekDateChange?.(weekStart);
+    loadWeekRows(weekStart, weekEnd);
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, [weekStart, weekEnd, loadWeekRows, onWeekDateChange]);
+
+  const allGroups = useMemo<WeeklyRankingGroup[]>(
+    () => buildWeeklyRankingGroups(rows, studentDirectory),
+    [rows, studentDirectory]
+  );
+
+  const availableGrades = useMemo(() => {
+    const grades = new Set<number>();
+    for (const g of allGroups) {
+      if (g.grade !== null) grades.add(g.grade);
+    }
+    return Array.from(grades).sort((a, b) => b - a);
+  }, [allGroups]);
+
+  const availableFields = useMemo(() => {
+    const fields = new Set<string>();
+    for (const g of allGroups) {
+      if (g.field) fields.add(g.field);
+    }
+    return Array.from(fields);
+  }, [allGroups]);
+
+  const visibleGroups = useMemo(() => {
+    return allGroups.filter((g) => {
+      if (filterGrade && String(g.grade ?? '') !== filterGrade) return false;
+      if (filterField && g.field !== filterField) return false;
+      return true;
+    });
+  }, [allGroups, filterGrade, filterField]);
+
+  const totalRankedStudents = useMemo(
+    () => visibleGroups.reduce((sum, g) => sum + g.students.length, 0),
+    [visibleGroups]
+  );
+
+  const handleSelectWeekStart = (isoDate: string) => {
+    userPickedWeekRef.current = true;
+    const range = getIranianWeekRange(isoDate);
+    setSelectedWeekStart(range.weekStart);
+  };
+
+  const handleShiftWeek = (deltaWeeks: number) => {
+    userPickedWeekRef.current = true;
+    setSelectedWeekStart((prev) => shiftIsoDateByDays(prev, deltaWeeks * 7));
+  };
+
+  const handlePrint = () => {
+    if (visibleGroups.length === 0) {
+      showToast('نتیجه‌ای برای چاپ در این هفته وجود ندارد', 'warning');
+      return;
+    }
+    window.print();
+  };
+
+  const hasCurrentWeekInDropdown = weekOptions.some((opt) => opt.weekStart === weekStart);
+
+  return (
+    <div id="printable-weekly-ranking" className="w-full max-w-full space-y-5">
+      {/* =====================================================================
+          1. INTERACTIVE SCREEN VIEW (Hidden during window.print())
+         ===================================================================== */}
+      <div className="no-print space-y-5">
+        {/* Controls & Week Selector Toolbar */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+            {/* Smart dropdown of weeks with exams */}
+            <div className="lg:col-span-5 space-y-1.5 min-w-0">
+              <label
+                htmlFor="weeklyRankingWeekSelect"
+                className="block text-xs font-bold text-slate-700"
+              >
+                انتخاب هفته (شنبه تا جمعه):
+              </label>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleShiftWeek(-1)}
+                  title="هفته قبل"
+                  aria-label="هفته قبل"
+                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-[#445D84] hover:text-[#445D84] transition-colors cursor-pointer shrink-0"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <select
+                  id="weeklyRankingWeekSelect"
+                  value={weekStart}
+                  onChange={(e) => handleSelectWeekStart(e.target.value)}
+                  className="w-full min-w-0 px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-800 font-bold focus:outline-none focus:border-[#445D84]"
+                >
+                  {!hasCurrentWeekInDropdown && (
+                    <option value={weekStart}>هفته {weekLabel}</option>
+                  )}
+                  {weekOptions.map((opt) => (
+                    <option key={opt.weekStart} value={opt.weekStart}>
+                      {opt.label}
+                      {opt.totalStudentEntries > 0
+                        ? ` (${toPersianDigits(opt.totalStudentEntries)} کارنامه)`
+                        : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => handleShiftWeek(1)}
+                  title="هفته بعد"
+                  aria-label="هفته بعد"
+                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-[#445D84] hover:text-[#445D84] transition-colors cursor-pointer shrink-0"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Jump to any date via Jalali picker */}
+            <div className="lg:col-span-4 space-y-1.5 min-w-0">
+              <label className="block text-xs font-bold text-slate-700">
+                یا انتخاب تاریخ دلخواه از هفته:
+              </label>
+              <JalaliDatePicker
+                value={weekStart}
+                onChange={(iso) => handleSelectWeekStart(iso)}
+              />
+            </div>
+
+            {/* Print & Refresh actions */}
+            <div className="lg:col-span-3 flex items-center justify-end gap-2">
+              <ActionButton
+                type="button"
+                variant="secondary"
+                loading={loading}
+                onClick={() => loadWeekRows(weekStart, weekEnd)}
+                icon={<RefreshCw className="w-4 h-4" />}
+                className="px-3 py-2 text-xs"
+                aria-label="بروزرسانی نتایج هفته"
+              >
+                <span>بروزرسانی</span>
+              </ActionButton>
+              <ActionButton
+                type="button"
+                disabled={loading || visibleGroups.length === 0}
+                onClick={handlePrint}
+                icon={<Printer className="w-4 h-4" />}
+                className="px-4 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <span>چاپ لیست رتبه‌بندی</span>
+              </ActionButton>
+            </div>
+          </div>
+
+          {/* Secondary Filter & Print Options Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="فیلتر پایه تحصیلی"
+                value={filterGrade}
+                onChange={(e) => setFilterGrade(e.target.value)}
+                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-[#445D84]"
+              >
+                <option value="">همه پایه‌ها</option>
+                {availableGrades.map((grade) => (
+                  <option key={grade} value={String(grade)}>
+                    پایه {formatGradePersianWord(grade)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="فیلتر رشته تحصیلی"
+                value={filterField}
+                onChange={(e) => setFilterField(e.target.value)}
+                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-[#445D84]"
+              >
+                <option value="">همه رشته‌ها</option>
+                {availableFields.map((field) => (
+                  <option key={field} value={field}>
+                    {field}
+                  </option>
+                ))}
+              </select>
+
+              {(filterGrade || filterField) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterGrade('');
+                    setFilterField('');
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>نمایش همه گروه‌ها</span>
+                </button>
+              )}
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={pageBreakPerGroup}
+                onChange={(e) => setPageBreakPerGroup(e.target.checked)}
+                className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+              />
+              <span>چاپ هر پایه و رشته در صفحه جداگانه</span>
+            </label>
+          </div>
+        </div>
+
+        {/* Week Summary Banner */}
+        <div className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#344868]">
+            <Calendar className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+            <span>هفته {weekLabel}</span>
+            <span className="text-xs font-medium text-slate-500 tabular-nums">
+              ({toPersianDigits(formatGregorianToJalali(weekStart))} تا{' '}
+              {toPersianDigits(formatGregorianToJalali(weekEnd))})
+            </span>
+          </div>
+          <div className="flex items-center gap-3 text-xs text-slate-600 tabular-nums">
+            <span className="inline-flex items-center gap-1">
+              <Award className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+              <span>
+                <strong className="text-slate-800">{toPersianDigits(visibleGroups.length)}</strong>{' '}
+                گروه پایه و رشته
+              </span>
+            </span>
+            <span className="text-slate-300">|</span>
+            <span className="inline-flex items-center gap-1">
+              <Users className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+              <span>
+                <strong className="text-slate-800">{toPersianDigits(totalRankedStudents)}</strong>{' '}
+                دانش‌آموز
+              </span>
+            </span>
+          </div>
+        </div>
+
+        {/* Content: Loading / Empty / Grouped Ranking Boards */}
+        {loading ? (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {[1, 2].map((n) => (
+              <div
+                key={n}
+                className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3"
+              >
+                <div className="h-6 w-48 rounded-lg bg-slate-200 animate-pulse" />
+                <div className="h-10 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-10 rounded-xl bg-slate-100 animate-pulse" />
+                <div className="h-10 rounded-xl bg-slate-100 animate-pulse" />
+              </div>
+            ))}
+          </div>
+        ) : visibleGroups.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-12 text-center">
+            <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3 text-slate-400">
+              <Award className="w-8 h-8" aria-hidden="true" />
+            </div>
+            <h3 className="text-base font-bold text-slate-700 mb-1.5">
+              نتیجه‌ای برای این هفته یافت نشد
+            </h3>
+            <p className="text-xs text-slate-500">
+              {allGroups.length > 0
+                ? 'با فیلترهای انتخاب‌شده گروهی باقی نماند؛ فیلتر پایه یا رشته را پاک کنید.'
+                : 'در بازه انتخاب‌شده آزمونی ثبت نشده است. از منوی بالا هفته دیگری را انتخاب کنید.'}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+            {visibleGroups.map((group) => (
+              <section
+                key={group.key}
+                className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"
+              >
+                <div className="px-4 py-3 bg-[#445D84]/5 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                  <h2 className="text-sm sm:text-base font-extrabold text-[#344868]">
+                    {group.title}
+                  </h2>
+                  <span className="text-xs font-bold text-[#445D84] bg-white border border-slate-200 rounded-lg px-2.5 py-0.5 tabular-nums shrink-0">
+                    {toPersianDigits(group.students.length)} نفر
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
+                        <th className="py-2.5 px-3 text-center w-20">رتبه</th>
+                        <th className="py-2.5 px-3 text-start">نام دانش‌آموز</th>
+                        <th className="py-2.5 px-3 text-center w-32">میانگین کل</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-sm">
+                      {group.students.map((st) => (
+                        <tr
+                          key={st.student_id}
+                          className="hover:bg-slate-50/80 transition-colors"
+                        >
+                          <td className="py-2.5 px-3 text-center tabular-nums">
+                            <span
+                              className={`inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-lg border text-xs font-extrabold ${getRankBadgeClass(
+                                st.rank
+                              )}`}
+                            >
+                              {toPersianDigits(st.rank)}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-semibold text-slate-800">
+                            {st.name}
+                          </td>
+                          <td className="py-2.5 px-3 text-center tabular-nums">
+                            <span
+                              dir="ltr"
+                              className={`inline-block font-extrabold text-sm ${
+                                st.avg_percentage >= 50 ? 'text-emerald-700' : 'text-red-600'
+                              }`}
+                            >
+                              {formatRankingPercentage(st.avg_percentage)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* =====================================================================
+          2. DEDICATED A4 PRINT SHEET (Pure HTML Tables - Strict 3 Columns)
+         ===================================================================== */}
+      {visibleGroups.length > 0 && (
+        <div className="print-only-sheet hidden print:block w-full text-slate-900" dir="rtl">
+          {/* Print Header Table */}
+          <table className="w-full border-collapse mb-4">
+            <tbody>
+              <tr>
+                <td className="border-2 border-slate-800 p-2.5 bg-slate-100 text-start w-2/3">
+                  <div className="text-[10px] font-bold text-slate-600">گروه آموزشی فامو</div>
+                  <div className="text-sm font-extrabold text-slate-900 mt-0.5">
+                    جدول رتبه‌بندی هفتگی نتایج آزمون
+                  </div>
+                </td>
+                <td className="border-2 border-slate-800 p-2.5 bg-slate-50 text-end w-1/3 align-middle">
+                  <div className="text-[11px] font-extrabold text-slate-900">
+                    هفته {weekLabel}
+                  </div>
+                  <div className="text-[10px] text-slate-600 tabular-nums mt-0.5">
+                    {toPersianDigits(formatGregorianToJalali(weekStart))} تا{' '}
+                    {toPersianDigits(formatGregorianToJalali(weekEnd))}
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          {/* Separated Tables per Grade & Field */}
+          {visibleGroups.map((group, groupIdx) => (
+            <section
+              key={group.key}
+              className={
+                pageBreakPerGroup && groupIdx > 0 ? 'print-page-break-before mb-5' : 'mb-5'
+              }
+            >
+              <div className="print-avoid-break flex items-center justify-between border border-b-0 border-slate-700 bg-slate-200 px-3 py-1.5">
+                <span className="text-xs font-extrabold text-slate-900">{group.title}</span>
+                <span className="text-[10.5px] font-bold text-slate-700 tabular-nums">
+                  {toPersianDigits(group.students.length)} نفر
+                </span>
+              </div>
+
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="bg-slate-800 text-white text-[11px]">
+                    <th className="border border-slate-700 py-1.5 px-2 text-center w-16">رتبه</th>
+                    <th className="border border-slate-700 py-1.5 px-3 text-start">
+                      نام و نام خانوادگی
+                    </th>
+                    <th className="border border-slate-700 py-1.5 px-2 text-center w-28">
+                      میانگین کل
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {group.students.map((st, rowIdx) => (
+                    <tr
+                      key={st.student_id}
+                      className={`print-avoid-break ${
+                        rowIdx % 2 === 1 ? 'bg-slate-50' : 'bg-white'
+                      }`}
+                    >
+                      <td className="border border-slate-400 py-1.5 px-2 text-center font-extrabold tabular-nums">
+                        {toPersianDigits(st.rank)}
+                      </td>
+                      <td
+                        className={`border border-slate-400 py-1.5 px-3 text-start ${
+                          st.rank <= 3 ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'
+                        }`}
+                      >
+                        {st.name}
+                      </td>
+                      <td className="border border-slate-400 py-1.5 px-2 text-center font-extrabold tabular-nums">
+                        <span dir="ltr" className="inline-block">
+                          {formatRankingPercentage(st.avg_percentage)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};

@@ -2028,6 +2028,57 @@ class FamoApiClient {
   }
 
   /**
+   * Loads all exam subject rows within a Gregorian date range (`dateFrom..dateTo`),
+   * paginating automatically if the backend splits the week across multiple pages.
+   */
+  async getExamsForDateRange(
+    dateFrom: string,
+    dateTo: string,
+    signal?: AbortSignal
+  ): Promise<ExamListItem[]> {
+    const firstPage = await this.getExamsList(
+      {
+        date_from: dateFrom,
+        date_to: dateTo,
+        page: 1,
+        per_page: 200,
+        sort: 'exam_date',
+        order: 'desc',
+      },
+      signal
+    );
+
+    const allRows: ExamListItem[] = [...(firstPage.data?.exams || [])];
+    const totalPages = Math.min(30, Math.max(1, safeNumber(firstPage.pagination?.total_pages, 1)));
+
+    if (totalPages > 1) {
+      const remainingPages = Array.from({ length: totalPages - 1 }, (_, idx) => idx + 2);
+      const responses = await Promise.all(
+        remainingPages.map((pageNum) =>
+          this.getExamsList(
+            {
+              date_from: dateFrom,
+              date_to: dateTo,
+              page: pageNum,
+              per_page: 200,
+              sort: 'exam_date',
+              order: 'desc',
+            },
+            signal
+          )
+        )
+      );
+      for (const pageRes of responses) {
+        if (pageRes.data?.exams?.length) {
+          allRows.push(...pageRes.data.exams);
+        }
+      }
+    }
+
+    return allRows;
+  }
+
+  /**
    * PATCH /api/v1/exams/{id} (with 405 fallback to PUT /api/v1/exams/{id})
    * Permitted for `admin` and `teacher` roles only.
    * Never sends `percentage` (computed server-side: ROUND((correct / total_q) * 100, 2)).
