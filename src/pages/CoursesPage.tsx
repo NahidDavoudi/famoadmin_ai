@@ -14,6 +14,7 @@ import {
   Calendar,
   ChevronRight,
   ChevronLeft,
+  Lock,
   RefreshCw,
 } from 'lucide-react';
 import API from '../lib/api';
@@ -26,34 +27,45 @@ import {
   formatSubscriptionDateInput,
   formatSubscriptionJalaliDate,
   formatCoursePrice,
+  parseCoursePriceToToman,
+  isCustomMonthlyFee,
+  subscriptionHasTerms,
+  translateSubscriptionError,
   validateSubscriptionForm,
   resolveSubscriptionIsActive,
   computeSubscriptionStats,
   filterSubscriptions,
   type SubscriptionFormErrors,
 } from '../lib/subscriptions';
+import { canManageTuitionAdmin } from '../lib/tuition';
+import { formatToman } from '../lib/money';
 import type {
   Course,
   Student,
   Subscription,
   SubscriptionStatus,
   ToastType,
+  UserRole,
 } from '../types';
 import { Modal } from '../components/Modal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ActionButton, FieldError, getFieldClass } from '../components/FormControls';
 import { DataTable, type Column } from '../components/DataTable';
 import { StudentSubscriptionsModal } from '../components/StudentSubscriptionsModal';
+import { SubscriptionMonthlyFeeField } from '../components/SubscriptionMonthlyFeeField';
 
 interface CoursesPageProps {
   showToast: (message: string, type?: ToastType) => void;
   initialTab?: 'courses' | 'subscriptions';
+  userRole?: UserRole | null;
 }
 
 export const CoursesPage: React.FC<CoursesPageProps> = ({
   showToast,
   initialTab = 'courses',
+  userRole,
 }) => {
+  const isAdmin = canManageTuitionAdmin(userRole);
   const [activeTab, setActiveTab] = useState<'courses' | 'subscriptions'>(initialTab);
 
   // Courses Catalog State
@@ -96,6 +108,9 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     student_id: string;
     course_id: string;
     status: SubscriptionStatus;
+    monthly_fee: number | null;
+    is_exempt: boolean;
+    fee_change_reason: string;
     started_at: string;
     end_at: string;
     note: string;
@@ -103,6 +118,9 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     student_id: '',
     course_id: '',
     status: 'active',
+    monthly_fee: null,
+    is_exempt: false,
+    fee_change_reason: '',
     started_at: '',
     end_at: '',
     note: '',
@@ -296,12 +314,18 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     setEditingSubscription(null);
     setStudentSearchTerm('');
     setSubFormErrors({});
+    const initialCourseId = preselectedCourseId
+      ? String(preselectedCourseId)
+      : subCourseFilter || (courses[0]?.id ? String(courses[0].id) : '');
+    const initialCourse = courses.find((c) => String(c.id) === initialCourseId);
+    const parsedFee = parseCoursePriceToToman(initialCourse?.price);
     setSubForm({
       student_id: '',
-      course_id: preselectedCourseId
-        ? String(preselectedCourseId)
-        : subCourseFilter || (courses[0]?.id ? String(courses[0].id) : ''),
+      course_id: initialCourseId,
       status: 'active',
+      monthly_fee: parsedFee !== null && parsedFee > 0 ? parsedFee : null,
+      is_exempt: false,
+      fee_change_reason: '',
       started_at: '',
       end_at: '',
       note: '',
@@ -317,6 +341,9 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       student_id: String(sub.student_id || sub.student?.id || ''),
       course_id: String(sub.course_id || sub.course?.id || ''),
       status: sub.status || 'active',
+      monthly_fee: sub.monthly_fee ?? null,
+      is_exempt: sub.monthly_fee === 0,
+      fee_change_reason: '',
       started_at: formatSubscriptionDateInput(sub.started_at),
       end_at: formatSubscriptionDateInput(sub.end_at),
       note: sub.note || '',
@@ -324,11 +351,55 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     setIsSubModalOpen(true);
   };
 
+  const handleSubCourseChange = (nextCourseId: string) => {
+    if (!editingSubscription) {
+      const selected = courses.find((c) => String(c.id) === nextCourseId);
+      const parsed = parseCoursePriceToToman(selected?.price);
+      setSubForm((prev) => ({
+        ...prev,
+        course_id: nextCourseId,
+        monthly_fee: parsed !== null && parsed > 0 ? parsed : null,
+        is_exempt: false,
+      }));
+      setSubFormErrors((prev) => ({
+        ...prev,
+        course_id: undefined,
+        monthly_fee: undefined,
+      }));
+    } else {
+      setSubForm((prev) => ({ ...prev, course_id: nextCourseId }));
+      if (subFormErrors.course_id) {
+        setSubFormErrors((prev) => ({ ...prev, course_id: undefined }));
+      }
+    }
+  };
+
+  const isEditingStatusLocked = subscriptionHasTerms(editingSubscription);
+  const selectedSubCourse =
+    courses.find((c) => String(c.id) === subForm.course_id) ||
+    (editingSubscription && String(editingSubscription.course_id) === subForm.course_id
+      ? editingSubscription.course
+      : undefined);
+
   const handleSaveSubscription = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submittingSub) return;
 
-    const errors = validateSubscriptionForm(subForm);
+    const effectiveFee = subForm.is_exempt ? 0 : subForm.monthly_fee;
+    const errors = validateSubscriptionForm({
+      student_id: subForm.student_id,
+      course_id: subForm.course_id,
+      status: subForm.status,
+      started_at: subForm.started_at,
+      end_at: subForm.end_at,
+      note: subForm.note,
+      monthly_fee: effectiveFee,
+      is_exempt: subForm.is_exempt,
+      is_edit: Boolean(editingSubscription),
+      original_monthly_fee: editingSubscription?.monthly_fee ?? null,
+      fee_change_reason: subForm.fee_change_reason,
+      can_edit_monthly_fee: isAdmin,
+    });
     setSubFormErrors(errors);
     if (Object.keys(errors).length > 0) {
       showToast('لطفاً فیلدهای الزامی اشتراک را تکمیل کنید', 'error');
@@ -339,11 +410,15 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     try {
       const isActive = resolveSubscriptionIsActive(subForm.status);
       if (editingSubscription) {
+        const feeChanged = effectiveFee !== (editingSubscription.monthly_fee ?? null);
         await API.updateSubscription(editingSubscription.id, {
           student_id: Number(subForm.student_id),
           course_id: Number(subForm.course_id),
-          status: subForm.status,
-          is_active: isActive,
+          ...(!isEditingStatusLocked ? { status: subForm.status, is_active: isActive } : {}),
+          ...(isAdmin && effectiveFee !== null ? { monthly_fee: effectiveFee } : {}),
+          ...(isAdmin && feeChanged && subForm.fee_change_reason.trim()
+            ? { fee_change_reason: subForm.fee_change_reason.trim() }
+            : {}),
           started_at: subForm.started_at ? subForm.started_at : null,
           end_at: subForm.end_at ? subForm.end_at : null,
           note: subForm.note.trim() || null,
@@ -355,6 +430,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           course_id: Number(subForm.course_id),
           status: subForm.status,
           is_active: isActive,
+          ...(isAdmin && effectiveFee !== null ? { monthly_fee: effectiveFee } : {}),
           started_at: subForm.started_at ? subForm.started_at : null,
           end_at: subForm.end_at ? subForm.end_at : null,
           note: subForm.note.trim() || null,
@@ -365,7 +441,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       setEditingSubscription(null);
       await loadSubscriptions(subPage);
     } catch (err) {
-      showToast((err as Error).message || 'خطا در ذخیره اشتراک دوره', 'error');
+      showToast(translateSubscriptionError(err, 'خطا در ذخیره اشتراک دوره'), 'error');
     } finally {
       setSubmittingSub(false);
     }
@@ -375,7 +451,9 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     sub: Subscription,
     nextStatus: SubscriptionStatus
   ) => {
-    if (updatingStatusId === sub.id || sub.status === nextStatus) return;
+    if (updatingStatusId === sub.id || sub.status === nextStatus || subscriptionHasTerms(sub)) {
+      return;
+    }
     setUpdatingStatusId(sub.id);
     try {
       await API.updateSubscriptionStatus(sub.id, {
@@ -390,7 +468,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       );
       await loadSubscriptions(subPage);
     } catch (err) {
-      showToast((err as Error).message || 'خطا در تغییر وضعیت اشتراک', 'error');
+      showToast(translateSubscriptionError(err, 'خطا در تغییر وضعیت اشتراک'), 'error');
     } finally {
       setUpdatingStatusId(null);
     }
@@ -537,11 +615,45 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           </div>
           {sub.course?.price !== undefined && sub.course?.price !== null && (
             <div className="text-xs text-slate-500 tabular-nums mt-0.5">
-              {formatCoursePrice(sub.course.price)}
+              پایه: {formatCoursePrice(sub.course.price)}
             </div>
           )}
         </div>
       ),
+    },
+    {
+      key: 'monthly_fee',
+      header: 'شهریه ماهانه',
+      priority: 'secondary',
+      mobileLabel: 'شهریه ماهانه',
+      headerClassName: 'w-36 lg:w-40',
+      cellClassName: 'w-36 lg:w-40 tabular-nums',
+      cell: (sub) => {
+        if (sub.monthly_fee === null || sub.monthly_fee === undefined) {
+          return <span className="text-xs text-slate-400">—</span>;
+        }
+        const custom = isCustomMonthlyFee(sub.monthly_fee, sub.course?.price);
+        return (
+          <div className="space-y-1">
+            {sub.monthly_fee === 0 ? (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200">
+                معاف از شهریه (۰)
+              </span>
+            ) : (
+              <div className="font-bold text-xs text-slate-800 whitespace-nowrap">
+                {formatToman(sub.monthly_fee)}
+              </div>
+            )}
+            {custom && (
+              <div>
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  مبلغ اختصاصی
+                </span>
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'dates_note',
@@ -573,35 +685,49 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       mobileLabel: 'وضعیت',
       headerClassName: 'w-36 lg:w-44',
       cellClassName: 'w-36 lg:w-44',
-      cell: (sub) => (
-        <div className="flex flex-col gap-1.5">
-          <div>
-            <span
-              className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold border ${getSubscriptionStatusBadgeClass(
-                sub.status,
-                sub.is_active
-              )}`}
+      cell: (sub) => {
+        const hasTerms = subscriptionHasTerms(sub);
+        return (
+          <div className="flex flex-col gap-1.5">
+            <div>
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-semibold border ${getSubscriptionStatusBadgeClass(
+                  sub.status,
+                  sub.is_active
+                )}`}
+              >
+                {getSubscriptionStatusLabel(sub.status, sub.is_active)}
+              </span>
+            </div>
+            <select
+              aria-label={`تغییر وضعیت اشتراک ${sub.student?.name || sub.id}`}
+              disabled={updatingStatusId === sub.id || hasTerms}
+              title={
+                hasTerms
+                  ? 'این اشتراک دارای ترم شهریه است و وضعیت آن فقط‌خواندنی است'
+                  : 'تغییر وضعیت اشتراک'
+              }
+              value={sub.status}
+              onChange={(e) =>
+                handleQuickStatusChange(sub, e.target.value as SubscriptionStatus)
+              }
+              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:border-[#445D84] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {getSubscriptionStatusLabel(sub.status, sub.is_active)}
-            </span>
+              {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            {hasTerms && (
+              <span className="text-[10px] text-amber-700 inline-flex items-center gap-1">
+                <Lock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                <span>مدیریت از بخش شهریه</span>
+              </span>
+            )}
           </div>
-          <select
-            aria-label={`تغییر وضعیت اشتراک ${sub.student?.name || sub.id}`}
-            disabled={updatingStatusId === sub.id}
-            value={sub.status}
-            onChange={(e) =>
-              handleQuickStatusChange(sub, e.target.value as SubscriptionStatus)
-            }
-            className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:border-[#445D84] cursor-pointer disabled:opacity-50"
-          >
-            {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      ),
+        );
+      },
     },
   ];
 
@@ -1259,12 +1385,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
               aria-label="انتخاب دوره آموزشی برای اشتراک"
               aria-invalid={Boolean(subFormErrors.course_id)}
               value={subForm.course_id}
-              onChange={(e) => {
-                setSubForm({ ...subForm, course_id: e.target.value });
-                if (subFormErrors.course_id) {
-                  setSubFormErrors((prev) => ({ ...prev, course_id: undefined }));
-                }
-              }}
+              onChange={(e) => handleSubCourseChange(e.target.value)}
               className={getFieldClass(Boolean(subFormErrors.course_id))}
             >
               <option value="">انتخاب دوره آموزشی...</option>
@@ -1277,6 +1398,43 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
             <FieldError message={subFormErrors.course_id} />
           </div>
 
+          {/* Monthly Fee (Admin editable, Supporter read-only) */}
+          <SubscriptionMonthlyFeeField
+            idPrefix="courses-sub"
+            isAdmin={isAdmin}
+            isEdit={Boolean(editingSubscription)}
+            monthlyFee={subForm.monthly_fee}
+            originalMonthlyFee={editingSubscription?.monthly_fee ?? null}
+            isExempt={subForm.is_exempt}
+            feeChangeReason={subForm.fee_change_reason}
+            courseBasePrice={selectedSubCourse?.price}
+            hasSelectedCourse={Boolean(subForm.course_id)}
+            monthlyFeeError={subFormErrors.monthly_fee}
+            feeChangeReasonError={subFormErrors.fee_change_reason}
+            onMonthlyFeeChange={(val) => {
+              setSubForm((prev) => ({ ...prev, monthly_fee: val }));
+              if (subFormErrors.monthly_fee) {
+                setSubFormErrors((prev) => ({ ...prev, monthly_fee: undefined }));
+              }
+            }}
+            onIsExemptChange={(checked) => {
+              setSubForm((prev) => ({
+                ...prev,
+                is_exempt: checked,
+                monthly_fee: checked ? 0 : prev.monthly_fee === 0 ? null : prev.monthly_fee,
+              }));
+              if (subFormErrors.monthly_fee) {
+                setSubFormErrors((prev) => ({ ...prev, monthly_fee: undefined }));
+              }
+            }}
+            onFeeChangeReasonChange={(val) => {
+              setSubForm((prev) => ({ ...prev, fee_change_reason: val }));
+              if (subFormErrors.fee_change_reason) {
+                setSubFormErrors((prev) => ({ ...prev, fee_change_reason: undefined }));
+              }
+            }}
+          />
+
           {/* Status Selection */}
           <div>
             <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -1285,10 +1443,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
             <select
               aria-label="وضعیت اشتراک دوره"
               value={subForm.status}
+              disabled={isEditingStatusLocked}
               onChange={(e) =>
                 setSubForm({ ...subForm, status: e.target.value as SubscriptionStatus })
               }
-              className={getFieldClass(false)}
+              className={getFieldClass(
+                false,
+                isEditingStatusLocked ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : ''
+              )}
             >
               {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -1296,6 +1458,12 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                 </option>
               ))}
             </select>
+            {isEditingStatusLocked && (
+              <p className="mt-1 text-[11px] text-amber-700 flex items-center gap-1">
+                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>این اشتراک دارای ترم شهریه است و وضعیت آن فقط‌خواندنی است.</span>
+              </p>
+            )}
           </div>
 
           {/* Start & End Dates */}
@@ -1374,6 +1542,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
         isOpen={Boolean(selectedStudentForModal)}
         onClose={() => setSelectedStudentForModal(null)}
         showToast={showToast}
+        userRole={userRole}
         onSubscriptionsChanged={() => loadSubscriptions(subPage)}
       />
     </div>

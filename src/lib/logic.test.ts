@@ -994,6 +994,7 @@ test('Course subscriptions helpers normalize statuses, validate forms, compute s
   const validForm = validateSubscriptionForm({
     student_id: 101,
     course_id: 10,
+    monthly_fee: 4500000,
     started_at: '2026-11-01',
     end_at: '2026-12-10',
     note: 'ثبت‌نام ترم پاییز',

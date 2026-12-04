@@ -1,6 +1,7 @@
 import type { Subscription, SubscriptionStatus } from '../types';
 import { safeNumber, safeTrim } from './exam-math';
-import { formatGregorianToJalali } from './jalali';
+import { formatGregorianToJalali, toEnglishDigits } from './jalali';
+import { parseMoneyInput } from './money';
 
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
   active: 'فعال',
@@ -135,12 +136,40 @@ export function normalizeSubscription(raw: Record<string, unknown>): Subscriptio
   const studentField =
     safeTrim(studentObj.field ?? raw.student_field ?? raw.field) || null;
 
+  const monthlyFeeRaw = raw.monthly_fee;
+  const monthlyFee =
+    monthlyFeeRaw !== undefined && monthlyFeeRaw !== null && safeTrim(monthlyFeeRaw) !== ''
+      ? parseMoneyInput(monthlyFeeRaw as string | number)
+      : null;
+
+  const termsCountRaw = raw.terms_count ?? raw.tuition_terms_count;
+  const termsCount =
+    termsCountRaw !== undefined && termsCountRaw !== null && safeTrim(termsCountRaw) !== ''
+      ? Math.max(0, Math.trunc(safeNumber(termsCountRaw)))
+      : undefined;
+
+  const hasTermsRaw = raw.has_terms ?? raw.has_tuition_terms;
+  const hasTerms =
+    typeof hasTermsRaw === 'boolean'
+      ? hasTermsRaw
+      : hasTermsRaw === 1 || hasTermsRaw === '1'
+        ? true
+        : hasTermsRaw === 0 || hasTermsRaw === '0'
+          ? false
+          : termsCount !== undefined
+            ? termsCount > 0
+            : undefined;
+
   return {
     id,
     course_id: courseId,
     student_id: studentId,
     status,
     is_active: isActive,
+    monthly_fee: monthlyFee,
+    has_terms: hasTerms,
+    terms_count: termsCount,
+    tuition_status: safeTrim(raw.tuition_status) || null,
     note: safeTrim(raw.note) || null,
     started_at: safeTrim(raw.started_at) || null,
     end_at: safeTrim(raw.end_at) || null,
@@ -203,6 +232,79 @@ export function formatCoursePrice(price: unknown): string {
   return raw;
 }
 
+/**
+ * Parses a course base price (number or formatted Persian/English string like "4,500,000 تومان")
+ * into a non-negative integer Toman value, or null if absent/non-numeric.
+ */
+export function parseCoursePriceToToman(price: unknown): number | null {
+  if (price === null || price === undefined) return null;
+  if (typeof price === 'number') {
+    if (!Number.isFinite(price) || price < 0) return null;
+    return Math.trunc(price);
+  }
+  const raw = safeTrim(price);
+  if (!raw) return null;
+
+  const direct = parseMoneyInput(raw);
+  if (direct !== null) return direct;
+
+  // Fallback for descriptive course price strings like "4,500,000 تومان ماهانه"
+  const english = toEnglishDigits(raw);
+  const match = english.match(/\d[\d,\u066C\u060C\s]*/);
+  if (!match) return null;
+  return parseMoneyInput(match[0]);
+}
+
+/**
+ * Checks whether a student's monthly fee differs from the selected course's base price.
+ */
+export function isCustomMonthlyFee(
+  monthlyFee: number | null | undefined,
+  courseBasePrice: unknown
+): boolean {
+  if (monthlyFee === null || monthlyFee === undefined || !Number.isFinite(monthlyFee)) {
+    return false;
+  }
+  const base = parseCoursePriceToToman(courseBasePrice);
+  if (base === null) return false;
+  return Math.trunc(monthlyFee) !== base;
+}
+
+/**
+ * Returns true if a subscription already has generated tuition terms (locking manual status edits).
+ */
+export function subscriptionHasTerms(sub: Subscription | null | undefined): boolean {
+  if (!sub) return false;
+  return Boolean(sub.has_terms || (sub.terms_count ?? 0) > 0);
+}
+
+/**
+ * Translates subscription API errors (including 403 fee-change forbidden for supporters
+ * and 409 conflict when manually editing status of a subscription that has tuition terms).
+ */
+export function translateSubscriptionError(
+  err: unknown,
+  fallback = 'خطا در ذخیره اشتراک دوره'
+): string {
+  const errorObj = err as { code?: string | null; status?: number; message?: string } | null;
+  const code = safeTrim(errorObj?.code).toUpperCase();
+
+  if (code === 'FEE_CHANGE_FORBIDDEN' || code === 'FORBIDDEN' || errorObj?.status === 403) {
+    return 'فقط مدیر سیستم مجاز به تعیین یا تغییر شهریه ماهانه است.';
+  }
+  if (
+    code === 'SUBSCRIPTION_HAS_TERMS' ||
+    code === 'HAS_TERMS' ||
+    code === 'STATUS_LOCKED' ||
+    code === 'CONFLICT' ||
+    errorObj?.status === 409
+  ) {
+    return 'این اشتراک دارای ترم شهریه است و امکان ویرایش دستی وضعیت آن وجود ندارد.';
+  }
+  const msg = safeTrim(errorObj?.message);
+  return msg || fallback;
+}
+
 export interface SubscriptionFormInput {
   student_id: string | number;
   course_id: string | number;
@@ -210,17 +312,27 @@ export interface SubscriptionFormInput {
   started_at?: string;
   end_at?: string;
   note?: string;
+  monthly_fee?: number | null;
+  is_exempt?: boolean;
+  is_edit?: boolean;
+  original_monthly_fee?: number | null;
+  fee_change_reason?: string;
+  /** Only admins can set/edit monthly_fee. Defaults to true. */
+  can_edit_monthly_fee?: boolean;
 }
 
 export interface SubscriptionFormErrors {
   student_id?: string;
   course_id?: string;
+  monthly_fee?: string;
+  fee_change_reason?: string;
   end_at?: string;
   note?: string;
 }
 
 /**
- * Validates subscription creation / update form fields.
+ * Validates subscription creation / update form fields including monthly_fee,
+ * explicit exemption checkbox for zero fee, and mandatory fee_change_reason on edit.
  */
 export function validateSubscriptionForm(
   input: SubscriptionFormInput
@@ -234,6 +346,33 @@ export function validateSubscriptionForm(
   }
   if (!courseId || courseId <= 0) {
     errors.course_id = 'لطفاً دوره آموزشی را انتخاب کنید';
+  }
+
+  const canEditFee = input.can_edit_monthly_fee !== false;
+  if (canEditFee) {
+    const isExempt = Boolean(input.is_exempt);
+    const fee = input.monthly_fee;
+
+    if (isExempt) {
+      if (fee !== null && fee !== undefined && fee !== 0) {
+        errors.monthly_fee = 'در حالت معاف از شهریه، مبلغ باید صفر باشد';
+      }
+    } else if (fee === null || fee === undefined) {
+      errors.monthly_fee = 'وارد کردن شهریه ماهانه الزامی است';
+    } else if (!Number.isInteger(fee) || fee < 0) {
+      errors.monthly_fee = 'شهریه ماهانه باید عدد صحیح معتبر باشد';
+    } else if (fee === 0) {
+      errors.monthly_fee = 'مبلغ صفر فقط با فعال کردن تیک «معاف از شهریه» مجاز است';
+    }
+
+    if (input.is_edit && !errors.monthly_fee) {
+      const effectiveFee = isExempt ? 0 : (fee as number);
+      const originalFee =
+        input.original_monthly_fee !== undefined ? input.original_monthly_fee : null;
+      if (effectiveFee !== originalFee && !safeTrim(input.fee_change_reason)) {
+        errors.fee_change_reason = 'ذکر دلیل تغییر شهریه ماهانه الزامی است';
+      }
+    }
   }
 
   const startYmd = formatSubscriptionDateInput(input.started_at);

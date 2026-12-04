@@ -91,6 +91,12 @@ const TUITION_ERROR_MESSAGES: Record<string, string> = {
   ALREADY_REVERSED: 'این پرداخت قبلاً باطل شده است.',
   ALREADY_EXISTS: 'این ترم قبلاً برای این اشتراک ثبت شده است.',
   FORBIDDEN: 'شما مجوز انجام این عملیات مالی را ندارید.',
+  FEE_CHANGE_FORBIDDEN: 'فقط مدیر سیستم مجاز به تعیین یا تغییر شهریه ماهانه است.',
+  SUBSCRIPTION_HAS_TERMS:
+    'این اشتراک دارای ترم شهریه است و امکان ویرایش دستی وضعیت آن وجود ندارد.',
+  HAS_TERMS: 'این اشتراک دارای ترم شهریه است و امکان ویرایش دستی وضعیت آن وجود ندارد.',
+  STATUS_LOCKED: 'به دلیل وجود ترم شهریه، وضعیت این اشتراک به‌صورت دستی قابل تغییر نیست.',
+  CONFLICT: 'به دلیل وجود ترم‌های ثبت‌شده یا تداخل داده، امکان انجام این تغییر وجود ندارد.',
   NOT_FOUND: 'رکورد شهریه مورد نظر یافت نشد.',
   VALIDATION_ERROR: 'اطلاعات واردشده معتبر نیست. لطفاً فیلدها را بررسی کنید.',
 };
@@ -114,10 +120,16 @@ export function translateTuitionError(
   err: unknown,
   fallback = 'خطا در انجام عملیات شهریه'
 ): string {
-  const errorObj = err as { code?: string | null; message?: string } | null;
+  const errorObj = err as { code?: string | null; status?: number; message?: string } | null;
   const code = safeTrim(errorObj?.code).toUpperCase();
   if (code && TUITION_ERROR_MESSAGES[code]) {
     return TUITION_ERROR_MESSAGES[code];
+  }
+  if (errorObj?.status === 403) {
+    return TUITION_ERROR_MESSAGES.FORBIDDEN;
+  }
+  if (errorObj?.status === 409) {
+    return TUITION_ERROR_MESSAGES.SUBSCRIPTION_HAS_TERMS;
   }
   const msg = safeTrim(errorObj?.message);
   return msg || fallback;
@@ -372,12 +384,17 @@ export function normalizeTuitionStatement(
       unknown
     >;
     const termsRaw = Array.isArray(s.terms) ? s.terms : [];
+    const monthlyFee =
+      s.monthly_fee !== undefined && s.monthly_fee !== null && safeTrim(s.monthly_fee) !== ''
+        ? Math.max(0, asInt(s.monthly_fee))
+        : null;
     return {
       subscription_id: asInt(s.subscription_id),
       course: {
         id: asInt(courseObj.id),
         name: safeTrim(courseObj.name) || '-',
       },
+      monthly_fee: monthlyFee,
       terms: termsRaw.map((t) => normalizeTuitionTerm(t as Record<string, unknown>)),
     };
   });

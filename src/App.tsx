@@ -232,7 +232,9 @@ export default function App() {
             />
           )}
           {currentPage === 'appointments' && <AppointmentsPage showToast={showToast} />}
-          {currentPage === 'courses' && <CoursesPage showToast={showToast} />}
+          {currentPage === 'courses' && (
+            <CoursesPage showToast={showToast} userRole={userRole} />
+          )}
           {currentPage === 'tuition' && (
             <TuitionPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
           )}

@@ -1069,6 +1069,10 @@ export interface Subscription {
   student_id: number;
   status: SubscriptionStatus;
   is_active: 0 | 1;
+  monthly_fee: number | null;
+  has_terms?: boolean;
+  terms_count?: number;
+  tuition_status?: string | null;
   note: string | null;
   started_at: string | null;
   end_at: string | null;
@@ -1093,6 +1097,7 @@ export interface SubscriptionCreateRequest {
   course_id: number;
   status?: SubscriptionStatus;
   is_active?: 0 | 1;
+  monthly_fee?: number | null;
   note?: string | null;
   started_at?: string | null;
   end_at?: string | null;
@@ -1103,6 +1108,8 @@ export interface SubscriptionUpdateRequest {
   course_id?: number;
   status?: SubscriptionStatus;
   is_active?: 0 | 1;
+  monthly_fee?: number | null;
+  fee_change_reason?: string | null;
   note?: string | null;
   started_at?: string | null;
   end_at?: string | null;
@@ -1505,6 +1512,7 @@ export interface TuitionStatementTotals {
 export interface TuitionStatementSubscriptionGroup {
   subscription_id: number;
   course: TuitionCourseRef;
+  monthly_fee?: number | null;
   terms: TuitionTerm[];
 }
 

@@ -1046,6 +1046,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
         isOpen={Boolean(subscriptionStudent)}
         onClose={() => setSubscriptionStudent(null)}
         showToast={showToast}
+        userRole={userRole}
       />
 
       <StudentTuitionStatementModal

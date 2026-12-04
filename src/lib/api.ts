@@ -1216,6 +1216,13 @@ class FamoApiClient {
     if (payload.is_active === 0 || payload.is_active === 1) {
       body.is_active = payload.is_active;
     }
+    if (
+      payload.monthly_fee !== undefined &&
+      payload.monthly_fee !== null &&
+      Number.isFinite(payload.monthly_fee)
+    ) {
+      body.monthly_fee = Math.max(0, Math.trunc(Number(payload.monthly_fee)));
+    }
     if (payload.note !== undefined) {
       body.note = safeTrim(payload.note) || null;
     }
@@ -1251,6 +1258,16 @@ class FamoApiClient {
     if (payload.status !== undefined) body.status = payload.status;
     if (payload.is_active === 0 || payload.is_active === 1) {
       body.is_active = payload.is_active;
+    }
+    if (
+      payload.monthly_fee !== undefined &&
+      payload.monthly_fee !== null &&
+      Number.isFinite(payload.monthly_fee)
+    ) {
+      body.monthly_fee = Math.max(0, Math.trunc(Number(payload.monthly_fee)));
+    }
+    if (payload.fee_change_reason !== undefined && safeTrim(payload.fee_change_reason)) {
+      body.fee_change_reason = safeTrim(payload.fee_change_reason);
     }
     if (payload.note !== undefined) {
       body.note = safeTrim(payload.note) || null;
@@ -1301,7 +1318,11 @@ class FamoApiClient {
         ...res,
         data: normalizeSubscription(res.data || { id, ...body }),
       };
-    } catch {
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status !== 404 && status !== 405) {
+        throw err;
+      }
       const res = await this.requestJson<Record<string, unknown>>(
         `/subscriptions/${id}/status`,
         {

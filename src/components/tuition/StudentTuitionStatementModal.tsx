@@ -178,8 +178,18 @@ export const StudentTuitionStatementModal: React.FC<StudentTuitionStatementModal
                     key={sub.subscription_id}
                     className="rounded-2xl border border-slate-200 overflow-hidden"
                   >
-                    <div className="px-4 py-2.5 bg-[#445D84]/5 border-b border-slate-200 flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-extrabold text-[#344868]">{sub.course.name}</h4>
+                    <div className="px-4 py-2.5 bg-[#445D84]/5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-extrabold text-[#344868]">{sub.course.name}</h4>
+                        {sub.monthly_fee !== null && sub.monthly_fee !== undefined && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-white border border-slate-200 text-slate-700 tabular-nums">
+                            شهریه ماهانه:{' '}
+                            {sub.monthly_fee === 0
+                              ? 'معاف (۰ تومان)'
+                              : formatToman(sub.monthly_fee)}
+                          </span>
+                        )}
+                      </div>
                       <span className="text-xs font-semibold text-slate-500 tabular-nums">
                         اشتراک #{toPersianDigits(sub.subscription_id)} ·{' '}
                         {toPersianDigits(sub.terms.length)} ترم

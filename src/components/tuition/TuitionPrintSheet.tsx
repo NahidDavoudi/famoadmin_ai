@@ -186,8 +186,16 @@ const StatementPrintBody: React.FC<{
 
       {subscriptions.map((sub) => (
         <section key={sub.subscription_id} className="space-y-1.5">
-          <div className="print-avoid-break bg-slate-200 border border-slate-700 px-3 py-1.5 font-extrabold text-xs flex items-center justify-between">
-            <span>دوره: {sub.course.name}</span>
+          <div className="print-avoid-break bg-slate-200 border border-slate-700 px-3 py-1.5 font-extrabold text-xs flex flex-wrap items-center justify-between gap-2">
+            <span>
+              دوره: {sub.course.name}
+              {sub.monthly_fee !== null && sub.monthly_fee !== undefined && (
+                <span className="font-bold text-slate-700 mr-2 tabular-nums">
+                  (شهریه ماهانه:{' '}
+                  {sub.monthly_fee === 0 ? 'معاف — ۰ تومان' : formatToman(sub.monthly_fee)})
+                </span>
+              )}
+            </span>
             <span className="tabular-nums">
               اشتراک #{toPersianDigits(sub.subscription_id)} ({toPersianDigits(sub.terms.length)} ترم)
             </span>
