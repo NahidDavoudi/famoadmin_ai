@@ -144,10 +144,15 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
   const availableGrades = useMemo(() => {
     const grades = new Set<number>();
     for (const g of allGroups) {
-      if (g.grade !== null) grades.add(g.grade);
+      if (!g.isMiddleSchool && g.grade !== null) grades.add(g.grade);
     }
     return Array.from(grades).sort((a, b) => b - a);
   }, [allGroups]);
+
+  const hasMiddleSchoolGroup = useMemo(
+    () => allGroups.some((g) => Boolean(g.isMiddleSchool)),
+    [allGroups]
+  );
 
   const availableFields = useMemo(() => {
     const fields = new Set<string>();
@@ -159,7 +164,13 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
 
   const visibleGroups = useMemo(() => {
     return allGroups.filter((g) => {
-      if (filterGrade && String(g.grade ?? '') !== filterGrade) return false;
+      if (filterGrade) {
+        if (filterGrade === 'middle_school') {
+          if (!g.isMiddleSchool) return false;
+        } else if (g.isMiddleSchool || String(g.grade ?? '') !== filterGrade) {
+          return false;
+        }
+      }
       if (filterField && g.field !== filterField) return false;
       return true;
     });
@@ -299,6 +310,9 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                     پایه {formatGradePersianWord(grade)}
                   </option>
                 ))}
+                {hasMiddleSchoolGroup && (
+                  <option value="middle_school">راهنمایی (هفتم تا نهم)</option>
+                )}
               </select>
 
               <select

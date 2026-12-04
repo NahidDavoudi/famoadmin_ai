@@ -148,7 +148,8 @@ test('buildWeeklyRankingGroups separates strictly by grade & field, computes Kon
       skipped: 2,
       percentage: 80,
     },
-    // Student 6 (9 راهنمایی): Separate grade group
+    // Student 6 (9 راهنمایی), Student 7 (8 راهنمایی), Student 8 (7 عمومی/راهنمایی):
+    // All middle-school grades must merge under ONE unified "راهنمایی" group!
     {
       id: 7,
       student_id: 301,
@@ -163,6 +164,34 @@ test('buildWeeklyRankingGroups separates strictly by grade & field, computes Kon
       skipped: 5,
       percentage: 75,
     },
+    {
+      id: 8,
+      student_id: 302,
+      student_name: 'امیرحسین مرادی',
+      grade: 8,
+      field: 'راهنمایی',
+      exam_date: '2026-12-03',
+      subject: 'ریاضی',
+      total_q: 10,
+      correct: 9,
+      wrong: 0,
+      skipped: 1,
+      percentage: 90,
+    },
+    {
+      id: 9,
+      student_id: 303,
+      student_name: 'کیان حسینی',
+      grade: 7,
+      field: 'عمومی',
+      exam_date: '2026-12-03',
+      subject: 'علوم',
+      total_q: 10,
+      correct: 6,
+      wrong: 0,
+      skipped: 4,
+      percentage: 60,
+    },
   ];
 
   const directory = new Map<number, StudentDirectoryEntry>([
@@ -171,11 +200,20 @@ test('buildWeeklyRankingGroups separates strictly by grade & field, computes Kon
 
   const groups = buildWeeklyRankingGroups(rows, directory);
 
-  // Groups ordered: 12 تجربی -> 12 ریاضی -> 9 راهنمایی
+  // Groups ordered: 12 تجربی -> 12 ریاضی -> راهنمایی (single unified group for grades 7, 8, 9)
   assert.equal(groups.length, 3);
   assert.equal(groups[0].title, 'پایه دوازدهم — رشته تجربی');
   assert.equal(groups[1].title, 'پایه دوازدهم — رشته ریاضی');
-  assert.equal(groups[2].title, 'پایه نهم — راهنمایی');
+  assert.equal(groups[2].title, 'راهنمایی');
+  assert.equal(groups[2].isMiddleSchool, true);
+  assert.deepEqual(
+    groups[2].students.map((s) => ({ name: s.name, grade: s.grade, rank: s.rank, avg: s.avg_percentage })),
+    [
+      { name: 'امیرحسین مرادی', grade: 8, rank: 1, avg: 90 },
+      { name: 'پارسا نوری', grade: 9, rank: 2, avg: 75 },
+      { name: 'کیان حسینی', grade: 7, rank: 3, avg: 60 },
+    ]
+  );
 
   // Verify 12 تجربی ranking (1, 2, 2, 4) & Persian alphabetical tie-break ('آرزو' before 'سارا')
   const tajrobi = groups[0].students;
@@ -194,4 +232,6 @@ test('buildWeeklyRankingGroups separates strictly by grade & field, computes Kon
   assert.equal(formatRankingPercentage(70), '۷۰.۰%');
   assert.equal(formatRankingPercentage(-10), '-۱۰.۰%');
   assert.equal(formatWeeklyRankingGroupTitle(11, 'انسانی'), 'پایه یازدهم — رشته انسانی');
+  assert.equal(formatWeeklyRankingGroupTitle(8, 'راهنمایی'), 'راهنمایی');
+  assert.equal(formatWeeklyRankingGroupTitle(7, 'عمومی'), 'راهنمایی');
 });

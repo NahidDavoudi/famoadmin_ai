@@ -31,6 +31,7 @@ export interface WeeklyRankingGroup {
   gradeLabel: string;
   field: string;
   title: string;
+  isMiddleSchool?: boolean;
   students: WeeklyRankedStudent[];
 }
 
@@ -198,6 +199,17 @@ export function groupExamDatesIntoWeeks(dates: ExamDateSummary[]): WeeklyExamOpt
     });
 }
 
+export function isMiddleSchoolStudent(
+  grade: number | null | undefined,
+  field?: string | null
+): boolean {
+  const cleanField = safeTrim(field);
+  if (cleanField === 'راهنمایی' || cleanField === 'متوسطه اول') {
+    return true;
+  }
+  return grade !== null && grade !== undefined && Number.isFinite(grade) && grade >= 7 && grade <= 9;
+}
+
 export function formatGradePersianWord(grade: number | null | undefined): string {
   if (grade === null || grade === undefined || !Number.isFinite(grade) || grade <= 0) {
     return 'نامشخص';
@@ -206,6 +218,9 @@ export function formatGradePersianWord(grade: number | null | undefined): string
 }
 
 export function formatWeeklyRankingGroupTitle(grade: number | null, field: string): string {
+  if (isMiddleSchoolStudent(grade, field)) {
+    return 'راهنمایی';
+  }
   const cleanField = safeTrim(field);
   const hasGrade = grade !== null && Number.isFinite(grade) && grade > 0;
   const gradePart = hasGrade ? `پایه ${formatGradePersianWord(grade)}` : '';
@@ -295,12 +310,14 @@ export function buildWeeklyRankingGroups(
     bucket.percentages.push(pct);
   }
 
-  // Partition students strictly by (grade, field)
+  // Partition students by (grade, field), with an exception combining all middle-school
+  // students (grades 7-9 / راهنمایی) into one single "راهنمایی" category.
   const groupsMap = new Map<
     string,
     {
       grade: number | null;
       field: string;
+      isMiddleSchool: boolean;
       students: Array<{
         student_id: number;
         name: string;
@@ -318,12 +335,16 @@ export function buildWeeklyRankingGroups(
         (student.percentages.reduce((sum, p) => sum + p, 0) / student.percentages.length) * 10
       ) / 10;
 
-    const groupKey = `${student.grade ?? 'unknown'}::${student.field || 'نامشخص'}`;
+    const middleSchool = isMiddleSchoolStudent(student.grade, student.field);
+    const groupKey = middleSchool
+      ? 'middle_school::راهنمایی'
+      : `${student.grade ?? 'unknown'}::${student.field || 'نامشخص'}`;
     let group = groupsMap.get(groupKey);
     if (!group) {
       group = {
-        grade: student.grade,
-        field: student.field,
+        grade: middleSchool ? null : student.grade,
+        field: middleSchool ? 'راهنمایی' : student.field,
+        isMiddleSchool: middleSchool,
         students: [],
       };
       groupsMap.set(groupKey, group);
@@ -364,17 +385,20 @@ export function buildWeeklyRankingGroups(
     return {
       key,
       grade: group.grade,
-      gradeLabel: formatGradePersianWord(group.grade),
+      gradeLabel: group.isMiddleSchool ? 'راهنمایی' : formatGradePersianWord(group.grade),
       field: group.field,
-      title: formatWeeklyRankingGroupTitle(group.grade, group.field),
+      title: group.isMiddleSchool
+        ? 'راهنمایی'
+        : formatWeeklyRankingGroupTitle(group.grade, group.field),
+      isMiddleSchool: group.isMiddleSchool,
       students: ranked,
     };
   });
 
-  // Sort groups: Grade descending (12 -> 11 -> 10 -> 9 -> 8 -> 7 -> unknown), then canonical field order
+  // Sort groups: Grade descending (12 -> 11 -> 10 -> راهنمایی -> unknown), then canonical field order
   groups.sort((a, b) => {
-    const gradeA = a.grade ?? -1;
-    const gradeB = b.grade ?? -1;
+    const gradeA = a.isMiddleSchool ? 9 : (a.grade ?? -1);
+    const gradeB = b.isMiddleSchool ? 9 : (b.grade ?? -1);
     if (gradeB !== gradeA) return gradeB - gradeA;
 
     const rankA = a.field ? getFieldSortRank(a.field) : 999;
