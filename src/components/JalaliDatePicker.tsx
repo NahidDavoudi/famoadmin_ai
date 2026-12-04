@@ -1,13 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   getTodayJalali,
+  getTodayGregorianIso,
   getJalaliMonths,
   jalaliMonthDays,
   toJalali,
   jalaliToGregorianIso,
   toPersianDigits,
 } from '../lib/jalali';
-import { Calendar } from 'lucide-react';
+import { Calendar, X } from 'lucide-react';
 
 interface JalaliDatePickerProps {
   value?: string | null; // Gregorian YYYY-MM-DD
@@ -15,6 +16,12 @@ interface JalaliDatePickerProps {
   className?: string;
   id?: string;
   disabled?: boolean;
+  /** When true and `value` is empty, automatically registers today's Gregorian ISO via onChange */
+  defaultToToday?: boolean;
+  /** Enables optional-date mode: shows unselected state when empty and a clear button when set */
+  clearable?: boolean;
+  placeholder?: string;
+  hasError?: boolean;
 }
 
 export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
@@ -23,8 +30,14 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
   className = '',
   id,
   disabled = false,
+  defaultToToday = false,
+  clearable = false,
+  placeholder = 'انتخاب نشده',
+  hasError = false,
 }) => {
   const [todayJy, todayJm, todayJd] = getTodayJalali();
+
+  const hasValue = Boolean(value && String(value).trim() !== '');
 
   const parseGregorianToJalali = (gIso?: string | null): [number, number, number] => {
     if (!gIso) return [todayJy, todayJm, todayJd];
@@ -40,6 +53,13 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
   const [jy, setJy] = useState<number>(initialJy);
   const [jm, setJm] = useState<number>(initialJm);
   const [jd, setJd] = useState<number>(initialJd);
+
+  // If `defaultToToday` is requested and value is empty, commit today's ISO to parent state
+  useEffect(() => {
+    if (defaultToToday && !hasValue && !disabled) {
+      onChange(getTodayGregorianIso());
+    }
+  }, [defaultToToday, hasValue, disabled, onChange]);
 
   useEffect(() => {
     if (value) {
@@ -60,11 +80,21 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
   }, [jm, jy, maxDays, jd]);
 
   const handleDateChange = (newJy: number, newJm: number, newJd: number) => {
+    const safeDay = Math.min(newJd, jalaliMonthDays(newJm, newJy));
     setJy(newJy);
     setJm(newJm);
-    setJd(newJd);
-    const gIso = jalaliToGregorianIso(newJy, newJm, newJd);
+    setJd(safeDay);
+    const gIso = jalaliToGregorianIso(newJy, newJm, safeDay);
     onChange(gIso);
+  };
+
+  const handlePickToday = () => {
+    const [ty, tm, td] = getTodayJalali();
+    handleDateChange(ty, tm, td);
+  };
+
+  const handleClear = () => {
+    onChange('');
   };
 
   const yearOptions = [
@@ -76,8 +106,17 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
     todayJy + 2,
     todayJy + 3,
   ];
+  if (!yearOptions.includes(jy)) {
+    yearOptions.push(jy);
+    yearOptions.sort((a, b) => a - b);
+  }
 
   const dayOptions = Array.from({ length: maxDays }, (_, i) => i + 1);
+  const isUnselectedOptional = clearable && !hasValue;
+
+  const selectBorderClass = hasError
+    ? 'border-red-500 bg-red-50/40 focus:border-red-600'
+    : 'border-slate-200 bg-white focus:border-[#445D84]';
 
   return (
     <div id={id} className={`inline-flex flex-wrap items-center gap-1.5 w-fit max-w-full min-w-0 ${className}`}>
@@ -86,10 +125,15 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
         <select
           aria-label="سال شمسی"
           disabled={disabled}
-          value={jy}
-          onChange={(e) => handleDateChange(Number(e.target.value), jm, jd)}
-          className="px-2 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-semibold focus:outline-none focus:border-[#445D84] disabled:opacity-50 tabular-nums cursor-pointer min-w-0"
+          value={isUnselectedOptional ? '' : jy}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            if (!val) return;
+            handleDateChange(val, isUnselectedOptional ? todayJm : jm, isUnselectedOptional ? todayJd : jd);
+          }}
+          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none disabled:opacity-50 tabular-nums cursor-pointer min-w-0 ${selectBorderClass}`}
         >
+          {isUnselectedOptional && <option value="">سال</option>}
           {yearOptions.map((y) => (
             <option key={y} value={y}>
               {toPersianDigits(y)}
@@ -101,10 +145,15 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
         <select
           aria-label="ماه شمسی"
           disabled={disabled}
-          value={jm}
-          onChange={(e) => handleDateChange(jy, Number(e.target.value), jd)}
-          className="px-2 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-semibold focus:outline-none focus:border-[#445D84] disabled:opacity-50 cursor-pointer min-w-0"
+          value={isUnselectedOptional ? '' : jm}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            if (!val) return;
+            handleDateChange(isUnselectedOptional ? todayJy : jy, val, isUnselectedOptional ? todayJd : jd);
+          }}
+          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none disabled:opacity-50 cursor-pointer min-w-0 ${selectBorderClass}`}
         >
+          {isUnselectedOptional && <option value="">ماه</option>}
           {months.map((mName, idx) => {
             const mNum = idx + 1;
             return (
@@ -119,10 +168,15 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
         <select
           aria-label="روز شمسی"
           disabled={disabled}
-          value={jd}
-          onChange={(e) => handleDateChange(jy, jm, Number(e.target.value))}
-          className="px-2 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-semibold focus:outline-none focus:border-[#445D84] disabled:opacity-50 tabular-nums cursor-pointer min-w-0"
+          value={isUnselectedOptional ? '' : jd}
+          onChange={(e) => {
+            const val = Number(e.target.value);
+            if (!val) return;
+            handleDateChange(isUnselectedOptional ? todayJy : jy, isUnselectedOptional ? todayJm : jm, val);
+          }}
+          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none disabled:opacity-50 tabular-nums cursor-pointer min-w-0 ${selectBorderClass}`}
         >
+          {isUnselectedOptional && <option value="">روز</option>}
           {dayOptions.map((d) => (
             <option key={d} value={d}>
               {toPersianDigits(d)}
@@ -131,10 +185,34 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
         </select>
       </div>
 
-      <div className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium tabular-nums shrink-0 border border-slate-200/80">
-        <Calendar className="w-3.5 h-3.5 text-[#445D84]" />
-        <span>{toPersianDigits(`${jy}/${String(jm).padStart(2, '0')}/${String(jd).padStart(2, '0')}`)}</span>
-      </div>
+      {isUnselectedOptional ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={handlePickToday}
+          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium shrink-0 border border-slate-200/80 transition-colors cursor-pointer disabled:opacity-50"
+          title="ثبت تاریخ امروز"
+        >
+          <Calendar className="w-3.5 h-3.5 text-[#445D84]" />
+          <span>{placeholder} · امروز</span>
+        </button>
+      ) : (
+        <div className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-medium tabular-nums shrink-0 border border-slate-200/80">
+          <Calendar className="w-3.5 h-3.5 text-[#445D84]" />
+          <span>{toPersianDigits(`${jy}/${String(jm).padStart(2, '0')}/${String(jd).padStart(2, '0')}`)}</span>
+          {clearable && !disabled && (
+            <button
+              type="button"
+              onClick={handleClear}
+              aria-label="پاک کردن تاریخ"
+              title="پاک کردن تاریخ"
+              className="mr-0.5 p-0.5 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };

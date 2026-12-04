@@ -11,6 +11,8 @@ interface ConfirmModalProps {
   cancelText?: string;
   variant?: 'danger' | 'primary';
   loading?: boolean;
+  confirmDisabled?: boolean;
+  children?: React.ReactNode;
   onConfirm: () => unknown | Promise<unknown>;
   onCancel: () => void;
 }
@@ -23,6 +25,8 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelText = 'انصراف',
   variant = 'primary',
   loading = false,
+  confirmDisabled = false,
+  children,
   onConfirm,
   onCancel,
 }) => {
@@ -30,7 +34,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   const isBusy = loading || submitting;
 
   const handleConfirm = async () => {
-    if (isBusy) return;
+    if (isBusy || confirmDisabled) return;
     setSubmitting(true);
     try {
       await onConfirm();
@@ -55,6 +59,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             type="button"
             variant={variant === 'danger' ? 'danger' : 'primary'}
             loading={isBusy}
+            disabled={confirmDisabled}
             loadingText="در حال انجام..."
             onClick={handleConfirm}
             className="flex-1 py-2.5 px-4"
@@ -74,6 +79,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       }
     >
       <p className="text-sm text-slate-600 leading-relaxed text-center py-2">{message}</p>
+      {children && <div className="mt-3">{children}</div>}
     </Modal>
   );
 };

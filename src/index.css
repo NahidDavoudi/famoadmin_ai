@@ -148,24 +148,20 @@ body {
     margin: 8mm;
   }
 
+  @page tuition-portrait {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  @page tuition-landscape {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
   html,
-  body,
-  #root,
-  #mainPanel,
-  #mainPanel > main,
-  #mainPanel > main > div,
-  #page-exams,
-  #printable-report-card,
-  #printable-weekly-ranking {
-    display: block !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    min-width: 0 !important;
-    min-height: 0 !important;
-    height: auto !important;
+  body {
     margin: 0 !important;
     padding: 0 !important;
-    overflow: visible !important;
     background: #ffffff !important;
     color: #0f172a !important;
     -webkit-print-color-adjust: exact;
@@ -179,6 +175,33 @@ body {
   #sidebar,
   #sidebarOverlay,
   .no-print {
+    display: none !important;
+  }
+
+  /* =========================================================================
+     1. Scoped Exam Report Card & Weekly Ranking Print Mode (default fallback)
+     ========================================================================= */
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #root,
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #mainPanel,
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #mainPanel > main,
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #mainPanel > main > div,
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #page-exams,
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #printable-report-card,
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #printable-weekly-ranking {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #printable-tuition-sheet {
     display: none !important;
   }
 
@@ -224,6 +247,51 @@ body {
     border: 1px solid #94a3b8 !important;
     padding: 5px 8px !important;
     font-size: 11.5px !important;
+    line-height: 1.45 !important;
+  }
+
+  /* =========================================================================
+     2. Scoped Tuition Receipt & Student Statement Print Mode
+     ========================================================================= */
+  body.print-mode-tuition-receipt #mainPanel,
+  body.print-mode-tuition-statement #mainPanel,
+  body.print-mode-tuition-receipt [role="dialog"],
+  body.print-mode-tuition-statement [role="dialog"] {
+    display: none !important;
+  }
+
+  body.print-mode-tuition-receipt #printable-tuition-sheet,
+  body.print-mode-tuition-statement #printable-tuition-sheet {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    page: tuition-portrait;
+  }
+
+  body.print-orientation-landscape #printable-tuition-sheet {
+    page: tuition-landscape;
+  }
+
+  #printable-tuition-sheet table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: auto !important;
+  }
+
+  #printable-tuition-sheet thead {
+    display: table-header-group;
+  }
+
+  #printable-tuition-sheet th,
+  #printable-tuition-sheet td {
+    border: 1px solid #94a3b8 !important;
+    padding: 5px 7px !important;
+    font-size: 11px !important;
     line-height: 1.45 !important;
   }
 

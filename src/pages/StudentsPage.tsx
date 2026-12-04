@@ -13,18 +13,28 @@ import {
   ChevronLeft,
   BookOpen,
   Headset,
+  Wallet,
 } from 'lucide-react';
 import API from '../lib/api';
 import { formatGregorianToJalali, toPersianDigits } from '../lib/jalali';
+import { canAccessTuition } from '../lib/tuition';
 import { useTableSort, type TableSortConfig, type TableSortState } from '../lib/table-sort';
 import { validateStudentForm, type FieldErrors } from '../lib/form-validation';
-import type { AcademicField, SortOrder, Student, StudentSortKey, ToastType } from '../types';
+import type {
+  AcademicField,
+  SortOrder,
+  Student,
+  StudentSortKey,
+  ToastType,
+  UserRole,
+} from '../types';
 import { Modal } from '../components/Modal';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { ActionButton, FieldError, getFieldClass } from '../components/FormControls';
 import { DataTable, type Column } from '../components/DataTable';
 import { StudentSubscriptionsModal } from '../components/StudentSubscriptionsModal';
 import { StudentAssignmentModal } from '../components/StudentAssignmentModal';
+import { StudentTuitionStatementModal } from '../components/tuition/StudentTuitionStatementModal';
 
 const STUDENTS_SORT_CONFIG: TableSortConfig<StudentSortKey> = {
   allowedKeys: ['created_at', 'name', 'grade', 'field', 'status'],
@@ -43,6 +53,8 @@ const STUDENTS_SORT_CONFIG: TableSortConfig<StudentSortKey> = {
 interface StudentsPageProps {
   showToast: (message: string, type?: ToastType) => void;
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
+  userRole?: UserRole | null;
+  authLoaded?: boolean;
 }
 
 const FIELDS: AcademicField[] = [
@@ -57,7 +69,13 @@ const FIELDS: AcademicField[] = [
 
 type StudentFieldKey = 'name' | 'phone' | 'national_id' | 'grade' | 'field';
 
-export const StudentsPage: React.FC<StudentsPageProps> = ({ showToast, searchInputRef }) => {
+export const StudentsPage: React.FC<StudentsPageProps> = ({
+  showToast,
+  searchInputRef,
+  userRole = null,
+  authLoaded = true,
+}) => {
+  const hasTuitionAccess = authLoaded && canAccessTuition(userRole);
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
@@ -93,6 +111,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({ showToast, searchInp
   });
   const [editErrors, setEditErrors] = useState<FieldErrors<StudentFieldKey>>({});
   const [subscriptionStudent, setSubscriptionStudent] = useState<Student | null>(null);
+  const [tuitionStudent, setTuitionStudent] = useState<Student | null>(null);
   const [assignmentStudent, setAssignmentStudent] = useState<Student | null>(null);
 
   // Confirmation Dialog State
@@ -472,6 +491,18 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({ showToast, searchInp
         >
           <BookOpen className="w-4 h-4" />
         </ActionButton>
+        {hasTuitionAccess && (
+          <ActionButton
+            type="button"
+            variant="ghost"
+            onClick={() => setTuitionStudent(s)}
+            className="min-w-11 min-h-11 p-2.5 rounded-xl text-emerald-700 hover:bg-emerald-50"
+            title="شهریه و پرداخت‌ها"
+            aria-label={`شهریه و پرداخت‌های دانش‌آموز ${s.name}`}
+          >
+            <Wallet className="w-4 h-4" />
+          </ActionButton>
+        )}
         <ActionButton
           type="button"
           variant="ghost"
@@ -1014,6 +1045,22 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({ showToast, searchInp
         student={subscriptionStudent}
         isOpen={Boolean(subscriptionStudent)}
         onClose={() => setSubscriptionStudent(null)}
+        showToast={showToast}
+      />
+
+      <StudentTuitionStatementModal
+        student={
+          tuitionStudent
+            ? {
+                id: tuitionStudent.id,
+                name: tuitionStudent.name,
+                phone: tuitionStudent.phone,
+              }
+            : null
+        }
+        isOpen={Boolean(tuitionStudent)}
+        userRole={userRole}
+        onClose={() => setTuitionStudent(null)}
         showToast={showToast}
       />
 

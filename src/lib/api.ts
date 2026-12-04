@@ -75,7 +75,35 @@ import type {
   CurriculumNode,
   CurriculumAutocompleteQuery,
   ExamEntrySubmitSubject,
+  TuitionTerm,
+  TuitionPayment,
+  TuitionTermDetails,
+  TuitionTermSuggestion,
+  GetTuitionTermSuggestionsQuery,
+  TuitionBulkCreateTermItem,
+  TuitionBulkCreateResult,
+  GetTuitionTermsQuery,
+  UpdateTuitionTermRequest,
+  CreateTuitionPaymentRequest,
+  ReverseTuitionPaymentRequest,
+  TuitionStudentStatement,
+  TuitionAuditLogItem,
+  GetTuitionAuditLogQuery,
+  GetTuitionSummaryQuery,
+  TuitionSummary,
+  TuitionPaymentReceipt,
 } from '../types';
+import {
+  normalizeTuitionAuditLogItem,
+  normalizeTuitionBulkResult,
+  normalizeTuitionPayment,
+  normalizeTuitionReceipt,
+  normalizeTuitionStatement,
+  normalizeTuitionSuggestion,
+  normalizeTuitionSummary,
+  normalizeTuitionTerm,
+  normalizeTuitionTermDetails,
+} from './tuition';
 import {
   extractListFromEnvelope,
   normalizeCurriculumNode,
@@ -194,8 +222,8 @@ class FamoApiClient {
   readonly base: string;
   readonly mainSiteUrl: string;
   readonly authUrl: string;
-  currentActorName = 'مدیر سیستم (فامو)';
-  currentActorRole = 'admin';
+  currentActorName = 'کاربر سیستم';
+  currentActorRole: string | null = null;
 
   constructor() {
     const winEnv =
@@ -323,7 +351,7 @@ class FamoApiClient {
       }
       recordClientActivityLog({
         actorName: this.currentActorName,
-        actorRole: this.currentActorRole,
+        actorRole: this.currentActorRole || 'unknown',
         method,
         path: endpoint,
         bodyObj,
@@ -367,7 +395,7 @@ class FamoApiClient {
       this.currentActorName = safeTrim(json.data.full_name || json.data.username);
     }
     if (json.data.role) {
-      this.currentActorRole = safeTrim(json.data.role);
+      this.currentActorRole = safeTrim(json.data.role).toLowerCase() || null;
     }
     return json.data;
   }
@@ -2181,7 +2209,7 @@ class FamoApiClient {
 
     recordClientActivityLog({
       actorName: this.currentActorName,
-      actorRole: this.currentActorRole,
+      actorRole: this.currentActorRole || 'unknown',
       method: usedMethod,
       path: endpoint,
       bodyObj: body,
@@ -3992,6 +4020,370 @@ class FamoApiClient {
       { method: 'DELETE' },
       'خطا در حذف نظر'
     );
+  }
+
+  // ============================================================================
+  // Tuition / مدیریت شهریه (/api/v1/tuition/*) — Contract v1
+  // ============================================================================
+
+  private buildTuitionTermsSearchParams(
+    params: GetTuitionTermsQuery = {},
+    includePagination = true,
+    includeSorting = true
+  ): URLSearchParams {
+    const query = new URLSearchParams();
+    if (includePagination) {
+      query.set('page', String(Math.max(1, safeNumber(params.page, 1))));
+      query.set('per_page', String(Math.max(1, safeNumber(params.per_page, 20))));
+    }
+    if (params.student_id !== undefined && params.student_id !== null && safeTrim(params.student_id) !== '') {
+      query.set('student_id', safeTrim(params.student_id));
+    }
+    if (
+      params.subscription_id !== undefined &&
+      params.subscription_id !== null &&
+      safeTrim(params.subscription_id) !== ''
+    ) {
+      query.set('subscription_id', safeTrim(params.subscription_id));
+    }
+    if (safeTrim(params.settlement)) {
+      query.set('settlement', safeTrim(params.settlement));
+    }
+    if (params.overdue === true || params.overdue === 1 || params.overdue === '1') {
+      query.set('overdue', '1');
+    }
+    if (safeTrim(params.due_from)) {
+      query.set('due_from', safeTrim(params.due_from));
+    }
+    if (safeTrim(params.due_to)) {
+      query.set('due_to', safeTrim(params.due_to));
+    }
+    if (safeTrim(params.status)) {
+      query.set('status', safeTrim(params.status));
+    }
+    if (safeTrim(params.search)) {
+      query.set('search', safeTrim(params.search));
+    }
+    if (includeSorting && params.sort) {
+      query.set('sort', params.sort);
+    }
+    if (includeSorting && params.order) {
+      query.set('order', params.order);
+    }
+    return query;
+  }
+
+  /**
+   * 1) GET /api/v1/tuition/term-suggestions?within_days=7&search=&page=&per_page=
+   */
+  async getTuitionTermSuggestions(
+    params: GetTuitionTermSuggestionsQuery = {},
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionTermSuggestion[]>> {
+    const query = new URLSearchParams();
+    if (params.within_days !== undefined && Number.isFinite(params.within_days)) {
+      query.set('within_days', String(Math.max(0, Math.trunc(params.within_days))));
+    }
+    if (safeTrim(params.search)) {
+      query.set('search', safeTrim(params.search));
+    }
+    query.set('page', String(Math.max(1, safeNumber(params.page, 1))));
+    query.set('per_page', String(Math.max(1, safeNumber(params.per_page, 50))));
+
+    const res = await this.requestJson<unknown>(
+      `/tuition/term-suggestions?${query.toString()}`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری پیشنهادهای ترم جدید'
+    );
+
+    const list = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'suggestions',
+      'items',
+    ]);
+    return {
+      ...res,
+      data: list.map((item) => normalizeTuitionSuggestion(item)),
+    };
+  }
+
+  /**
+   * 2) POST /api/v1/tuition/terms/bulk  [admin]
+   */
+  async bulkCreateTuitionTerms(
+    items: TuitionBulkCreateTermItem[]
+  ): Promise<ApiEnvelope<TuitionBulkCreateResult>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      '/tuition/terms/bulk',
+      {
+        method: 'POST',
+        body: JSON.stringify({ items }),
+      },
+      'خطا در ساخت گروهی ترم‌های شهریه'
+    );
+    return {
+      ...res,
+      data: normalizeTuitionBulkResult(res.data),
+    };
+  }
+
+  /**
+   * 3) GET /api/v1/tuition/terms?...
+   */
+  async getTuitionTerms(
+    params: GetTuitionTermsQuery = {},
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionTerm[]>> {
+    const query = this.buildTuitionTermsSearchParams(params, true);
+    const res = await this.requestJson<unknown>(
+      `/tuition/terms?${query.toString()}`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری لیست ترم‌های شهریه'
+    );
+
+    const list = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'terms',
+      'items',
+    ]);
+    return {
+      ...res,
+      data: list.map((item) => normalizeTuitionTerm(item)),
+    };
+  }
+
+  /**
+   * 3b) GET /api/v1/tuition/summary?... (same filters as /tuition/terms, no pagination/sort)
+   */
+  async getTuitionSummary(
+    params: GetTuitionSummaryQuery = {},
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionSummary>> {
+    const query = this.buildTuitionTermsSearchParams(params, false, false);
+    const qs = query.toString();
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/tuition/summary${qs ? `?${qs}` : ''}`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری خلاصه آماری شهریه'
+    );
+    return {
+      ...res,
+      data: normalizeTuitionSummary(res.data),
+    };
+  }
+
+  /**
+   * 4) GET /api/v1/tuition/terms/{id}
+   */
+  async getTuitionTermDetails(
+    id: number,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionTermDetails>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/tuition/terms/${Number(id)}`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری جزئیات ترم شهریه'
+    );
+    return {
+      ...res,
+      data: normalizeTuitionTermDetails(res.data),
+    };
+  }
+
+  /**
+   * 5) PATCH /api/v1/tuition/terms/{id}  [admin]
+   */
+  async updateTuitionTerm(
+    id: number,
+    payload: UpdateTuitionTermRequest
+  ): Promise<ApiEnvelope<TuitionTerm>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/tuition/terms/${Number(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+      'خطا در ویرایش ترم شهریه'
+    );
+    const rawTerm =
+      res.data && typeof res.data === 'object' && 'term' in res.data && res.data.term
+        ? (res.data.term as Record<string, unknown>)
+        : res.data;
+    return {
+      ...res,
+      data: normalizeTuitionTerm(rawTerm),
+    };
+  }
+
+  /**
+   * 6) POST /api/v1/tuition/terms/{id}/payments  [admin, supporter]
+   */
+  async recordTuitionPayment(
+    termId: number,
+    payload: CreateTuitionPaymentRequest
+  ): Promise<ApiEnvelope<TuitionPayment>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/tuition/terms/${Number(termId)}/payments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'خطا در ثبت پرداخت شهریه'
+    );
+    const rawPayment =
+      res.data && typeof res.data === 'object' && 'payment' in res.data && res.data.payment
+        ? (res.data.payment as Record<string, unknown>)
+        : res.data;
+    return {
+      ...res,
+      data: normalizeTuitionPayment(rawPayment),
+    };
+  }
+
+  /**
+   * 7) POST /api/v1/tuition/payments/{id}/reverse  [admin]
+   */
+  async reverseTuitionPayment(
+    paymentId: number,
+    payload: ReverseTuitionPaymentRequest
+  ): Promise<ApiEnvelope<TuitionPayment>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/tuition/payments/${Number(paymentId)}/reverse`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+      'خطا در ابطال پرداخت'
+    );
+    const rawPayment =
+      res.data && typeof res.data === 'object' && 'payment' in res.data && res.data.payment
+        ? (res.data.payment as Record<string, unknown>)
+        : res.data && typeof res.data === 'object' && 'reversal' in res.data && res.data.reversal
+          ? (res.data.reversal as Record<string, unknown>)
+          : res.data;
+    return {
+      ...res,
+      data: normalizeTuitionPayment(rawPayment),
+    };
+  }
+
+  /**
+   * 8) GET /api/v1/tuition/students/{student_id}/statement  [admin, supporter]
+   */
+  async getStudentTuitionStatement(
+    studentId: number,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionStudentStatement>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/tuition/students/${Number(studentId)}/statement`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری صورت‌حساب شهریه دانش‌آموز'
+    );
+    return {
+      ...res,
+      data: normalizeTuitionStatement(res.data),
+    };
+  }
+
+  /**
+   * 9) GET /api/v1/tuition/audit-log  [admin]
+   */
+  async getTuitionAuditLog(
+    params: GetTuitionAuditLogQuery = {},
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionAuditLogItem[]>> {
+    const query = new URLSearchParams();
+    query.set('page', String(Math.max(1, safeNumber(params.page, 1))));
+    query.set('per_page', String(Math.max(1, safeNumber(params.per_page, 25))));
+    if (safeTrim(params.entity_type)) query.set('entity_type', safeTrim(params.entity_type));
+    if (params.entity_id !== undefined && params.entity_id !== null && safeTrim(params.entity_id) !== '') {
+      query.set('entity_id', safeTrim(params.entity_id));
+    }
+    if (
+      params.actor_user_id !== undefined &&
+      params.actor_user_id !== null &&
+      safeTrim(params.actor_user_id) !== ''
+    ) {
+      query.set('actor_user_id', safeTrim(params.actor_user_id));
+    }
+    if (safeTrim(params.from)) query.set('from', safeTrim(params.from));
+    if (safeTrim(params.to)) query.set('to', safeTrim(params.to));
+
+    const res = await this.requestJson<unknown>(
+      `/tuition/audit-log?${query.toString()}`,
+      signal ? { signal } : {},
+      'خطا در بارگذاری لاگ ممیزی شهریه'
+    );
+    const list = extractListFromEnvelope<Record<string, unknown>>(res.data, [
+      'items',
+      'logs',
+      'audit_logs',
+    ]);
+    return {
+      ...res,
+      data: list.map((item) => normalizeTuitionAuditLogItem(item)),
+    };
+  }
+
+  /**
+   * 10) GET /api/v1/tuition/export?format=xlsx|csv&<same filters as /tuition/terms>
+   */
+  async exportTuitionTerms(
+    format: 'xlsx' | 'csv',
+    filters: GetTuitionTermsQuery = {}
+  ): Promise<{ blob: Blob; filename: string }> {
+    const query = this.buildTuitionTermsSearchParams(filters, false);
+    query.set('format', format);
+
+    const res = await this.fetch(`/tuition/export?${query.toString()}`, {
+      method: 'GET',
+      headers: {
+        Accept:
+          format === 'xlsx'
+            ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/octet-stream'
+            : 'text/csv, text/plain',
+      },
+    });
+
+    if (!res.ok) {
+      let errMsg = 'خطا در تهیه خروجی فایل شهریه';
+      let errCode: string | null = null;
+      try {
+        const errJson = (await res.json()) as ApiEnvelope<null>;
+        errMsg = extractErrorMessage(errJson.error, errMsg);
+        if (errJson.error && typeof errJson.error === 'object') {
+          errCode = errJson.error.code ?? null;
+        }
+      } catch {
+        // Non-JSON error body
+      }
+      throw new ApiRequestError(errMsg, { status: res.status, code: errCode });
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\n]+)/i);
+    const fallbackName = `tuition-terms.${format}`;
+    const filename = match?.[1] ? decodeURIComponent(match[1].replace(/"/g, '')) : fallbackName;
+
+    return { blob, filename };
+  }
+
+  /**
+   * 11) GET /api/v1/tuition/payments/{id}/receipt
+   */
+  async getTuitionPaymentReceipt(
+    paymentId: number,
+    fallbackTerm?: TuitionTerm | null,
+    fallbackPayment?: TuitionPayment | null
+  ): Promise<ApiEnvelope<TuitionPaymentReceipt>> {
+    const res = await this.requestJson<Record<string, unknown>>(
+      `/tuition/payments/${Number(paymentId)}/receipt`,
+      {},
+      'خطا در دریافت داده‌های رسید پرداخت'
+    );
+    return {
+      ...res,
+      data: normalizeTuitionReceipt(res.data, fallbackTerm, fallbackPayment),
+    };
   }
 }
 

@@ -20,12 +20,14 @@ import { ActivityLogsPage } from './pages/ActivityLogsPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AdmissionsPage } from './pages/AdmissionsPage';
 import { TestimonialsPage } from './pages/TestimonialsPage';
+import { TuitionPage } from './pages/TuitionPage';
 import { canAccessAdminOnlySections } from './lib/admissions-testimonials';
 
 const VALID_PAGE_IDS: readonly PageId[] = [
   'overview',
   'students',
   'courses',
+  'tuition',
   'instructors',
   'exams',
   'exam_entry',
@@ -53,9 +55,8 @@ function getInitialPageFromUrl(): PageId {
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageId>(getInitialPageFromUrl);
   const [username, setUsername] = useState<string>('مدیر سیستم (فامو)');
-  const [userRole, setUserRole] = useState<UserRole>(
-    ((API.currentActorRole || 'admin') as UserRole)
-  );
+  const [userRole, setUserRole] = useState<UserRole | null>(null);
+  const [authLoaded, setAuthLoaded] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -74,6 +75,7 @@ export default function App() {
         params.delete('view');
         params.delete('subtab');
         params.delete('exam_date');
+        params.delete('week_date');
         const qs = params.toString();
         const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
         window.history.replaceState(window.history.state, '', nextUrl);
@@ -108,10 +110,14 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     API.getMe()
       .then((u) => {
+        if (!active) return;
         if (u?.role) {
           setUserRole(u.role.toLowerCase() as UserRole);
+        } else {
+          setUserRole(null);
         }
         if (u?.username) {
           setUsername(u.full_name || u.username);
@@ -123,18 +129,26 @@ export default function App() {
         }
       })
       .catch(() => {
+        if (!active) return;
+        setUserRole(null);
         if (
           typeof window !== 'undefined' &&
           window.location.hostname.endsWith('famoacademy.ir')
         ) {
           window.location.href = API.getLoginRedirectUrl();
         }
+      })
+      .finally(() => {
+        if (active) setAuthLoaded(true);
       });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Keep Sidebar pending testimonials badge synchronized for admin users
   useEffect(() => {
-    if (!canAccessAdminOnlySections(userRole)) {
+    if (!authLoaded || !canAccessAdminOnlySections(userRole)) {
       setPendingTestimonialsCount(0);
       return;
     }
@@ -149,7 +163,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [userRole]);
+  }, [authLoaded, userRole]);
 
   // Global keyboard shortcuts ('/' to focus search, '?' to open shortcuts modal)
   useEffect(() => {
@@ -194,6 +208,7 @@ export default function App() {
         currentPage={currentPage}
         username={username}
         userRole={userRole}
+        authLoaded={authLoaded}
         pendingTestimonialsCount={pendingTestimonialsCount}
         isOpenMobile={isMobileSidebarOpen}
         onNavigate={navigateToPage}
@@ -209,10 +224,18 @@ export default function App() {
             <OverviewPage showToast={showToast} onNavigate={navigateToPage} />
           )}
           {currentPage === 'students' && (
-            <StudentsPage showToast={showToast} searchInputRef={studentSearchRef} />
+            <StudentsPage
+              showToast={showToast}
+              searchInputRef={studentSearchRef}
+              userRole={userRole}
+              authLoaded={authLoaded}
+            />
           )}
           {currentPage === 'appointments' && <AppointmentsPage showToast={showToast} />}
           {currentPage === 'courses' && <CoursesPage showToast={showToast} />}
+          {currentPage === 'tuition' && (
+            <TuitionPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
+          )}
           {currentPage === 'instructors' && <InstructorsPage showToast={showToast} />}
           {currentPage === 'exams' && (
             <ExamsPage
@@ -225,12 +248,13 @@ export default function App() {
           {currentPage === 'files' && <FilesPage showToast={showToast} />}
           {currentPage === 'supporters' && <SupportersPage showToast={showToast} />}
           {currentPage === 'admissions' && (
-            <AdmissionsPage showToast={showToast} userRole={userRole} />
+            <AdmissionsPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
           )}
           {currentPage === 'testimonials' && (
             <TestimonialsPage
               showToast={showToast}
               userRole={userRole}
+              authLoaded={authLoaded}
               onPendingCountChange={setPendingTestimonialsCount}
             />
           )}

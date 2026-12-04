@@ -19,15 +19,18 @@ import {
   Loader2,
   Menu,
   Keyboard,
+  Wallet,
 } from 'lucide-react';
 import type { PageId, UserRole } from '../types';
 import { toPersianDigits } from '../lib/jalali';
 import { canAccessAdminOnlySections } from '../lib/admissions-testimonials';
+import { canAccessTuition } from '../lib/tuition';
 
 interface SidebarProps {
   currentPage: PageId;
   username: string;
-  userRole?: UserRole;
+  userRole?: UserRole | null;
+  authLoaded?: boolean;
   pendingTestimonialsCount?: number;
   isOpenMobile: boolean;
   onNavigate: (page: PageId) => void;
@@ -42,11 +45,13 @@ const NAV_ITEMS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
+  tuitionAccess?: boolean;
 }[] = [
   { id: 'overview', label: 'داشبورد', icon: BarChart3 },
   { id: 'students', label: 'دانش‌آموزان', icon: Users },
   { id: 'appointments', label: 'نوبت‌دهی هفتگی', icon: CalendarClock },
   { id: 'courses', label: 'دوره‌ها و اشتراک‌ها', icon: BookOpen },
+  { id: 'tuition', label: 'مدیریت شهریه', icon: Wallet, tuitionAccess: true },
   { id: 'instructors', label: 'اساتید', icon: School },
   { id: 'exams', label: 'نتایج آزمون', icon: ClipboardList },
   { id: 'exam_entry', label: 'ثبت نتایج', icon: Pencil },
@@ -64,6 +69,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentPage,
   username,
   userRole,
+  authLoaded = true,
   pendingTestimonialsCount = 0,
   isOpenMobile,
   onNavigate,
@@ -74,8 +80,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [loggingOut, setLoggingOut] = useState(false);
   const activeNavId = currentPage === 'blog-editor' ? 'blog' : currentPage;
-  const isAdmin = canAccessAdminOnlySections(userRole);
-  const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+  const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
+  const hasTuitionAccess = authLoaded && canAccessTuition(userRole);
+  const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (item.adminOnly) return isAdmin;
+    if (item.tuitionAccess) return hasTuitionAccess;
+    return true;
+  });
 
   const handleLogoutClick = async () => {
     if (loggingOut) return;

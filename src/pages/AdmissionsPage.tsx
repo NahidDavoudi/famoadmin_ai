@@ -58,7 +58,8 @@ import { AdmissionFormModal } from '../components/AdmissionFormModal';
 
 interface AdmissionsPageProps {
   showToast: (message: string, type?: ToastType) => void;
-  userRole: UserRole;
+  userRole: UserRole | null;
+  authLoaded?: boolean;
 }
 
 interface AdmissionDisplayRow {
@@ -92,8 +93,12 @@ const ADMISSIONS_ALLOWED_SORT_KEYS: readonly AdmissionSortKey[] = [
   'published_at',
 ];
 
-export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({ showToast, userRole }) => {
-  const isAdmin = canAccessAdminOnlySections(userRole);
+export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
+  showToast,
+  userRole,
+  authLoaded = true,
+}) => {
+  const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
   const [todayJy] = getTodayJalali();
 
   const [items, setItems] = useState<AdmissionRecord[]>([]);
@@ -633,6 +638,15 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({ showToast, userR
     ],
     []
   );
+
+  if (!authLoaded) {
+    return (
+      <div className="bg-white rounded-2xl p-10 text-center border border-slate-200/70 shadow-xs space-y-3">
+        <Loader2 className="w-7 h-7 animate-spin text-[#445D84] mx-auto" aria-hidden="true" />
+        <p className="text-sm text-slate-500">در حال بررسی سطح دسترسی...</p>
+      </div>
+    );
+  }
 
   if (!isAdmin) {
     return (

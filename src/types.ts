@@ -14,7 +14,8 @@ export type PageId =
   | 'activity_logs'
   | 'analytics'
   | 'admissions'
-  | 'testimonials';
+  | 'testimonials'
+  | 'tuition';
 
 export type AcademicField =
   | 'ریاضی'
@@ -1319,6 +1320,231 @@ export interface TestimonialBulkRejectInput {
   ids: number[];
   rejection_reason?: string | null;
 }
+
+// ============================================================================
+// Tuition / مدیریت شهریه (/api/v1/tuition/*) — Contract v1
+// ============================================================================
+
+export type TuitionSettlement = 'paid' | 'partial' | 'unpaid' | 'exempt';
+export type TuitionTermStatus = 'open' | 'closed' | 'cancelled';
+export type TuitionPaymentKind = 'payment' | 'reversal';
+export type TuitionPaymentMethod = 'cash' | 'card_transfer' | 'gateway';
+
+export type TuitionTermsSortKey =
+  | 'due_date'
+  | 'start_date'
+  | 'amount'
+  | 'remaining'
+  | 'student_name'
+  | 'created_at';
+
+export interface TuitionStudentRef {
+  id: number;
+  name: string;
+  phone?: string | null;
+}
+
+export interface TuitionCourseRef {
+  id: number;
+  name: string;
+}
+
+export interface TuitionActorRef {
+  id: number;
+  name: string;
+  role?: string | null;
+}
+
+export interface TuitionTerm {
+  id: number;
+  subscription_id: number;
+  term_number: number;
+  student: TuitionStudentRef;
+  course: TuitionCourseRef;
+  start_date: string; // YYYY-MM-DD
+  end_date: string; // YYYY-MM-DD
+  due_date: string; // YYYY-MM-DD
+  amount: number; // integer Toman
+  paid_total: number; // integer Toman
+  remaining: number; // integer Toman (computed = amount - paid_total)
+  settlement: TuitionSettlement;
+  is_overdue: boolean;
+  adjustment_reason: string | null;
+  status: TuitionTermStatus;
+  created_at: string | null;
+}
+
+export interface TuitionPayment {
+  id: number;
+  term_id: number;
+  kind: TuitionPaymentKind;
+  /** Positive for payment, negative for reversal (integer Toman) */
+  amount: number;
+  reverses_payment_id: number | null;
+  paid_on: string; // YYYY-MM-DD
+  method: TuitionPaymentMethod;
+  reference: string | null;
+  note: string | null;
+  recorded_by: TuitionActorRef;
+  is_reversed: boolean;
+  created_at: string | null;
+}
+
+export interface TuitionTermDetails extends TuitionTerm {
+  payments: TuitionPayment[];
+}
+
+export interface TuitionPreviousTermSummary {
+  id: number;
+  term_number: number;
+  end_date: string;
+  amount: number;
+  remaining: number;
+}
+
+export interface TuitionSuggestedTermValues {
+  term_number: number;
+  start_date: string;
+  end_date: string;
+  due_date: string;
+  amount: number;
+}
+
+export interface TuitionTermSuggestion {
+  subscription_id: number;
+  student: TuitionStudentRef;
+  course: TuitionCourseRef;
+  previous_term: TuitionPreviousTermSummary | null;
+  student_total_remaining: number;
+  suggested: TuitionSuggestedTermValues;
+}
+
+export interface GetTuitionTermSuggestionsQuery {
+  within_days?: number;
+  search?: string;
+  page?: number;
+  per_page?: number;
+}
+
+export interface TuitionBulkCreateTermItem {
+  subscription_id: number;
+  term_number: number;
+  start_date: string;
+  amount: number;
+  due_date?: string;
+  reason?: string;
+}
+
+export interface TuitionBulkSkippedItem {
+  subscription_id: number;
+  term_number: number;
+  reason: string;
+}
+
+export interface TuitionBulkCreateResult {
+  created: TuitionTerm[];
+  skipped: TuitionBulkSkippedItem[];
+}
+
+export interface GetTuitionTermsQuery {
+  student_id?: number | string;
+  subscription_id?: number | string;
+  settlement?: TuitionSettlement | '';
+  overdue?: boolean | 1 | '1';
+  due_from?: string;
+  due_to?: string;
+  status?: TuitionTermStatus | '';
+  search?: string;
+  sort?: TuitionTermsSortKey;
+  order?: SortOrder;
+  page?: number;
+  per_page?: number;
+}
+
+export type GetTuitionSummaryQuery = Omit<
+  GetTuitionTermsQuery,
+  'page' | 'per_page' | 'sort' | 'order'
+>;
+
+export interface TuitionSummary {
+  amount_total: number;
+  paid_total: number;
+  remaining_total: number;
+  overdue_count: number;
+  terms_count: number;
+}
+
+export interface UpdateTuitionTermRequest {
+  amount?: number;
+  start_date?: string;
+  due_date?: string;
+  reason: string;
+  set_as_default?: boolean;
+  status?: 'cancelled';
+}
+
+export interface CreateTuitionPaymentRequest {
+  amount: number;
+  paid_on: string;
+  method: TuitionPaymentMethod;
+  reference?: string | null;
+  note?: string | null;
+  client_uuid: string;
+}
+
+export interface ReverseTuitionPaymentRequest {
+  reason: string;
+}
+
+export interface TuitionStatementTotals {
+  amount: number;
+  paid_total: number;
+  remaining: number;
+}
+
+export interface TuitionStatementSubscriptionGroup {
+  subscription_id: number;
+  course: TuitionCourseRef;
+  terms: TuitionTerm[];
+}
+
+export interface TuitionStudentStatement {
+  student: TuitionStudentRef;
+  totals: TuitionStatementTotals;
+  subscriptions: TuitionStatementSubscriptionGroup[];
+}
+
+export interface TuitionAuditLogItem {
+  id: number;
+  actor: TuitionActorRef;
+  entity_type: string;
+  entity_id: number;
+  action: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+  created_at: string | null;
+}
+
+export interface GetTuitionAuditLogQuery {
+  entity_type?: string;
+  entity_id?: number | string;
+  actor_user_id?: number | string;
+  from?: string;
+  to?: string;
+  page?: number;
+  per_page?: number;
+}
+
+export interface TuitionPaymentReceipt {
+  receipt_number?: string | null;
+  payment: TuitionPayment;
+  term: TuitionTerm;
+  student: TuitionStudentRef;
+  course: TuitionCourseRef;
+  issued_at?: string | null;
+}
+
 
 
 

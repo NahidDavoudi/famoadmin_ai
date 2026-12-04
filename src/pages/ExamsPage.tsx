@@ -128,13 +128,13 @@ function getInitialExamsViewFromUrl(): {
 interface ExamsPageProps {
   showToast: (message: string, type?: ToastType) => void;
   onNavigate: (page: PageId) => void;
-  userRole?: UserRole | string;
+  userRole?: UserRole | string | null;
 }
 
 type ExamViewLevel = 'dates' | 'students' | 'details' | 'list' | 'weekly_ranking';
 
 export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, userRole }) => {
-  const effectiveRole = safeTrim(userRole || API.currentActorRole || 'admin').toLowerCase();
+  const effectiveRole = safeTrim(userRole ?? API.currentActorRole ?? '').toLowerCase();
   const canEdit = canEditExamResults(effectiveRole);
 
   const initialUrlState = getInitialExamsViewFromUrl();

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Clock,
   Globe,
+  Loader2,
   MessageSquareQuote,
   Pencil,
   Plus,
@@ -43,7 +44,8 @@ import { TestimonialFormModal } from '../components/TestimonialFormModal';
 
 interface TestimonialsPageProps {
   showToast: (message: string, type?: ToastType) => void;
-  userRole: UserRole;
+  userRole: UserRole | null;
+  authLoaded?: boolean;
   onPendingCountChange?: (count: number) => void;
 }
 
@@ -56,9 +58,10 @@ const STATUS_TABS: ReadonlyArray<{ id: TestimonialStatus; label: string }> = [
 export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
   showToast,
   userRole,
+  authLoaded = true,
   onPendingCountChange,
 }) => {
-  const isAdmin = canAccessAdminOnlySections(userRole);
+  const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
 
   const [activeTab, setActiveTab] = useState<TestimonialStatus>('pending');
   const [items, setItems] = useState<TestimonialRecord[]>([]);
@@ -316,6 +319,15 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
     () => chunkBulkRejectIds(selectedIds, BULK_REJECT_MAX_BATCH).length,
     [selectedIds]
   );
+
+  if (!authLoaded) {
+    return (
+      <div className="bg-white rounded-2xl p-10 text-center border border-slate-200/70 shadow-xs space-y-3">
+        <Loader2 className="w-7 h-7 animate-spin text-[#445D84] mx-auto" aria-hidden="true" />
+        <p className="text-sm text-slate-500">در حال بررسی سطح دسترسی...</p>
+      </div>
+    );
+  }
 
   if (!isAdmin) {
     return (
