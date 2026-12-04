@@ -190,6 +190,12 @@ body {
     overflow: visible !important;
   }
 
+  #printable-report-card .print-topic-cell {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
   #printable-report-card table {
     width: 100% !important;
     border-collapse: collapse !important;
@@ -199,8 +205,9 @@ body {
   #printable-report-card th,
   #printable-report-card td {
     border: 1px solid #cbd5e1 !important;
-    padding: 5px 8px !important;
-    font-size: 11px !important;
+    padding: 3.5px 6px !important;
+    font-size: 10.5px !important;
+    line-height: 1.35 !important;
   }
 
   .print-avoid-break {

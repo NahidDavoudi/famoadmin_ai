@@ -41,6 +41,7 @@ import {
 } from '../lib/exam-math';
 import { useTableSort, type TableSortConfig, type TableSortState } from '../lib/table-sort';
 import type {
+  CurriculumNode,
   ExamComment,
   ExamDateSummary,
   ExamDetailsResponse,
@@ -66,6 +67,11 @@ import { ExamCommentsSection } from '../components/ExamCommentsSection';
 import { EditExamResultModal } from '../components/EditExamResultModal';
 import { ExamStandardizeModal } from '../components/ExamStandardizeModal';
 import { JalaliDatePicker } from '../components/JalaliDatePicker';
+import { PrintableTopicSummary } from '../components/PrintableTopicSummary';
+import {
+  PRINT_MAIN_TABLE_TOPIC_MAX_WIDTH_PX,
+  PRINT_TEACHER_CELL_TOPIC_MAX_WIDTH_PX,
+} from '../lib/report-topic-summary';
 
 const EXAMS_LIST_SORT_CONFIG: TableSortConfig<ExamsListSortKey> = {
   allowedKeys: ['exam_date', 'student_name', 'percentage'],
@@ -130,6 +136,10 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const [counselorNote, setCounselorNote] = useState('');
   const [trendPoints, setTrendPoints] = useState<StudentExamTrendPoint[]>([]);
   const [trendLoading, setTrendLoading] = useState(false);
+  const [curriculumPathsById, setCurriculumPathsById] = useState<Record<number, CurriculumNode[]>>(
+    {}
+  );
+  const curriculumPathsRef = useRef<Record<number, CurriculumNode[]>>({});
 
   // Flat Exams List state (GET /api/v1/exams)
   const [examsList, setExamsList] = useState<ExamListItem[]>([]);
@@ -513,6 +523,47 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
       data?.comments && data.comments.length > 0 ? String(data.comments[0].body || '').trim() : '';
     setCounselorNote(firstCommentBody);
   };
+
+  // Resolve structured curriculum breadcrumb paths for topic_ids on the open report card
+  // so the printable report card summarizes chapters/sections from structured DB nodes first.
+  useEffect(() => {
+    if (!details || !Array.isArray(details.subjects) || details.subjects.length === 0) return;
+    const missingIds = Array.from(
+      new Set(
+        details.subjects.flatMap((s) =>
+          Array.isArray(s.topic_ids) ? s.topic_ids.filter((id) => Number.isInteger(id) && id > 0) : []
+        )
+      )
+    ).filter((id) => !curriculumPathsRef.current[id]);
+
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    Promise.allSettled(
+      missingIds.map(async (topicId) => {
+        const res = await API.getCurriculumNodePath(topicId);
+        return { topicId, path: res.data?.path || [] };
+      })
+    ).then((results) => {
+      if (cancelled) return;
+      const additions: Record<number, CurriculumNode[]> = {};
+      let addedCount = 0;
+      for (const r of results) {
+        if (r.status === 'fulfilled' && r.value.path.length > 0) {
+          additions[r.value.topicId] = r.value.path;
+          addedCount += 1;
+        }
+      }
+      if (addedCount > 0) {
+        curriculumPathsRef.current = { ...curriculumPathsRef.current, ...additions };
+        setCurriculumPathsById(curriculumPathsRef.current);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [details]);
 
   const loadStudentTrend = async (
     studentId: number,
@@ -2035,21 +2086,23 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               </table>
 
               {/* 1. Subject Percentages Table */}
-              <div className="mb-3">
+              <div className="mb-2">
                 <div className="text-xs font-extrabold text-slate-900 mb-1">
                   ۱. جدول جزئیات درصدهای دروس آزمون (محاسبه با نمره منفی کنکور):
                 </div>
                 <table className="w-full border-collapse text-center">
                   <thead>
                     <tr className="bg-slate-800 text-white text-[10px]">
-                      <th className="border border-slate-600 py-1.5 px-1.5 w-8">ردیف</th>
-                      <th className="border border-slate-600 py-1.5 px-2 text-start">نام درس</th>
-                      <th className="border border-slate-600 py-1.5 px-2 text-start">مبحث</th>
-                      <th className="border border-slate-600 py-1.5 px-1.5 w-14">کل سوالات</th>
-                      <th className="border border-slate-600 py-1.5 px-1.5 w-12">صحیح</th>
-                      <th className="border border-slate-600 py-1.5 px-1.5 w-12">غلط</th>
-                      <th className="border border-slate-600 py-1.5 px-1.5 w-12">نزده</th>
-                      <th className="border border-slate-600 py-1.5 px-2 w-24">
+                      <th className="border border-slate-600 py-1 px-1.5 w-8">ردیف</th>
+                      <th className="border border-slate-600 py-1 px-2 text-start">نام درس</th>
+                      <th className="border border-slate-600 py-1 px-2 text-start w-[28%]">
+                        مباحث
+                      </th>
+                      <th className="border border-slate-600 py-1 px-1.5 w-14">کل سوالات</th>
+                      <th className="border border-slate-600 py-1 px-1.5 w-12">صحیح</th>
+                      <th className="border border-slate-600 py-1 px-1.5 w-12">غلط</th>
+                      <th className="border border-slate-600 py-1 px-1.5 w-12">نزده</th>
+                      <th className="border border-slate-600 py-1 px-2 w-24">
                         درصد (با نمره منفی)
                       </th>
                     </tr>
@@ -2058,15 +2111,26 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     {(details.subjects || []).map((sub, idx) => {
                       const pct = safeNumber(sub.percentage);
                       return (
-                        <tr key={idx} className="text-[11px]">
-                          <td className="border border-slate-400 py-1.5 px-1.5 tabular-nums">
+                        <tr key={idx} className="text-[10.5px]">
+                          <td className="border border-slate-400 py-1 px-1.5 tabular-nums">
                             {idx + 1}
                           </td>
-                          <td className="border border-slate-400 py-1.5 px-2 text-start font-bold">
+                          <td className="border border-slate-400 py-1 px-2 text-start font-bold whitespace-nowrap">
                             {sub.subject}
                           </td>
-                          <td className="border border-slate-400 py-1.5 px-2 text-start text-slate-700">
-                            {sub.chapter || '-'}
+                          <td
+                            className="border border-slate-400 py-1 px-2 text-start text-slate-700 overflow-hidden"
+                            dir="rtl"
+                          >
+                            <PrintableTopicSummary
+                              chapterText={sub.chapter}
+                              topicIds={sub.topic_ids}
+                              curriculumPathsById={curriculumPathsById}
+                              fontSpec="400 10.5px Vazirmatn, system-ui, sans-serif"
+                              fallbackMaxWidthPx={PRINT_MAIN_TABLE_TOPIC_MAX_WIDTH_PX}
+                              horizontalPaddingPx={12}
+                              emptyFallback="-"
+                            />
                           </td>
                           <td className="border border-slate-400 py-1.5 px-1.5 tabular-nums font-semibold">
                             {sub.total_q}
@@ -2155,64 +2219,87 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               )}
 
               {/* 3. Teacher Comments & Feedback Table (Pure Table so it never clips) */}
-              <div className="mb-3">
+              <div className="mb-2">
                 <div className="text-xs font-extrabold text-slate-900 mb-1">
                   ۳. نظرات، تحلیل و تکالیف پیشنهادی اساتید هر درس:
                 </div>
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="bg-slate-100 text-slate-800 text-[10px]">
-                      <th className="border border-slate-400 py-1.5 px-2 text-start w-36">
+                      <th className="border border-slate-400 py-1 px-2 text-start w-36">
                         نام درس و درصد
                       </th>
-                      <th className="border border-slate-400 py-1.5 px-2 text-start w-28">
+                      <th className="border border-slate-400 py-1 px-2 text-start w-28">
                         نام استاد
                       </th>
-                      <th className="border border-slate-400 py-1.5 px-2 text-start">
+                      <th className="border border-slate-400 py-1 px-2 text-start">
                         نظر استاد، تحلیل آزمون و تکالیف هفته آینده
                       </th>
-                      <th className="border border-slate-400 py-1.5 px-2 text-center w-20">
+                      <th className="border border-slate-400 py-1 px-2 text-center w-20">
                         امضای استاد
                       </th>
                     </tr>
                   </thead>
                   <tbody>
-                    {teacherFeedbacks.map((row, idx) => (
-                      <tr key={row.id} className="print-avoid-break">
-                        <td className="border border-slate-400 p-2 align-top">
-                          <div className="font-bold text-[11px] text-slate-900">
-                            {idx + 1}. {row.subject || '....................'}
-                          </div>
-                          {row.chapter && (
-                            <div className="text-[9px] text-slate-600 mt-0.5">({row.chapter})</div>
-                          )}
-                          {row.percentage !== null && (
-                            <div className="text-[10px] font-extrabold text-slate-800 mt-1 tabular-nums">
-                              درصد:{' '}
-                              <span dir="ltr" className="inline-block">
-                                {row.percentage.toFixed(1)}%
-                              </span>
+                    {teacherFeedbacks.map((row, idx) => {
+                      const matchedSub =
+                        details.subjects?.[idx]?.subject === row.subject
+                          ? details.subjects[idx]
+                          : (details.subjects || []).find(
+                              (s) =>
+                                s.subject === row.subject &&
+                                (s.chapter || '') === (row.chapter || '')
+                            );
+                      const hasTopicData =
+                        Boolean(row.chapter) ||
+                        Boolean(matchedSub?.topic_ids && matchedSub.topic_ids.length > 0);
+                      return (
+                        <tr key={row.id} className="print-avoid-break">
+                          <td className="border border-slate-400 p-1.5 align-top">
+                            <div className="font-bold text-[10.5px] text-slate-900">
+                              {idx + 1}. {row.subject || '....................'}
                             </div>
-                          )}
-                        </td>
-                        <td className="border border-slate-400 p-2 align-top text-[11px] font-semibold text-slate-800">
+                            {hasTopicData && (
+                              <div className="text-[9px] text-slate-600 mt-0.5 overflow-hidden" dir="rtl">
+                                <PrintableTopicSummary
+                                  chapterText={row.chapter}
+                                  topicIds={matchedSub?.topic_ids}
+                                  curriculumPathsById={curriculumPathsById}
+                                  fontSpec="400 9px Vazirmatn, system-ui, sans-serif"
+                                  fallbackMaxWidthPx={PRINT_TEACHER_CELL_TOPIC_MAX_WIDTH_PX}
+                                  horizontalPaddingPx={12}
+                                  emptyFallback=""
+                                />
+                              </div>
+                            )}
+                            {row.percentage !== null && (
+                              <div className="text-[10px] font-extrabold text-slate-800 mt-0.5 tabular-nums">
+                                درصد:{' '}
+                                <span dir="ltr" className="inline-block">
+                                  {row.percentage.toFixed(1)}%
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                        <td className="border border-slate-400 p-1.5 align-top text-[10.5px] font-semibold text-slate-800">
                           {row.instructorName.trim() || '........................'}
                         </td>
-                        <td className="border border-slate-400 p-2 align-top text-[11px] text-slate-900 min-h-[48px]">
+                        <td className="border border-slate-400 p-1.5 align-top text-[10.5px] text-slate-900 min-h-[38px]">
                           {row.comment.trim() ? (
-                            <div className="whitespace-pre-wrap leading-5">{row.comment}</div>
+                            <div className="whitespace-pre-wrap leading-4">{row.comment}</div>
                           ) : (
-                            <div className="space-y-4 py-1">
-                              <div className="border-b border-dotted border-slate-300 w-full h-3.5" />
-                              <div className="border-b border-dotted border-slate-300 w-full h-3.5" />
+                            <div className="space-y-2.5 py-0.5">
+                              <div className="border-b border-dotted border-slate-300 w-full h-3" />
+                              <div className="border-b border-dotted border-slate-300 w-full h-3" />
                             </div>
                           )}
                         </td>
-                        <td className="border border-slate-400 p-2 align-bottom text-center text-[9px] text-slate-400">
+                        <td className="border border-slate-400 p-1.5 align-bottom text-center text-[9px] text-slate-400">
                           ................
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
