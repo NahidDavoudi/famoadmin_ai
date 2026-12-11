@@ -186,6 +186,7 @@ body {
   body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #mainPanel > main,
   body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #mainPanel > main > div,
   body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #page-exams,
+  body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #page-exam_entry,
   body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #printable-report-card,
   body:not(.print-mode-tuition-receipt):not(.print-mode-tuition-statement) #printable-weekly-ranking {
     display: block !important;

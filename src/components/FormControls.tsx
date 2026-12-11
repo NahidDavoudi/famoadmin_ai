@@ -45,83 +45,91 @@ const SIZE_TEXT_CLASSES: Record<ButtonSize, string> = {
   lg: 'text-base',
 };
 
-export const ActionButton: React.FC<ActionButtonProps> = ({
-  loading = false,
-  loadingText,
-  cooldownMs = 450,
-  variant = 'primary',
-  size = 'md',
-  icon,
-  onClick,
-  disabled,
-  className = '',
-  children,
-  type = 'button',
-  ...rest
-}) => {
-  const [internalLoading, setInternalLoading] = useState(false);
-  const [cooldownLocked, setCooldownLocked] = useState(false);
-  const lockRef = useRef(false);
+export const ActionButton = React.forwardRef<HTMLButtonElement, ActionButtonProps>(
+  (
+    {
+      loading = false,
+      loadingText,
+      cooldownMs = 450,
+      variant = 'primary',
+      size = 'md',
+      icon,
+      onClick,
+      disabled,
+      className = '',
+      children,
+      type = 'button',
+      ...rest
+    },
+    ref
+  ) => {
+    const [internalLoading, setInternalLoading] = useState(false);
+    const [cooldownLocked, setCooldownLocked] = useState(false);
+    const lockRef = useRef(false);
 
-  const isBusy = loading || internalLoading;
-  const isDisabled = Boolean(disabled || isBusy || cooldownLocked);
-  const hasCustomPadding = /\b!?p[xytbselr]?-[\d[\]]/.test(className);
-  const sizeClass = hasCustomPadding ? SIZE_TEXT_CLASSES[size] : SIZE_CLASSES[size];
+    const isBusy = loading || internalLoading;
+    const isDisabled = Boolean(disabled || isBusy || cooldownLocked);
+    const hasCustomPadding = /\b!?p[xytbselr]?-[\d[\]]/.test(className);
+    const sizeClass = hasCustomPadding ? SIZE_TEXT_CLASSES[size] : SIZE_CLASSES[size];
 
-  const handleClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (isDisabled || lockRef.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-
-    // For submit buttons without an explicit onClick, guard against rapid double-click within 450ms
-    if (type === 'submit' && !onClick) {
-      lockRef.current = true;
-      setTimeout(() => {
-        lockRef.current = false;
-      }, cooldownMs);
-      return;
-    }
-
-    if (!onClick) return;
-
-    lockRef.current = true;
-    setCooldownLocked(true);
-
-    try {
-      const result = onClick(e);
-      if (result && typeof (result as Promise<unknown>).then === 'function') {
-        setInternalLoading(true);
-        await result;
+    const handleClick = async (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (isDisabled || lockRef.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
       }
-    } finally {
-      setInternalLoading(false);
-      setTimeout(() => {
-        lockRef.current = false;
-        setCooldownLocked(false);
-      }, cooldownMs);
-    }
-  };
 
-  return (
-    <button
-      type={type}
-      disabled={isDisabled}
-      aria-busy={isBusy}
-      onClick={handleClick}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-150 cursor-pointer select-none disabled:opacity-55 disabled:cursor-not-allowed ${sizeClass} ${VARIANT_CLASSES[variant]} ${className}`}
-      {...rest}
-    >
-      {isBusy ? (
-        <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-      ) : (
-        icon && <span className="shrink-0 inline-flex items-center">{icon}</span>
-      )}
-      {isBusy && loadingText ? <span>{loadingText}</span> : children}
-    </button>
-  );
-};
+      // For submit buttons without an explicit onClick, guard against rapid double-click within 450ms
+      if (type === 'submit' && !onClick) {
+        lockRef.current = true;
+        setTimeout(() => {
+          lockRef.current = false;
+        }, cooldownMs);
+        return;
+      }
+
+      if (!onClick) return;
+
+      lockRef.current = true;
+      setCooldownLocked(true);
+
+      try {
+        const result = onClick(e);
+        if (result && typeof (result as Promise<unknown>).then === 'function') {
+          setInternalLoading(true);
+          await result;
+        }
+      } finally {
+        setInternalLoading(false);
+        setTimeout(() => {
+          lockRef.current = false;
+          setCooldownLocked(false);
+        }, cooldownMs);
+      }
+    };
+
+    return (
+      <button
+        ref={ref}
+        type={type}
+        disabled={isDisabled}
+        aria-busy={isBusy}
+        onClick={handleClick}
+        className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-150 cursor-pointer select-none disabled:opacity-55 disabled:cursor-not-allowed ${sizeClass} ${VARIANT_CLASSES[variant]} ${className}`}
+        {...rest}
+      >
+        {isBusy ? (
+          <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+        ) : (
+          icon && <span className="shrink-0 inline-flex items-center">{icon}</span>
+        )}
+        {isBusy && loadingText ? <span>{loadingText}</span> : children}
+      </button>
+    );
+  }
+);
+
+ActionButton.displayName = 'ActionButton';
 
 export const FieldError: React.FC<{ message?: string; id?: string }> = ({ message, id }) => {
   if (!message) return null;

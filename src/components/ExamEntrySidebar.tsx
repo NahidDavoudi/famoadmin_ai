@@ -1,0 +1,579 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bookmark,
+  BookmarkCheck,
+  CheckCircle2,
+  Clock,
+  History,
+  Layers,
+  Link2,
+  Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Printer,
+  Search,
+  X,
+} from 'lucide-react';
+import type { ExamSession, LernitoShelf, Student } from '../types';
+import { formatShelfJalaliDateTime } from '../lib/exam-curriculum';
+import {
+  filterShelvesByMode,
+  type SessionSubmittedExam,
+} from '../lib/exam-entry-helpers';
+import { formatGregorianToJalali, toPersianDigits } from '../lib/jalali';
+import { ActionButton } from './FormControls';
+
+export type ExamEntrySidebarTab = 'shelves' | 'recent';
+
+export interface ExamEntrySidebarProps {
+  selectedStudent: Student | null;
+  shelves: LernitoShelf[];
+  shelvesLoading: boolean;
+  shelfQuery: string;
+  onShelfQueryChange: (q: string) => void;
+  existingSessions: ExamSession[];
+  activeSession: ExamSession | null;
+  connectingShelfId: number | null;
+  pinningShelfId: number | null;
+  onConnectShelf: (shelf: LernitoShelf) => void;
+  onLoadExistingSession: (session: ExamSession) => void;
+  onTogglePinShelf: (shelf: LernitoShelf, e: React.MouseEvent) => void;
+  recentSubmissions: SessionSubmittedExam[];
+  printingKey: string | null;
+  onPrintSubmission: (item: SessionSubmittedExam) => void;
+  activeTab: ExamEntrySidebarTab;
+  onTabChange: (tab: ExamEntrySidebarTab) => void;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
+  selectedStudent,
+  shelves,
+  shelvesLoading,
+  shelfQuery,
+  onShelfQueryChange,
+  existingSessions,
+  activeSession,
+  connectingShelfId,
+  pinningShelfId,
+  onConnectShelf,
+  onLoadExistingSession,
+  onTogglePinShelf,
+  recentSubmissions,
+  printingKey,
+  onPrintSubmission,
+  activeTab,
+  onTabChange,
+  collapsed,
+  onToggleCollapsed,
+  mobileOpen,
+  onCloseMobile,
+}) => {
+  const [shelfFilterMode, setShelfFilterMode] = useState<'all' | 'assigned'>('all');
+
+  const assignedCount = useMemo(
+    () => shelves.filter((s) => Boolean(s.is_assigned)).length,
+    [shelves]
+  );
+
+  const visibleShelves = useMemo(
+    () => filterShelvesByMode(shelves, shelfFilterMode),
+    [shelves, shelfFilterMode]
+  );
+
+  const renderPanelContent = (isMobileDrawer: boolean) => (
+    <div className="flex flex-col h-full min-h-0 bg-white">
+      {/* Sidebar Header */}
+      <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          {activeTab === 'shelves' ? (
+            <Layers className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+          ) : (
+            <History className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+          )}
+          <h2 className="text-sm font-bold text-slate-800 truncate">
+            {activeTab === 'shelves' ? 'شلف‌های آزمون' : 'ثبت‌های این نشست'}
+          </h2>
+        </div>
+
+        {isMobileDrawer ? (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="بستن پنل شلف‌ها"
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            title="جمع کردن سایدبار شلف‌ها"
+            aria-label="جمع کردن سایدبار شلف‌ها"
+            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
+      {/* Segmented Mode Switch: Shelves vs Session Prints */}
+      <div className="px-3 py-2.5 border-b border-slate-100 shrink-0">
+        <div
+          role="tablist"
+          aria-label="بخش‌های پنل کناری ثبت آزمون"
+          className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'shelves'}
+            onClick={() => onTabChange('shelves')}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'shelves'
+                ? 'bg-white text-[#344868] shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span>شلف‌ها</span>
+            {selectedStudent && shelves.length > 0 && (
+              <span className="text-[11px] text-slate-400 tabular-nums">
+                ({toPersianDigits(shelves.length)})
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'recent'}
+            onClick={() => onTabChange('recent')}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeTab === 'recent'
+                ? 'bg-white text-[#344868] shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span>ثبت‌های نشست</span>
+            {recentSubmissions.length > 0 && (
+              <span className="text-[11px] font-bold text-[#445D84] tabular-nums">
+                ({toPersianDigits(recentSubmissions.length)})
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Tab Body */}
+      {activeTab === 'shelves' ? (
+        <div className="flex-1 min-h-0 flex flex-col">
+          {!selectedStudent ? (
+            <div className="p-5 text-center space-y-2 my-auto">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                <Layers className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-semibold text-slate-700">هنوز دانش‌آموزی انتخاب نشده است</p>
+              <p className="text-[11px] text-slate-500 leading-5">
+                پس از انتخاب دانش‌آموز، شلف‌های آزمون هفته با اولویت شلف‌های منتسب به او اینجا نمایش داده می‌شوند.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Search & Filter Controls */}
+              <div className="px-3 pt-3 pb-2.5 border-b border-slate-100 space-y-2 shrink-0">
+                <div className="text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-slate-700">
+                    {selectedStudent.name}
+                  </span>
+                  <span className="shrink-0 tabular-nums">
+                    پایه {toPersianDigits(selectedStudent.grade)} · {selectedStudent.field}
+                  </span>
+                </div>
+
+                <div className="relative">
+                  <Search
+                    className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="lernitoShelfSearch"
+                    type="text"
+                    value={shelfQuery}
+                    onChange={(e) => onShelfQueryChange(e.target.value)}
+                    placeholder="جستجوی نام شلف..."
+                    aria-label="جستجوی شلف آزمون لرنیتو"
+                    className="w-full pr-8 pl-7 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#445D84] transition-colors"
+                  />
+                  {shelfQuery && (
+                    <button
+                      type="button"
+                      onClick={() => onShelfQueryChange('')}
+                      aria-label="پاک کردن جستجوی شلف"
+                      className="absolute left-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {assignedCount > 0 && (
+                  <div className="flex items-center gap-1 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setShelfFilterMode('all')}
+                      className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        shelfFilterMode === 'all'
+                          ? 'bg-[#445D84] text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      همه ({toPersianDigits(shelves.length)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShelfFilterMode('assigned')}
+                      className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
+                        shelfFilterMode === 'assigned'
+                          ? 'bg-[#445D84] text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      منتسب ({toPersianDigits(assignedCount)})
+                    </button>
+                  </div>
+                )}
+
+                {/* Existing sessions for this student + date */}
+                {!activeSession && existingSessions.length > 0 && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-2.5 space-y-1.5">
+                    <div className="text-[11px] font-bold text-blue-900">
+                      جلسه ثبت‌شده در این تاریخ:
+                    </div>
+                    <div className="space-y-1">
+                      {existingSessions.map((sess) => (
+                        <button
+                          key={sess.id}
+                          type="button"
+                          onClick={() => {
+                            onLoadExistingSession(sess);
+                            if (isMobileDrawer) onCloseMobile();
+                          }}
+                          className="w-full text-start flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-blue-200 hover:border-[#445D84] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0 truncate">
+                            <Link2 className="w-3.5 h-3.5 text-[#445D84] shrink-0" />
+                            <span className="truncate">
+                              {sess.shelf_title || `شلف #${sess.shelf_id}`}
+                            </span>
+                          </span>
+                          <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
+                            #{toPersianDigits(sess.id)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Scrollable Shelf List */}
+              <div
+                data-testid="lernito-shelves-list"
+                className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100"
+              >
+                {shelvesLoading ? (
+                  <div className="p-3 space-y-2.5">
+                    {[1, 2, 3, 4].map((i) => (
+                      <div key={i} className="rounded-xl border border-slate-100 p-3 space-y-2">
+                        <div className="h-3.5 w-3/4 bg-slate-100 rounded animate-pulse" />
+                        <div className="h-3 w-1/2 bg-slate-100 rounded animate-pulse" />
+                      </div>
+                    ))}
+                  </div>
+                ) : visibleShelves.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-500 leading-5">
+                    شلفی مطابق جستجو یافت نشد. می‌توانید دروس را به‌صورت دستی در فرم وارد کنید.
+                  </div>
+                ) : (
+                  visibleShelves.map((shelf) => {
+                    const isConnected = activeSession?.shelf_id === shelf.id;
+                    const isConnecting = connectingShelfId === shelf.id;
+                    const createdLabel = formatShelfJalaliDateTime(shelf.lernito_created_at);
+
+                    return (
+                      <div
+                        key={shelf.id}
+                        data-testid={`lernito-shelf-card-${shelf.id}`}
+                        className={`p-3 transition-colors ${
+                          isConnected
+                            ? 'bg-emerald-50/50'
+                            : shelf.is_assigned
+                              ? 'bg-[#445D84]/[0.025] hover:bg-slate-50'
+                              : 'bg-white hover:bg-slate-50/80'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              {shelf.color && (
+                                <span
+                                  aria-hidden="true"
+                                  className="w-2 h-2 rounded-full shrink-0 border border-black/10"
+                                  style={{ backgroundColor: shelf.color }}
+                                />
+                              )}
+                              <h3 className="font-bold text-xs text-slate-800 leading-5 line-clamp-2">
+                                {shelf.title}
+                              </h3>
+                            </div>
+
+                            <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
+                              <span className="font-medium text-slate-600">
+                                {toPersianDigits(shelf.question_count)} سوال
+                              </span>
+                              {shelf.account && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{shelf.account}</span>
+                                </>
+                              )}
+                              {shelf.is_assigned && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="font-semibold text-[#445D84]">منتسب</span>
+                                </>
+                              )}
+                            </div>
+
+                            {createdLabel && (
+                              <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-500 tabular-nums">
+                                <Clock className="w-3 h-3 text-slate-400 shrink-0" aria-hidden="true" />
+                                <span>{createdLabel}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={pinningShelfId === shelf.id}
+                            onClick={(e) => onTogglePinShelf(shelf, e)}
+                            title={
+                              shelf.is_assigned
+                                ? 'حذف انتساب این شلف از دانش‌آموز'
+                                : 'انتساب این شلف به دانش‌آموز'
+                            }
+                            aria-label={
+                              shelf.is_assigned
+                                ? `حذف انتساب شلف ${shelf.title}`
+                                : `انتساب شلف ${shelf.title} به دانش‌آموز`
+                            }
+                            className={`p-1.5 rounded-lg shrink-0 transition-colors cursor-pointer ${
+                              shelf.is_assigned
+                                ? 'text-[#445D84] bg-[#445D84]/10 hover:bg-red-50 hover:text-red-600'
+                                : 'text-slate-400 hover:text-[#445D84] hover:bg-slate-100'
+                            }`}
+                          >
+                            {shelf.is_assigned ? (
+                              <BookmarkCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Bookmark className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+
+                        <div className="mt-2.5 flex items-center justify-between gap-2">
+                          <ActionButton
+                            type="button"
+                            size="sm"
+                            variant={isConnected ? 'secondary' : 'primary'}
+                            loading={isConnecting}
+                            loadingText="در حال اتصال..."
+                            disabled={connectingShelfId !== null && !isConnecting}
+                            onClick={() => {
+                              onConnectShelf(shelf);
+                              if (isMobileDrawer) onCloseMobile();
+                            }}
+                            icon={
+                              isConnected ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              ) : (
+                                <Link2 className="w-3.5 h-3.5" />
+                              )
+                            }
+                            aria-label={`اتصال شلف ${shelf.title} و پرکردن خودکار`}
+                            className="w-full py-1.5 text-xs justify-center"
+                          >
+                            <span>{isConnected ? 'متصل · بارگذاری مجدد' : 'اتصال و پرکردن فرم'}</span>
+                          </ActionButton>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        /* Tab 2: Recent Submissions in This Session */
+        <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
+          {recentSubmissions.length === 0 ? (
+            <div className="p-5 text-center space-y-2 my-auto">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                <Printer className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-semibold text-slate-700">
+                هنوز آزمونی در این نشست ثبت نشده است
+              </p>
+              <p className="text-[11px] text-slate-500 leading-5">
+                آزمون‌هایی که ثبت می‌کنید اینجا ذخیره می‌شوند تا هر زمان نیاز بود کارنامه هر دانش‌آموز را با یک کلیک چاپ کنید.
+              </p>
+            </div>
+          ) : (
+            recentSubmissions.map((item) => {
+              const isPrinting = printingKey === item.key;
+              return (
+                <div
+                  key={item.key}
+                  data-testid={`recent-submission-${item.studentId}`}
+                  className="p-3 hover:bg-slate-50/70 transition-colors space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-800 truncate">
+                        {item.studentName}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums flex flex-wrap items-center gap-x-1.5">
+                        <span>{toPersianDigits(formatGregorianToJalali(item.examDate))}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{toPersianDigits(item.subjectCount)} درس</span>
+                        {item.avgPercentage !== null && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span
+                              dir="ltr"
+                              className={`font-bold ${
+                                item.avgPercentage >= 50 ? 'text-emerald-700' : 'text-red-600'
+                              }`}
+                            >
+                              {item.avgPercentage.toFixed(1)}%
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <ActionButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      loading={isPrinting}
+                      loadingText="آماده‌سازی..."
+                      disabled={printingKey !== null && !isPrinting}
+                      onClick={() => onPrintSubmission(item)}
+                      icon={
+                        isPrinting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Printer className="w-3.5 h-3.5" />
+                        )
+                      }
+                      className="px-2.5 py-1.5 text-[11px] shrink-0"
+                    >
+                      <span>چاپ</span>
+                    </ActionButton>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Sticky Left Sidebar */}
+      <aside
+        aria-label="سایدبار شلف‌ها و ثبت‌های نشست"
+        className={`no-print hidden lg:flex flex-col shrink-0 sticky top-6 self-start max-h-[calc(100vh-3rem)] rounded-2xl border border-slate-200 bg-white overflow-hidden transition-all duration-150 ${
+          collapsed ? 'w-12' : 'w-[320px] xl:w-[350px]'
+        }`}
+      >
+        {collapsed ? (
+          <div className="flex flex-col items-center py-3 gap-3">
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              title="باز کردن سایدبار شلف‌ها"
+              aria-label="باز کردن سایدبار شلف‌ها"
+              className="p-2 rounded-xl text-[#445D84] hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </button>
+            <div className="w-6 h-px bg-slate-200" />
+            <button
+              type="button"
+              onClick={() => {
+                onTabChange('shelves');
+                onToggleCollapsed();
+              }}
+              title="شلف‌های آزمون"
+              aria-label="مشاهده شلف‌های آزمون"
+              className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-[#445D84] transition-colors cursor-pointer"
+            >
+              <Layers className="w-4 h-4" />
+              {selectedStudent && shelves.length > 0 && (
+                <span className="text-[10px] font-bold tabular-nums">
+                  {toPersianDigits(shelves.length)}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onTabChange('recent');
+                onToggleCollapsed();
+              }}
+              title="ثبت‌های این نشست"
+              aria-label="مشاهده ثبت‌های این نشست"
+              className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-[#445D84] transition-colors cursor-pointer"
+            >
+              <History className="w-4 h-4" />
+              {recentSubmissions.length > 0 && (
+                <span className="text-[10px] font-bold text-[#445D84] tabular-nums">
+                  {toPersianDigits(recentSubmissions.length)}
+                </span>
+              )}
+            </button>
+          </div>
+        ) : (
+          renderPanelContent(false)
+        )}
+      </aside>
+
+      {/* Mobile / Tablet Slide-Over Drawer (Left side in RTL) */}
+      {mobileOpen && (
+        <div
+          className="no-print fixed inset-0 z-50 lg:hidden flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="پنل شلف‌ها و ثبت‌های نشست"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/40"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 w-[88vw] max-w-[360px] h-full bg-white shadow-xl border-r border-slate-200 flex flex-col">
+            {renderPanelContent(true)}
+          </div>
+        </div>
+      )}
+    </>
+  );
+};

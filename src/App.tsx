@@ -219,7 +219,11 @@ export default function App() {
       />
 
       <main className="flex-1 min-w-0 md:mr-72 pt-16 md:pt-0">
-        <div className="p-4 md:p-8 max-w-7xl mx-auto">
+        <div
+          className={`p-4 md:p-8 mx-auto ${
+            currentPage === 'exam_entry' ? 'max-w-[1440px]' : 'max-w-7xl'
+          }`}
+        >
           {currentPage === 'overview' && (
             <OverviewPage showToast={showToast} onNavigate={navigateToPage} />
           )}

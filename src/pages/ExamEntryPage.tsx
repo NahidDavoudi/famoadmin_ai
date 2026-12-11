@@ -8,21 +8,21 @@ import {
   Trash2,
   Settings,
   Layers,
-  Search,
   RefreshCw,
-  Link2,
   Unlink,
-  Bookmark,
-  BookmarkCheck,
   Sparkles,
   CheckCircle2,
-  Loader2,
   Edit3,
-  Clock,
   GitMerge,
+  GripVertical,
+  Printer,
+  Undo2,
+  X,
+  RotateCcw,
 } from 'lucide-react';
 import API from '../lib/api';
 import {
+  formatGregorianToJalali,
   getJalaliMonths,
   getTodayJalali,
   jalaliMonthDays,
@@ -31,34 +31,78 @@ import {
 } from '../lib/jalali';
 import {
   calculateSubjectMetrics,
+  createInitialTeacherFeedbacks,
   normalizeDigitsToEnglish,
+  type StudentExamTrendPoint,
   type SubjectDraft,
+  type TeacherFeedbackRow,
 } from '../lib/exam-math';
 import {
   buildExamSubmitPayload,
   buildSessionTopicsUpdatePayload,
   formatMergedSourcesSummary,
-  formatShelfJalaliDateTime,
   mergeRecalculatedSessionTopics,
-  mergeSubjectDraftRows,
   sessionTopicsToSubjectDrafts,
   syncRowsWithSavedSessionTopics,
 } from '../lib/exam-curriculum';
 import {
-  validateExamEntryForm,
-  type SubjectRowErrors,
-} from '../lib/form-validation';
-import type { ExamSession, LernitoShelf, Student, ToastType } from '../types';
+  buildSubmittedExamSummary,
+  getNextExamEntryFocusTarget,
+  mergeSingleRowIntoTarget,
+  prependSessionSubmission,
+  type ExamEntryFocusField,
+  type SessionSubmittedExam,
+} from '../lib/exam-entry-helpers';
+import { validateExamEntryForm, type SubjectRowErrors } from '../lib/form-validation';
+import type {
+  CurriculumNode,
+  ExamDetailsResponse,
+  ExamSession,
+  LernitoShelf,
+  Student,
+  ToastType,
+} from '../types';
 import { ConfirmModal } from '../components/ConfirmModal';
-import { Modal } from '../components/Modal';
 import { ActionButton, FieldError, getFieldClass } from '../components/FormControls';
 import {
   CurriculumSubjectPicker,
   type CurriculumSelectionValue,
 } from '../components/CurriculumSubjectPicker';
+import {
+  ExamEntrySidebar,
+  type ExamEntrySidebarTab,
+} from '../components/ExamEntrySidebar';
+import { ExamReportCardPrintSheet } from '../components/ExamReportCardPrintSheet';
 
 interface ExamEntryPageProps {
   showToast: (message: string, type?: ToastType) => void;
+}
+
+interface PrintReportPayload {
+  key: string;
+  examDate: string;
+  details: ExamDetailsResponse;
+  trendPoints: StudentExamTrendPoint[];
+  teacherFeedbacks: TeacherFeedbackRow[];
+  counselorNote: string;
+  curriculumPathsById: Record<number, CurriculumNode[]>;
+}
+
+interface MergeUndoSnapshot {
+  previousRows: SubjectDraft[];
+  previousTopicsDirty: boolean;
+  summary: string;
+}
+
+const SIDEBAR_COLLAPSE_STORAGE_KEY = 'famo_exam_entry_sidebar_collapsed';
+
+function readInitialSidebarCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 function createEmptyRow(): SubjectDraft {
@@ -101,22 +145,45 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const [pinningShelfId, setPinningShelfId] = useState<number | null>(null);
   const [topicsDirty, setTopicsDirty] = useState(false);
 
+  // Left Sidebar state (desktop sticky + collapsible, mobile drawer)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readInitialSidebarCollapsed);
+  const [sidebarTab, setSidebarTab] = useState<ExamEntrySidebarTab>('shelves');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  // Subject rows & fast merge state (Drag & Drop + Per-row Quick Merge + Undo)
   const [rows, setRows] = useState<SubjectDraft[]>(() => [createEmptyRow()]);
-  const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
-  const [isMergeModalOpen, setIsMergeModalOpen] = useState(false);
-  const [mergeTargetId, setMergeTargetId] = useState<string>('');
-  const [mergeIncludeSecondaryTopics, setMergeIncludeSecondaryTopics] = useState(false);
+  const [draggingRowId, setDraggingRowId] = useState<string | null>(null);
+  const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
+  const [quickMergeRowId, setQuickMergeRowId] = useState<string | null>(null);
+  const [quickMergeIncludeTopics, setQuickMergeIncludeTopics] = useState(false);
+  const [lastMergeUndo, setLastMergeUndo] = useState<MergeUndoSnapshot | null>(null);
+
   const [studentError, setStudentError] = useState<string | undefined>(undefined);
   const [rowErrors, setRowErrors] = useState<Record<string, SubjectRowErrors>>({});
   const [submitting, setSubmitting] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
+  // Post-submit direct print & current session history state
+  const [lastSubmittedExam, setLastSubmittedExam] = useState<SessionSubmittedExam | null>(null);
+  const [recentSubmissions, setRecentSubmissions] = useState<SessionSubmittedExam[]>([]);
+  const [printingKey, setPrintingKey] = useState<string | null>(null);
+  const [printPayload, setPrintPayload] = useState<PrintReportPayload | null>(null);
+
   const autocompleteRef = useRef<HTMLDivElement | null>(null);
-  const firstCorrectInputRef = useRef<HTMLInputElement | null>(null);
+  const studentInputRef = useRef<HTMLInputElement | null>(null);
+  const submitButtonRef = useRef<HTMLButtonElement | null>(null);
+  const quickMergePopoverRef = useRef<HTMLDivElement | null>(null);
+  const rowElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const numericInputRefs = useRef<
+    Record<number, Partial<Record<ExamEntryFocusField, HTMLInputElement | null>>>
+  >({});
+  const printCacheRef = useRef<Record<string, PrintReportPayload>>({});
+  const curriculumPathsRef = useRef<Record<number, CurriculumNode[]>>({});
 
   const months = getJalaliMonths();
   const maxDaysInMonth = jalaliMonthDays(jMonth, jYear);
   const yearOptions = [todayYear - 2, todayYear - 1, todayYear, todayYear + 1];
+  const isTodaySelected = jYear === todayYear && jMonth === todayMonth && jDay === todayDay;
 
   const gregorianDate = useMemo(
     () => jalaliToGregorianIso(jYear, jMonth, jDay),
@@ -135,14 +202,42 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       .catch(() => showToast('خطا در بارگذاری لیست دانش‌آموزان', 'error'));
   }, [showToast]);
 
+  // Outside click handlers for student autocomplete & quick-merge popover
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (autocompleteRef.current && !autocompleteRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (autocompleteRef.current && !autocompleteRef.current.contains(target)) {
         setShowSuggestions(false);
+      }
+      if (quickMergePopoverRef.current && !quickMergePopoverRef.current.contains(target)) {
+        setQuickMergeRowId(null);
+      }
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowSuggestions(false);
+        setQuickMergeRowId(null);
+        setMobileSidebarOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
+
+  const handleToggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSE_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
   }, []);
 
   // Load Lernito shelves prioritized for selected student
@@ -209,8 +304,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     };
   }, [selectedStudent, gregorianDate]);
 
-  // If the admin changes the exam date after connecting a shelf session,
-  // detach the mismatched session so we never send a stale exam_session_id / topic FK.
+  // Detach mismatched session when exam date changes
   useEffect(() => {
     if (
       activeSession &&
@@ -236,11 +330,24 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         .slice(0, 10)
     : students.slice(0, 8);
 
-  const focusFirstCorrectInput = useCallback(() => {
+  const registerNumericRef = useCallback(
+    (rowIndex: number, field: ExamEntryFocusField) => (el: HTMLInputElement | null) => {
+      if (!numericInputRefs.current[rowIndex]) {
+        numericInputRefs.current[rowIndex] = {};
+      }
+      numericInputRefs.current[rowIndex][field] = el;
+    },
+    []
+  );
+
+  const focusNumericField = useCallback((rowIndex: number, field: ExamEntryFocusField) => {
     window.setTimeout(() => {
-      firstCorrectInputRef.current?.focus();
-      firstCorrectInputRef.current?.select();
-    }, 80);
+      const target = numericInputRefs.current[rowIndex]?.[field];
+      if (target) {
+        target.focus();
+        target.select();
+      }
+    }, 60);
   }, []);
 
   const applySessionToForm = useCallback(
@@ -248,11 +355,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setActiveSession(session);
       setTopicsDirty(false);
       setRowErrors({});
+      setLastMergeUndo(null);
+      setQuickMergeRowId(null);
 
       if (session.topics && session.topics.length > 0) {
         const drafts = sessionTopicsToSubjectDrafts(session.topics, session.results);
         setRows(drafts);
-        focusFirstCorrectInput();
+        focusNumericField(0, 'correct');
         if (toastMessage) showToast(toastMessage, 'success');
       } else {
         setRows([createEmptyRow()]);
@@ -262,7 +371,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         );
       }
     },
-    [focusFirstCorrectInput, showToast]
+    [focusNumericField, showToast]
   );
 
   const handleConnectShelf = async (shelf: LernitoShelf) => {
@@ -280,7 +389,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       };
       applySessionToForm(
         session,
-        `شلف «${session.shelf_title || shelf.title}» متصل شد و ${toPersianDigits(session.topics.length)} ردیف درس به‌صورت پیشنهادی پر شد.`
+        `شلف «${session.shelf_title || shelf.title}» متصل شد و ${toPersianDigits(session.topics.length)} ردیف درس پر شد.`
       );
       setExistingSessions((prev) => {
         if (prev.some((s) => s.id === session.id)) {
@@ -320,7 +429,6 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     if (!activeSession || recalculating) return;
     setRecalculating(true);
     try {
-      // Save manual edits first if dirty so backend preserves `is_manual` rows too
       if (topicsDirty) {
         const updatePayload = buildSessionTopicsUpdatePayload(rows);
         if (updatePayload.topics.length > 0) {
@@ -335,6 +443,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         setActiveSession((prev) =>
           prev ? { ...prev, ...res.data, topics: recalculatedTopics } : res.data
         );
+        setLastMergeUndo(null);
         showToast(
           'پیشنهادهای خودکار شلف بازمحاسبه شد و ردیف‌های ویرایش‌شده دستی حفظ شدند.',
           'success'
@@ -397,7 +506,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
   const removeSubjectRow = (id: string) => {
     setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : [createEmptyRow()]));
-    setSelectedRowIds((prev) => prev.filter((rid) => rid !== id));
+    if (quickMergeRowId === id) setQuickMergeRowId(null);
     if (activeSession) setTopicsDirty(true);
     setRowErrors((prev) => {
       const next = { ...prev };
@@ -406,42 +515,39 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     });
   };
 
-  const toggleRowSelected = (id: string) => {
-    setSelectedRowIds((prev) =>
-      prev.includes(id) ? prev.filter((rid) => rid !== id) : [...prev, id]
-    );
-  };
+  const executeQuickMerge = useCallback(
+    (sourceRowId: string, targetRowId: string, includeSecondaryTopics = false) => {
+      const result = mergeSingleRowIntoTarget(
+        rows,
+        sourceRowId,
+        targetRowId,
+        includeSecondaryTopics
+      );
+      if (!result.merged) return;
 
-  const validSelectedRows = useMemo(() => {
-    const idSet = new Set(selectedRowIds);
-    return rows.filter((r) => idSet.has(r.id));
-  }, [rows, selectedRowIds]);
+      const summary = `«${result.sourceLabel}» در «${result.targetLabel}» ادغام شد`;
+      setLastMergeUndo({
+        previousRows: rows,
+        previousTopicsDirty: topicsDirty,
+        summary,
+      });
+      setRows(result.rows);
+      setQuickMergeRowId(null);
+      setQuickMergeIncludeTopics(false);
+      setDraggingRowId(null);
+      setDragOverRowId(null);
+      if (activeSession) setTopicsDirty(true);
+      showToast(summary, 'success');
+    },
+    [rows, topicsDirty, activeSession, showToast]
+  );
 
-  const openMergeModal = () => {
-    if (validSelectedRows.length < 2) return;
-    setMergeTargetId(validSelectedRows[0].id);
-    setMergeIncludeSecondaryTopics(false);
-    setIsMergeModalOpen(true);
-  };
-
-  const handleConfirmMerge = () => {
-    if (validSelectedRows.length < 2 || !mergeTargetId) return;
-    const targetRow = validSelectedRows.find((r) => r.id === mergeTargetId);
-    setRows((prev) =>
-      mergeSubjectDraftRows(
-        prev,
-        validSelectedRows.map((r) => r.id),
-        mergeTargetId,
-        mergeIncludeSecondaryTopics
-      )
-    );
-    setSelectedRowIds([]);
-    setIsMergeModalOpen(false);
-    if (activeSession) setTopicsDirty(true);
-    showToast(
-      `${toPersianDigits(validSelectedRows.length)} ردیف در درس «${targetRow?.subject || 'مقصد'}» ادغام شد`,
-      'success'
-    );
+  const handleUndoLastMerge = () => {
+    if (!lastMergeUndo) return;
+    setRows(lastMergeUndo.previousRows);
+    setTopicsDirty(lastMergeUndo.previousTopicsDirty);
+    setLastMergeUndo(null);
+    showToast('آخرین ادغام بازگردانی شد', 'info');
   };
 
   const clearRowFieldError = (id: string, field: 'subject' | 'numeric') => {
@@ -487,7 +593,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
   const updateRowNumeric = (
     id: string,
-    field: 'total_q' | 'correct' | 'wrong',
+    field: ExamEntryFocusField,
     rawValue: string
   ) => {
     const normalized = normalizeDigitsToEnglish(rawValue);
@@ -508,7 +614,30 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     clearRowFieldError(id, 'numeric');
   };
 
-  const resetForm = useCallback(() => {
+  const handleNumericKeyDown = (
+    e: React.KeyboardEvent<HTMLInputElement>,
+    rowIndex: number,
+    field: ExamEntryFocusField
+  ) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (e.shiftKey) {
+      addSubjectRow();
+      return;
+    }
+    const nextTarget = getNextExamEntryFocusTarget(rowIndex, field, rows.length);
+    if (nextTarget.type === 'field') {
+      const el = numericInputRefs.current[nextTarget.rowIndex]?.[nextTarget.field];
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    } else {
+      submitButtonRef.current?.focus();
+    }
+  };
+
+  const resetForm = useCallback((options?: { preserveDate?: boolean; focusStudent?: boolean }) => {
     setSelectedStudent(null);
     setStudentQuery('');
     setStudentError(undefined);
@@ -518,14 +647,111 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setExistingSessions([]);
     setActiveSession(null);
     setTopicsDirty(false);
-    const [ty, tm, td] = getTodayJalali();
-    setJYear(ty);
-    setJMonth(tm);
-    setJDay(td);
     setRows([createEmptyRow()]);
-    setSelectedRowIds([]);
-    setIsMergeModalOpen(false);
+    setDraggingRowId(null);
+    setDragOverRowId(null);
+    setQuickMergeRowId(null);
+    setLastMergeUndo(null);
+    if (!options?.preserveDate) {
+      const [ty, tm, td] = getTodayJalali();
+      setJYear(ty);
+      setJMonth(tm);
+      setJDay(td);
+    }
+    if (options?.focusStudent) {
+      window.setTimeout(() => {
+        studentInputRef.current?.focus();
+      }, 60);
+    }
   }, []);
+
+  const handlePrintSubmission = useCallback(
+    async (item: SessionSubmittedExam) => {
+      if (printingKey !== null) return;
+      setPrintingKey(item.key);
+      try {
+        let payload = printCacheRef.current[item.key];
+        if (!payload) {
+          const detailRes = await API.getExamDetails(item.examDate, item.studentId);
+          const detailData = detailRes.data;
+          if (!detailData) {
+            throw new Error('اطلاعات کارنامه از سرور دریافت نشد');
+          }
+
+          let trendPoints: StudentExamTrendPoint[] = [];
+          try {
+            trendPoints = await API.getStudentExamTrend(item.studentId, item.examDate, detailData);
+          } catch {
+            trendPoints = [];
+          }
+
+          // Resolve structured curriculum paths for topic_ids so PrintableTopicSummary prints "فصل X، درس Y"
+          const missingTopicIds = Array.from(
+            new Set(
+              (detailData.subjects || []).flatMap((s) =>
+                Array.isArray(s.topic_ids)
+                  ? s.topic_ids.filter((id) => Number.isInteger(id) && id > 0)
+                  : []
+              )
+            )
+          ).filter((id) => !curriculumPathsRef.current[id]);
+
+          if (missingTopicIds.length > 0) {
+            const pathResults = await Promise.allSettled(
+              missingTopicIds.map(async (topicId) => {
+                const res = await API.getCurriculumNodePath(topicId);
+                return { topicId, path: res.data?.path || [] };
+              })
+            );
+            const additions: Record<number, CurriculumNode[]> = {};
+            for (const r of pathResults) {
+              if (r.status === 'fulfilled' && r.value.path.length > 0) {
+                additions[r.value.topicId] = r.value.path;
+              }
+            }
+            if (Object.keys(additions).length > 0) {
+              curriculumPathsRef.current = { ...curriculumPathsRef.current, ...additions };
+            }
+          }
+
+          const firstCommentBody =
+            detailData.comments && detailData.comments.length > 0
+              ? String(detailData.comments[0].body || '').trim()
+              : '';
+
+          payload = {
+            key: item.key,
+            examDate: item.examDate,
+            details: detailData,
+            trendPoints,
+            teacherFeedbacks: createInitialTeacherFeedbacks(detailData),
+            counselorNote: firstCommentBody,
+            curriculumPathsById: { ...curriculumPathsRef.current },
+          };
+          printCacheRef.current[item.key] = payload;
+        }
+
+        setPrintPayload(payload);
+        // Wait for React commit and SVG trend chart render before triggering browser print
+        await new Promise<void>((resolve) => {
+          window.requestAnimationFrame(() => {
+            window.setTimeout(() => {
+              window.print();
+              resolve();
+            }, 180);
+          });
+        });
+      } catch (err) {
+        showToast(
+          (err as Error)?.message || 'خطا در آماده‌سازی کارنامه برای چاپ؛ دوباره تلاش کنید',
+          'error'
+        );
+      } finally {
+        setPrintingKey(null);
+      }
+    },
+    [printingKey, showToast]
+  );
 
   const handleSubmit = useCallback(
     async (e?: React.FormEvent) => {
@@ -576,8 +802,6 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
       setSubmitting(true);
       try {
-        // Persist manual edits to the linked exam session topics FIRST and remap
-        // fresh `exam_session_topic_id` values so POST /exams never sends deleted FK IDs (HTTP 409 CONFLICT).
         let rowsForSubmit = rows;
         if (activeSession && topicsDirty) {
           const topicUpdate = buildSessionTopicsUpdatePayload(rows);
@@ -599,11 +823,12 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
               rowsForSubmit = syncRowsWithSavedSessionTopics(rows, savedTopics);
               setRows(rowsForSubmit);
               setActiveSession((prev) =>
-                prev ? { ...prev, topics: savedTopics.length > 0 ? savedTopics : prev.topics } : prev
+                prev
+                  ? { ...prev, topics: savedTopics.length > 0 ? savedTopics : prev.topics }
+                  : prev
               );
               setTopicsDirty(false);
             } catch {
-              // If saving edited topics fails, strip old topic FKs so POST /exams won't hit a stale FK conflict.
               rowsForSubmit = rows.map((r) => ({ ...r, exam_session_topic_id: null }));
             }
           }
@@ -617,7 +842,18 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         });
 
         await API.submitExamEntry(finalPayload);
-        resetForm();
+
+        const submittedSummary = buildSubmittedExamSummary({
+          student: resolvedStudent,
+          examDate: gregorianDate,
+          subjects: finalPayload.subjects,
+        });
+        // Invalidate any stale print cache for this (examDate, studentId) so fresh scores print
+        delete printCacheRef.current[submittedSummary.key];
+
+        setLastSubmittedExam(submittedSummary);
+        setRecentSubmissions((prev) => prependSessionSubmission(prev, submittedSummary));
+        resetForm({ preserveDate: true, focusStudent: true });
         showToast(`نتایج آزمون برای «${resolvedStudent.name}» با موفقیت ثبت شد`, 'success');
       } catch (err) {
         const apiErr = err as Error & { status?: number; code?: string };
@@ -668,831 +904,921 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     [rows]
   );
 
-  return (
-    <div id="page-exam_entry" className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
-          <Pencil className="w-6 h-6" aria-hidden="true" />
-          <span>ثبت نتایج آزمون</span>
-        </h1>
-        {activeSession && (
-          <div className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-            <span>متصل به شلف: {activeSession.shelf_title || `#${activeSession.shelf_id}`}</span>
-          </div>
-        )}
-      </div>
+  const draggingSourceRow = useMemo(
+    () => (draggingRowId ? rows.find((r) => r.id === draggingRowId) || null : null),
+    [draggingRowId, rows]
+  );
 
-      {/* Step 1: Exam Info + Lernito Shelf Connection */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="bg-[#445D84] px-6 py-4 flex items-center gap-3 text-white">
-          <span className="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center font-bold text-xs">
-            ۱
-          </span>
-          <h2 className="font-bold text-base">اطلاعات آزمون و اتصال شلف هفتگی</h2>
+  return (
+    <div id="page-exam_entry">
+      <div className="no-print space-y-5">
+        {/* Page Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+            <Pencil className="w-6 h-6" aria-hidden="true" />
+            <span>ثبت نتایج آزمون</span>
+          </h1>
+
+          <div className="flex items-center gap-2">
+            {activeSession && (
+              <div className="hidden sm:inline-flex items-center gap-2 text-xs font-semibold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                <span className="truncate max-w-[260px]">
+                  متصل به شلف: {activeSession.shelf_title || `#${activeSession.shelf_id}`}
+                </span>
+              </div>
+            )}
+
+            {/* Mobile / Tablet trigger for Left Shelves & History Drawer */}
+            <ActionButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setMobileSidebarOpen(true)}
+              icon={<Layers className="w-4 h-4" />}
+              className="lg:hidden px-3 py-2 text-xs"
+            >
+              <span>شلف‌ها و ثبت‌ها</span>
+              {recentSubmissions.length > 0 && (
+                <span className="text-[#445D84] font-bold tabular-nums">
+                  ({toPersianDigits(recentSubmissions.length)})
+                </span>
+              )}
+            </ActionButton>
+          </div>
         </div>
 
-        <div className="p-6 space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Student Autocomplete */}
-            <div ref={autocompleteRef} className="relative">
-              <label
-                htmlFor="examStudentSelect"
-                className="block mb-2 font-medium text-slate-700 text-sm flex items-center gap-1.5"
+        {/* Two-Column Workspace: Right = Main Entry Form, Left = Sticky Shelves & Session History Sidebar */}
+        <div className="flex flex-col lg:flex-row items-start gap-5">
+          {/* Main Column (Right in RTL) */}
+          <div className="flex-1 min-w-0 w-full space-y-5">
+            {/* Post-Submit Success & Direct Print Banner */}
+            {lastSubmittedExam && (
+              <div
+                data-testid="post-submit-print-banner"
+                className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
               >
-                <School className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
-                <span>
-                  دانش‌آموز <span className="text-red-500">*</span>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-emerald-950 truncate">
+                      نتایج آزمون «{lastSubmittedExam.studentName}» ثبت شد
+                    </div>
+                    <div className="text-xs text-emerald-800/90 tabular-nums flex flex-wrap items-center gap-x-1.5 mt-0.5">
+                      <span>
+                        {toPersianDigits(formatGregorianToJalali(lastSubmittedExam.examDate))}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{toPersianDigits(lastSubmittedExam.subjectCount)} درس</span>
+                      {lastSubmittedExam.avgPercentage !== null && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            میانگین:{' '}
+                            <strong dir="ltr" className="inline-block">
+                              {lastSubmittedExam.avgPercentage.toFixed(1)}%
+                            </strong>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <ActionButton
+                    type="button"
+                    size="sm"
+                    loading={printingKey === lastSubmittedExam.key}
+                    loadingText="آماده‌سازی کارنامه..."
+                    disabled={printingKey !== null && printingKey !== lastSubmittedExam.key}
+                    onClick={() => handlePrintSubmission(lastSubmittedExam)}
+                    icon={<Printer className="w-4 h-4" />}
+                    className="px-4 py-2 text-xs bg-emerald-700 hover:bg-emerald-800 text-white"
+                  >
+                    <span>چاپ کارنامه</span>
+                  </ActionButton>
+                  <button
+                    type="button"
+                    onClick={() => setLastSubmittedExam(null)}
+                    aria-label="بستن اعلان چاپ کارنامه"
+                    className="p-1.5 rounded-lg text-emerald-700/70 hover:text-emerald-900 hover:bg-emerald-100 transition-colors cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Step 1: Student & Exam Date (Compact) */}
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="bg-[#445D84] px-5 py-3.5 flex items-center justify-between gap-3 text-white">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center font-bold text-xs">
+                    ۱
+                  </span>
+                  <h2 className="font-bold text-sm sm:text-base">دانش‌آموز و تاریخ آزمون</h2>
+                </div>
+                <span className="text-[11px] text-white/80 hidden sm:inline">
+                  شلف‌های آزمون در سایدبار سمت چپ آماده اتصال هستند
                 </span>
-              </label>
-              <input
-                id="examStudentSelect"
-                type="text"
-                autoComplete="off"
-                aria-invalid={Boolean(studentError)}
-                placeholder="نام دانش‌آموز را تایپ یا انتخاب کنید..."
-                value={studentQuery}
-                onFocus={() => setShowSuggestions(true)}
-                onChange={(e) => {
-                  setStudentQuery(e.target.value);
-                  setSelectedStudent(null);
-                  setActiveSession(null);
-                  setExistingSessions([]);
-                  setShowSuggestions(true);
-                  if (studentError) setStudentError(undefined);
-                }}
-                className={getFieldClass(Boolean(studentError), 'py-3')}
-              />
-              <FieldError message={studentError} />
-              {showSuggestions && filteredSuggestions.length > 0 && (
-                <ul
-                  id="studentSuggestions"
-                  className="absolute z-30 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100"
-                >
-                  {filteredSuggestions.map((s) => (
-                    <li key={s.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedStudent(s);
-                          setStudentQuery(s.name);
-                          setShowSuggestions(false);
-                          setStudentError(undefined);
-                          setActiveSession(null);
-                          setTopicsDirty(false);
-                        }}
-                        className="w-full text-start px-4 py-2.5 text-sm hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Student Autocomplete */}
+                  <div ref={autocompleteRef} className="relative">
+                    <label
+                      htmlFor="examStudentSelect"
+                      className="block mb-1.5 font-medium text-slate-700 text-xs sm:text-sm flex items-center gap-1.5"
+                    >
+                      <School className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                      <span>
+                        دانش‌آموز <span className="text-red-500">*</span>
+                      </span>
+                    </label>
+                    <input
+                      id="examStudentSelect"
+                      ref={studentInputRef}
+                      type="text"
+                      autoComplete="off"
+                      aria-invalid={Boolean(studentError)}
+                      placeholder="نام دانش‌آموز را تایپ یا انتخاب کنید..."
+                      value={studentQuery}
+                      onFocus={() => setShowSuggestions(true)}
+                      onChange={(e) => {
+                        setStudentQuery(e.target.value);
+                        setSelectedStudent(null);
+                        setActiveSession(null);
+                        setExistingSessions([]);
+                        setShowSuggestions(true);
+                        if (studentError) setStudentError(undefined);
+                      }}
+                      className={getFieldClass(Boolean(studentError), 'py-2.5')}
+                    />
+                    <FieldError message={studentError} />
+                    {showSuggestions && filteredSuggestions.length > 0 && (
+                      <ul
+                        id="studentSuggestions"
+                        className="absolute z-30 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100"
                       >
-                        <span className="font-semibold text-slate-800">{s.name}</span>
-                        <span className="text-xs text-slate-500">
-                          پایه {s.grade} • {s.field}
+                        {filteredSuggestions.map((s) => (
+                          <li key={s.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStudent(s);
+                                setStudentQuery(s.name);
+                                setShowSuggestions(false);
+                                setStudentError(undefined);
+                                setActiveSession(null);
+                                setTopicsDirty(false);
+                                setSidebarTab('shelves');
+                              }}
+                              className="w-full text-start px-4 py-2.5 text-sm hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                            >
+                              <span className="font-semibold text-slate-800">{s.name}</span>
+                              <span className="text-xs text-slate-500 tabular-nums">
+                                پایه {toPersianDigits(s.grade)} · {s.field}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Jalali Date Picker (Preserved across submissions) */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="font-medium text-slate-700 text-xs sm:text-sm flex items-center gap-1.5">
+                        <CalendarDays className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                        <span>تاریخ آزمون (شمسی)</span>
+                      </label>
+                      {!isTodaySelected && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const [ty, tm, td] = getTodayJalali();
+                            setJYear(ty);
+                            setJMonth(tm);
+                            setJDay(td);
+                            setActiveSession(null);
+                          }}
+                          className="text-[11px] font-semibold text-[#445D84] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>بازگشت به امروز</span>
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <select
+                          id="examJalaliYear"
+                          aria-label="سال شمسی"
+                          value={jYear}
+                          onChange={(e) => {
+                            setJYear(Number(e.target.value));
+                            setActiveSession(null);
+                          }}
+                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+                        >
+                          {yearOptions.map((y) => (
+                            <option key={y} value={y}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="block text-[11px] text-slate-400 text-center mt-0.5">
+                          سال
                         </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            {/* Jalali Date Picker */}
-            <div>
-              <label className="block mb-2 font-medium text-slate-700 text-sm flex items-center gap-1.5">
-                <CalendarDays className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
-                <span>تاریخ آزمون (شمسی)</span>
-              </label>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <select
-                    id="examJalaliYear"
-                    aria-label="سال شمسی"
-                    value={jYear}
-                    onChange={(e) => {
-                      setJYear(Number(e.target.value));
-                      setActiveSession(null);
-                    }}
-                    className="w-full px-3 py-3 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84]"
-                  >
-                    {yearOptions.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="block text-xs text-slate-400 text-center mt-1">سال</span>
+                      </div>
+                      <div>
+                        <select
+                          id="examJalaliMonth"
+                          aria-label="ماه شمسی"
+                          value={jMonth}
+                          onChange={(e) => {
+                            setJMonth(Number(e.target.value));
+                            setActiveSession(null);
+                          }}
+                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84]"
+                        >
+                          {months.map((m, idx) => (
+                            <option key={m} value={idx + 1}>
+                              {idx + 1} - {m}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="block text-[11px] text-slate-400 text-center mt-0.5">
+                          ماه
+                        </span>
+                      </div>
+                      <div>
+                        <select
+                          id="examJalaliDay"
+                          aria-label="روز شمسی"
+                          value={jDay}
+                          onChange={(e) => {
+                            setJDay(Number(e.target.value));
+                            setActiveSession(null);
+                          }}
+                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+                        >
+                          {Array.from({ length: maxDaysInMonth }, (_, i) => i + 1).map((d) => (
+                            <option key={d} value={d}>
+                              {d}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="block text-[11px] text-slate-400 text-center mt-0.5">
+                          روز
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <select
-                    id="examJalaliMonth"
-                    aria-label="ماه شمسی"
-                    value={jMonth}
-                    onChange={(e) => {
-                      setJMonth(Number(e.target.value));
-                      setActiveSession(null);
-                    }}
-                    className="w-full px-3 py-3 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84]"
-                  >
-                    {months.map((m, idx) => (
-                      <option key={m} value={idx + 1}>
-                        {idx + 1} - {m}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="block text-xs text-slate-400 text-center mt-1">ماه</span>
-                </div>
-                <div>
-                  <select
-                    id="examJalaliDay"
-                    aria-label="روز شمسی"
-                    value={jDay}
-                    onChange={(e) => {
-                      setJDay(Number(e.target.value));
-                      setActiveSession(null);
-                    }}
-                    className="w-full px-3 py-3 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84]"
-                  >
-                    {Array.from({ length: maxDaysInMonth }, (_, i) => i + 1).map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="block text-xs text-slate-400 text-center mt-1">روز</span>
-                </div>
-              </div>
-            </div>
-          </div>
 
-          {/* Lernito Weekly Exam Shelf Selector */}
-          <div className="border-t border-slate-100 pt-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
-                <h3 className="text-sm font-bold text-slate-800">
-                  اتصال شلف آزمون هفته (پرکردن خودکار و قابل ویرایش فرم)
-                </h3>
-              </div>
-              <span className="text-xs text-slate-500">
-                اختیاری — پیشنهادهای شلف الزامی نیستند و می‌توانید هر ردیف را آزادانه ویرایش کنید
-              </span>
-            </div>
-
-            {!selectedStudent ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
-                ابتدا دانش‌آموز را انتخاب کنید تا شلف‌های آزمون هفته (با اولویت شلف‌های منتسب به همین دانش‌آموز) نمایش داده شوند.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {/* Active connected session banner */}
+                {/* Active Connected Shelf Session Bar (Compact, only when connected) */}
                 {activeSession && (
                   <div
                     data-testid="active-exam-session-banner"
-                    className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+                    className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
                         <Sparkles className="w-4 h-4" aria-hidden="true" />
                       </div>
                       <div className="min-w-0">
-                        <div className="text-sm font-bold text-emerald-950 truncate">
+                        <div className="text-xs sm:text-sm font-bold text-emerald-950 truncate">
                           شلف متصل: {activeSession.shelf_title || `شلف #${activeSession.shelf_id}`}
                         </div>
-                        <div className="text-xs text-emerald-800/90 tabular-nums">
-                          شناسه جلسه #{toPersianDigits(activeSession.id)} •{' '}
-                          {toPersianDigits(rows.length)} ردیف درس • مجموع{' '}
+                        <div className="text-[11px] text-emerald-800/90 tabular-nums">
+                          جلسه #{toPersianDigits(activeSession.id)} ·{' '}
+                          {toPersianDigits(rows.length)} ردیف درس ·{' '}
                           {toPersianDigits(totalSuggestedQuestions)} سوال
                         </div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <ActionButton
                         type="button"
                         variant="secondary"
+                        size="sm"
                         loading={recalculating}
-                        loadingText="در حال بازمحاسبه..."
+                        loadingText="بازمحاسبه..."
                         onClick={handleRecalculateSession}
                         icon={<RefreshCw className="w-3.5 h-3.5" />}
-                        className="px-3 py-1.5 text-xs bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-100/50"
+                        className="px-2.5 py-1.5 text-xs bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-100/50"
                       >
-                        <span>بازمحاسبه پیشنهادهای خودکار</span>
+                        <span>بازمحاسبه شلف</span>
                       </ActionButton>
                       <ActionButton
                         type="button"
                         variant="ghost"
+                        size="sm"
                         onClick={handleDisconnectSession}
                         icon={<Unlink className="w-3.5 h-3.5" />}
-                        className="px-3 py-1.5 text-xs text-slate-600 hover:text-red-700 hover:bg-red-50"
+                        className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-700 hover:bg-red-50"
                       >
-                        <span>قطع اتصال شلف</span>
+                        <span>قطع اتصال</span>
                       </ActionButton>
                     </div>
                   </div>
                 )}
+              </div>
+            </div>
 
-                {/* Existing sessions for this student + date */}
-                {!activeSession && existingSessions.length > 0 && (
-                  <div className="rounded-xl border border-blue-200 bg-blue-50/60 px-4 py-3 space-y-2">
-                    <div className="text-xs font-bold text-blue-900">
-                      جلسه آزمون ثبت‌شده برای {selectedStudent.name} در این تاریخ:
+            {/* Step 2: Subject Rows */}
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-visible">
+              <div className="bg-emerald-600 px-5 py-3.5 rounded-t-2xl flex flex-wrap items-center justify-between gap-3 text-white">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center font-bold text-xs">
+                    ۲
+                  </span>
+                  <div>
+                    <h2 className="font-bold text-sm sm:text-base">نتایج دروس</h2>
+                    <p className="text-[11px] text-white/85">
+                      برای ادغام سریع، دستگیره ردیف را روی درس مقصد بکشید یا از دکمه ادغام همان ردیف استفاده کنید.
+                    </p>
+                  </div>
+                </div>
+                <ActionButton
+                  type="button"
+                  cooldownMs={200}
+                  onClick={addSubjectRow}
+                  icon={<Plus className="w-4 h-4" />}
+                  className="bg-white/20 hover:bg-white/30 text-white text-xs font-semibold px-3.5 py-2"
+                >
+                  <span>افزودن درس</span>
+                </ActionButton>
+              </div>
+
+              <form
+                id="examEntryForm"
+                noValidate
+                onSubmit={handleSubmit}
+                className="p-5 space-y-4"
+              >
+                {/* Instant Undo Bar for Last Merge */}
+                {lastMergeUndo && (
+                  <div
+                    data-testid="merge-undo-banner"
+                    className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <GitMerge className="w-4 h-4 text-amber-700 shrink-0" aria-hidden="true" />
+                      <span className="font-semibold truncate">{lastMergeUndo.summary}</span>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {existingSessions.map((sess) => (
-                        <button
-                          key={sess.id}
-                          type="button"
-                          onClick={() => handleLoadExistingSession(sess)}
-                          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-blue-200 hover:border-[#445D84] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
-                        >
-                          <Link2 className="w-3.5 h-3.5 text-[#445D84]" />
-                          <span>{sess.shelf_title || `شلف #${sess.shelf_id}`}</span>
-                          <span className="text-[11px] text-slate-400">
-                            (بارگذاری جلسه #{toPersianDigits(sess.id)})
-                          </span>
-                        </button>
-                      ))}
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleUndoLastMerge}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold hover:bg-amber-100 transition-colors cursor-pointer"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        <span>بازگردانی ادغام</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLastMergeUndo(null)}
+                        aria-label="بستن نوار بازگردانی ادغام"
+                        className="p-1 rounded-lg text-amber-700 hover:bg-amber-100 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 )}
 
-                {/* Shelf Search & List */}
-                <div className="space-y-2.5">
-                  <div className="relative max-w-md">
-                    <Search
-                      className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="lernitoShelfSearch"
-                      type="text"
-                      value={shelfQuery}
-                      onChange={(e) => setShelfQuery(e.target.value)}
-                      placeholder="جستجوی شلف آزمون (مثلاً: زیست هفته ۳ یا جامع دهم)..."
-                      aria-label="جستجوی شلف آزمون لرنیتو"
-                      className="w-full pr-9 pl-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-[#445D84]"
-                    />
-                  </div>
+                <div id="subjectsContainer" className="space-y-3.5">
+                  {rows.map((row, idx) => {
+                    const metrics = calculateSubjectMetrics(
+                      normalizeDigitsToEnglish(row.total_q),
+                      normalizeDigitsToEnglish(row.correct) || 0,
+                      normalizeDigitsToEnglish(row.wrong) || 0
+                    );
+                    const rErr = rowErrors[row.id] || {};
+                    const isAutoSuggested = row.origin === 'shelf' && !row.is_manual;
+                    const isEditedSuggestion = row.origin === 'shelf' && Boolean(row.is_manual);
+                    const mergedSummaryText = formatMergedSourcesSummary(row.merged_sources);
+                    const hasBorrowedOnlyWithoutTopic =
+                      Boolean(mergedSummaryText) &&
+                      (!row.topic_ids || row.topic_ids.length === 0) &&
+                      !row.chapter.trim();
 
-                  {shelvesLoading ? (
-                    <div className="flex items-center gap-2 text-xs text-slate-500 py-3">
-                      <Loader2 className="w-4 h-4 animate-spin text-[#445D84]" />
-                      <span>در حال بارگذاری لیست شلف‌های آزمون...</span>
-                    </div>
-                  ) : shelves.length === 0 ? (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-500">
-                      شلفی مطابق جستجو یافت نشد. می‌توانید نتایج دروس را مستقیماً در بخش پایین از درخت استاندارد مباحث انتخاب کنید.
-                    </div>
-                  ) : (
-                    <div
-                      data-testid="lernito-shelves-list"
-                      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto p-0.5"
-                    >
-                      {shelves.map((shelf) => {
-                        const isConnected = activeSession?.shelf_id === shelf.id;
-                        const isConnecting = connectingShelfId === shelf.id;
-                        const createdLabel = formatShelfJalaliDateTime(shelf.lernito_created_at);
-                        return (
-                          <div
-                            key={shelf.id}
-                            data-testid={`lernito-shelf-card-${shelf.id}`}
-                            className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition-all ${
-                              isConnected
-                                ? 'border-emerald-400 bg-emerald-50/50 ring-1 ring-emerald-200'
-                                : shelf.is_assigned
-                                  ? 'border-[#445D84]/40 bg-[#445D84]/[0.03] hover:border-[#445D84]'
-                                  : 'border-slate-200 bg-white hover:border-slate-300'
-                            }`}
-                          >
-                            <div className="space-y-1.5">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  {shelf.color && (
-                                    <span
-                                      aria-hidden="true"
-                                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/10"
-                                      style={{ backgroundColor: shelf.color }}
-                                    />
-                                  )}
-                                  <div className="font-bold text-xs text-slate-800 leading-5 line-clamp-2">
-                                    {shelf.title}
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={pinningShelfId === shelf.id}
-                                  onClick={(e) => handleTogglePinShelf(shelf, e)}
-                                  title={
-                                    shelf.is_assigned
-                                      ? 'حذف انتساب این شلف از دانش‌آموز'
-                                      : 'انتساب این شلف به دانش‌آموز'
-                                  }
-                                  aria-label={
-                                    shelf.is_assigned
-                                      ? `حذف انتساب شلف ${shelf.title}`
-                                      : `انتساب شلف ${shelf.title} به دانش‌آموز`
-                                  }
-                                  className={`p-1 rounded-lg shrink-0 transition-colors cursor-pointer ${
-                                    shelf.is_assigned
-                                      ? 'text-[#445D84] bg-[#445D84]/10 hover:bg-red-50 hover:text-red-600'
-                                      : 'text-slate-400 hover:text-[#445D84] hover:bg-slate-100'
-                                  }`}
-                                >
-                                  {shelf.is_assigned ? (
-                                    <BookmarkCheck className="w-3.5 h-3.5" />
+                    const isDraggingThis = draggingRowId === row.id;
+                    const isDropTarget = dragOverRowId === row.id && draggingRowId !== row.id;
+                    const isQuickMergeOpen = quickMergeRowId === row.id;
+                    const otherRows = rows.filter((r) => r.id !== row.id);
+
+                    return (
+                      <div
+                        key={row.id}
+                        ref={(el) => {
+                          rowElementRefs.current[row.id] = el;
+                        }}
+                        data-testid={`subject-row-${idx}`}
+                        onDragOver={(e) => {
+                          if (!draggingRowId || draggingRowId === row.id) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverRowId !== row.id) {
+                            setDragOverRowId(row.id);
+                          }
+                        }}
+                        onDragLeave={(e) => {
+                          if (
+                            dragOverRowId === row.id &&
+                            !e.currentTarget.contains(e.relatedTarget as Node)
+                          ) {
+                            setDragOverRowId(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const sourceId = draggingRowId || e.dataTransfer.getData('text/plain');
+                          if (sourceId && sourceId !== row.id) {
+                            executeQuickMerge(sourceId, row.id, false);
+                          } else {
+                            setDraggingRowId(null);
+                            setDragOverRowId(null);
+                          }
+                        }}
+                        className={`subject-row rounded-2xl border p-4 flex items-start gap-3 transition-all duration-150 ${
+                          isDropTarget
+                            ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-300/60'
+                            : isDraggingThis
+                              ? 'opacity-50 bg-slate-100 border-dashed border-[#445D84]'
+                              : Object.keys(rErr).length > 0
+                                ? 'bg-red-50/20 border-red-300'
+                                : isAutoSuggested
+                                  ? 'bg-emerald-50/20 border-emerald-200/80'
+                                  : 'bg-slate-50/60 border-slate-200'
+                        }`}
+                      >
+                        {/* Row Index & Drag Handle */}
+                        <div className="flex flex-col items-center gap-1.5 shrink-0 mt-1">
+                          <div className="w-7 h-7 rounded-lg bg-[#445D84] text-white font-bold text-xs flex items-center justify-center tabular-nums">
+                            {toPersianDigits(idx + 1)}
+                          </div>
+                          {rows.length >= 2 && (
+                            <div
+                              draggable
+                              onDragStart={(e) => {
+                                setDraggingRowId(row.id);
+                                setQuickMergeRowId(null);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', row.id);
+                                const rowEl = rowElementRefs.current[row.id];
+                                if (rowEl && e.dataTransfer.setDragImage) {
+                                  e.dataTransfer.setDragImage(rowEl, 32, 24);
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setDraggingRowId(null);
+                                setDragOverRowId(null);
+                              }}
+                              title="بکشید و روی درس مقصد رها کنید تا ادغام شود"
+                              aria-label={`کشیدن ردیف ${idx + 1} برای ادغام در درس دیگر`}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#445D84] hover:bg-slate-200/70 cursor-grab active:cursor-grabbing transition-colors"
+                            >
+                              <GripVertical className="w-4 h-4" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-3">
+                          {/* Drop Target Hint */}
+                          {isDropTarget && (
+                            <div className="rounded-lg bg-amber-100/90 border border-amber-300 px-3 py-1.5 text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                              <GitMerge className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>
+                                رها کنید تا «{draggingSourceRow?.subject || 'ردیف انتخابی'}» در «
+                                {row.subject || `ردیف ${toPersianDigits(idx + 1)}`}» ادغام شود
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Clean Unboxed Provenance & Merged Sources Metadata Line */}
+                          {(activeSession || mergedSummaryText) && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                {activeSession &&
+                                  (isAutoSuggested ? (
+                                    <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                                      <Sparkles className="w-3 h-3" aria-hidden="true" />
+                                      <span>پیشنهاد شلف</span>
+                                    </span>
+                                  ) : isEditedSuggestion ? (
+                                    <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                                      <Edit3 className="w-3 h-3" aria-hidden="true" />
+                                      <span>ویرایش دستی</span>
+                                    </span>
                                   ) : (
-                                    <Bookmark className="w-3.5 h-3.5" />
-                                  )}
-                                </button>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 tabular-nums">
-                                <span>{toPersianDigits(shelf.question_count)} سوال</span>
-                                {shelf.account && (
+                                    <span className="font-medium text-slate-500">ردیف دستی</span>
+                                  ))}
+                                {mergedSummaryText && (
                                   <>
-                                    <span className="text-slate-300">•</span>
-                                    <span>{shelf.account}</span>
+                                    {activeSession && <span aria-hidden="true">·</span>}
+                                    <span
+                                      data-testid={`merged-sources-badge-${idx}`}
+                                      className="inline-flex items-center gap-1 font-semibold text-[#344868] tabular-nums"
+                                    >
+                                      <GitMerge className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                      <span>{mergedSummaryText}</span>
+                                    </span>
                                   </>
                                 )}
-                                {shelf.is_assigned && (
-                                  <span className="px-1.5 py-0.5 rounded bg-[#445D84]/10 text-[#344868] text-[10px] font-bold">
-                                    منتسب به دانش‌آموز
+                                {hasBorrowedOnlyWithoutTopic && (
+                                  <span className="text-amber-700 font-medium">
+                                    (در صورت نیاز مبحث را انتخاب کنید)
                                   </span>
                                 )}
                               </div>
-                              {createdLabel && (
-                                <div className="flex items-center gap-1 text-[11px] text-slate-600 bg-slate-100/80 rounded-lg px-2 py-1 tabular-nums">
-                                  <Clock className="w-3 h-3 text-[#445D84] shrink-0" aria-hidden="true" />
-                                  <span className="text-slate-500">ساخت لرنیتو:</span>
-                                  <span className="font-semibold text-slate-700">{createdLabel}</span>
+                              {activeSession &&
+                                row.auto_count !== null &&
+                                row.auto_count !== undefined &&
+                                row.auto_count > 0 &&
+                                String(row.auto_count) !== normalizeDigitsToEnglish(row.total_q) && (
+                                  <span className="text-slate-500 tabular-nums">
+                                    پیشنهاد اولیه: {toPersianDigits(row.auto_count)} سوال
+                                  </span>
+                                )}
+                            </div>
+                          )}
+
+                          {/* Standard Curriculum Subject & Multi-Topic Picker */}
+                          <CurriculumSubjectPicker
+                            studentId={selectedStudent?.id}
+                            subjectInputId={`subject-input-${idx}`}
+                            chapterInputId={`chapter-input-${idx}`}
+                            subjectError={rErr.subject}
+                            value={{
+                              subject_id: row.subject_id ?? null,
+                              subject: row.subject,
+                              topic_ids: row.topic_ids || [],
+                              topic_labels: row.topic_labels || [],
+                              chapter: row.chapter,
+                            }}
+                            onChange={(nextVal) => updateRowCurriculum(row.id, nextVal)}
+                          />
+
+                          {/* Numeric Scores Row with Enter-Key Traversal */}
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                            <div>
+                              <label
+                                htmlFor={`total-q-${idx}`}
+                                className="block text-xs font-medium text-slate-600 mb-1 text-center"
+                              >
+                                کل سوالات <span className="text-red-500">*</span>
+                              </label>
+                              <input
+                                id={`total-q-${idx}`}
+                                ref={registerNumericRef(idx, 'total_q')}
+                                type="text"
+                                inputMode="numeric"
+                                dir="ltr"
+                                placeholder="0"
+                                aria-label={`کل سوالات ردیف ${idx + 1}`}
+                                aria-invalid={Boolean(rErr.total_q)}
+                                value={row.total_q}
+                                onKeyDown={(e) => handleNumericKeyDown(e, idx, 'total_q')}
+                                onChange={(e) =>
+                                  updateRowNumeric(row.id, 'total_q', e.target.value)
+                                }
+                                className={getFieldClass(
+                                  Boolean(rErr.total_q),
+                                  'px-2 py-2 text-center font-semibold tabular-nums'
+                                )}
+                              />
+                              <FieldError message={rErr.total_q} />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`correct-${idx}`}
+                                className="block text-xs font-medium text-emerald-700 mb-1 text-center"
+                              >
+                                صحیح <span className="text-red-500">*</span>
+                              </label>
+                              <input
+                                id={`correct-${idx}`}
+                                ref={registerNumericRef(idx, 'correct')}
+                                type="text"
+                                inputMode="numeric"
+                                dir="ltr"
+                                placeholder="0"
+                                aria-label={`پاسخ صحیح ردیف ${idx + 1}`}
+                                aria-invalid={Boolean(rErr.correct)}
+                                value={row.correct}
+                                onKeyDown={(e) => handleNumericKeyDown(e, idx, 'correct')}
+                                onChange={(e) =>
+                                  updateRowNumeric(row.id, 'correct', e.target.value)
+                                }
+                                className={
+                                  rErr.correct
+                                    ? getFieldClass(
+                                        true,
+                                        'px-2 py-2 text-center font-semibold tabular-nums'
+                                      )
+                                    : 'w-full px-2 py-2 border-2 border-emerald-200 bg-emerald-50/40 text-emerald-800 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-500'
+                                }
+                              />
+                              <FieldError message={rErr.correct} />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`wrong-${idx}`}
+                                className="block text-xs font-medium text-red-600 mb-1 text-center"
+                              >
+                                غلط <span className="text-red-500">*</span>
+                              </label>
+                              <input
+                                id={`wrong-${idx}`}
+                                ref={registerNumericRef(idx, 'wrong')}
+                                type="text"
+                                inputMode="numeric"
+                                dir="ltr"
+                                placeholder="0"
+                                aria-label={`پاسخ غلط ردیف ${idx + 1}`}
+                                aria-invalid={Boolean(rErr.wrong)}
+                                value={row.wrong}
+                                onKeyDown={(e) => handleNumericKeyDown(e, idx, 'wrong')}
+                                onChange={(e) => updateRowNumeric(row.id, 'wrong', e.target.value)}
+                                className={
+                                  rErr.wrong
+                                    ? getFieldClass(
+                                        true,
+                                        'px-2 py-2 text-center font-semibold tabular-nums'
+                                      )
+                                    : 'w-full px-2 py-2 border-2 border-red-200 bg-red-50/40 text-red-800 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-red-500'
+                                }
+                              />
+                              <FieldError message={rErr.wrong} />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-medium text-slate-500 mb-1 text-center">
+                                نزده
+                              </label>
+                              <div
+                                className={`w-full px-2 py-2 border-2 rounded-xl text-center text-sm font-bold tabular-nums ${
+                                  metrics.skipped !== null && metrics.skipped < 0
+                                    ? 'bg-red-50 border-red-200 text-red-600'
+                                    : 'bg-white border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {metrics.skipped !== null && metrics.skipped >= 0
+                                  ? metrics.skipped
+                                  : '-'}
+                              </div>
+                            </div>
+                            <div className="col-span-2 sm:col-span-1">
+                              <label className="block text-xs font-medium text-[#445D84] mb-1 text-center">
+                                درصد
+                              </label>
+                              <div
+                                className={`w-full px-2 py-2 border-2 rounded-xl text-center text-sm font-bold tabular-nums ${
+                                  metrics.percentage === null
+                                    ? 'bg-slate-100 border-slate-200 text-slate-500'
+                                    : metrics.percentage >= 50
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                      : 'bg-red-50 border-red-200 text-red-700'
+                                }`}
+                                dir="ltr"
+                              >
+                                {metrics.percentage !== null ? `${metrics.percentage}%` : '-'}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Row Action Column: Per-Row Quick Merge + Delete */}
+                        <div className="flex flex-col items-center gap-1.5 shrink-0 mt-1 relative">
+                          {rows.length >= 2 && (
+                            <div
+                              ref={isQuickMergeOpen ? quickMergePopoverRef : undefined}
+                              className="relative"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isQuickMergeOpen) {
+                                    setQuickMergeRowId(null);
+                                  } else {
+                                    setQuickMergeIncludeTopics(false);
+                                    setQuickMergeRowId(row.id);
+                                  }
+                                }}
+                                title="ادغام سریع این ردیف در درس دیگر"
+                                aria-label={`ادغام ردیف ${idx + 1} در درس دیگر`}
+                                aria-expanded={isQuickMergeOpen}
+                                data-testid={`quick-merge-btn-${idx}`}
+                                className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
+                                  isQuickMergeOpen
+                                    ? 'bg-[#445D84] text-white'
+                                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80'
+                                }`}
+                              >
+                                <GitMerge className="w-4 h-4" />
+                              </button>
+
+                              {isQuickMergeOpen && (
+                                <div
+                                  data-testid={`quick-merge-menu-${idx}`}
+                                  className="absolute left-0 top-10 z-40 w-64 rounded-xl bg-white border border-slate-200 shadow-lg p-2.5 space-y-2"
+                                >
+                                  <div className="text-[11px] font-bold text-slate-700 px-1 flex items-center justify-between gap-2">
+                                    <span className="truncate">
+                                      ادغام «{row.subject || `ردیف ${toPersianDigits(idx + 1)}`}» در:
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setQuickMergeRowId(null)}
+                                      aria-label="بستن منوی ادغام"
+                                      className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+
+                                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-lg">
+                                    {otherRows.map((target) => {
+                                      const targetIdx = rows.findIndex((r) => r.id === target.id);
+                                      return (
+                                        <button
+                                          key={target.id}
+                                          type="button"
+                                          onClick={() =>
+                                            executeQuickMerge(
+                                              row.id,
+                                              target.id,
+                                              quickMergeIncludeTopics
+                                            )
+                                          }
+                                          className="w-full text-start px-2.5 py-2 text-xs hover:bg-[#445D84]/5 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                                        >
+                                          <span className="font-semibold text-slate-800 truncate">
+                                            {toPersianDigits(targetIdx + 1)}.{' '}
+                                            {target.subject || 'درس بدون عنوان'}
+                                          </span>
+                                          <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
+                                            {toPersianDigits(target.total_q || '0')} سوال
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+
+                                  <label className="flex items-start gap-2 px-1 pt-1 text-[11px] text-slate-600 cursor-pointer select-none">
+                                    <input
+                                      type="checkbox"
+                                      checked={quickMergeIncludeTopics}
+                                      onChange={(e) =>
+                                        setQuickMergeIncludeTopics(e.target.checked)
+                                      }
+                                      className="mt-0.5 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+                                    />
+                                    <span>مباحث این ردیف هم به درس مقصد اضافه شود</span>
+                                  </label>
                                 </div>
                               )}
                             </div>
+                          )}
 
-                            <ActionButton
-                              type="button"
-                              size="sm"
-                              variant={isConnected ? 'secondary' : 'primary'}
-                              loading={isConnecting}
-                              loadingText="در حال اتصال..."
-                              disabled={connectingShelfId !== null && !isConnecting}
-                              onClick={() => handleConnectShelf(shelf)}
-                              icon={<Link2 className="w-3.5 h-3.5" />}
-                              aria-label={`اتصال شلف ${shelf.title} و پرکردن خودکار`}
-                              className="w-full py-1.5 text-xs justify-center"
-                            >
-                              <span>
-                                {isConnected ? 'بارگذاری مجدد شلف' : 'اتصال و پرکردن خودکار'}
-                              </span>
-                            </ActionButton>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
+                          <ActionButton
+                            type="button"
+                            variant="ghost"
+                            cooldownMs={200}
+                            onClick={() => removeSubjectRow(row.id)}
+                            title="حذف ردیف درس"
+                            aria-label={`حذف ردیف درس ${idx + 1}`}
+                            className="w-9 h-9 rounded-xl bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 shrink-0 p-0"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </ActionButton>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
 
-      {/* Step 2: Subject Rows */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="bg-emerald-600 px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-white">
-          <div className="flex items-center gap-3">
-            <span className="w-7 h-7 rounded-lg bg-white/20 flex items-center justify-center font-bold text-xs">
-              ۲
-            </span>
-            <div>
-              <h2 className="font-bold text-base">نتایج دروس</h2>
-              <p className="text-[11px] text-white/85">
-                درس و مبحث با شناسه استاندارد ذخیره می‌شود؛ پیشنهادهای شلف کاملاً قابل ویرایش هستند.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {validSelectedRows.length >= 2 && (
-              <ActionButton
-                type="button"
-                cooldownMs={200}
-                onClick={openMergeModal}
-                icon={<GitMerge className="w-4 h-4" />}
-                className="bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold px-3.5 py-2 shadow-xs"
-              >
-                <span>ادغام {toPersianDigits(validSelectedRows.length)} ردیف</span>
-              </ActionButton>
-            )}
-            <ActionButton
-              type="button"
-              cooldownMs={200}
-              onClick={addSubjectRow}
-              icon={<Plus className="w-4 h-4" />}
-              className="bg-white/20 hover:bg-white/30 text-white text-xs font-semibold px-3.5 py-2"
-            >
-              <span>افزودن درس</span>
-            </ActionButton>
-          </div>
-        </div>
-
-        <form id="examEntryForm" noValidate onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div id="subjectsContainer" className="space-y-4">
-            {rows.map((row, idx) => {
-              const metrics = calculateSubjectMetrics(
-                normalizeDigitsToEnglish(row.total_q),
-                normalizeDigitsToEnglish(row.correct) || 0,
-                normalizeDigitsToEnglish(row.wrong) || 0
-              );
-              const rErr = rowErrors[row.id] || {};
-              const isAutoSuggested = row.origin === 'shelf' && !row.is_manual;
-              const isEditedSuggestion = row.origin === 'shelf' && Boolean(row.is_manual);
-              const isSelectedForMerge = selectedRowIds.includes(row.id);
-              const mergedSummaryText = formatMergedSourcesSummary(row.merged_sources);
-              const hasBorrowedOnlyWithoutTopic =
-                Boolean(mergedSummaryText) &&
-                (!row.topic_ids || row.topic_ids.length === 0) &&
-                !row.chapter.trim();
-
-              return (
-                <div
-                  key={row.id}
-                  data-testid={`subject-row-${idx}`}
-                  className={`subject-row rounded-2xl border p-4 flex items-start gap-3 transition-colors ${
-                    Object.keys(rErr).length > 0
-                      ? 'bg-red-50/20 border-red-300'
-                      : isSelectedForMerge
-                        ? 'bg-amber-50/40 border-amber-400 ring-1 ring-amber-300/60'
-                        : isAutoSuggested
-                          ? 'bg-emerald-50/25 border-emerald-200/80'
-                          : 'bg-slate-50/70 border-slate-200'
-                  }`}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.target as HTMLElement)?.tagName !== 'BUTTON') {
-                      e.preventDefault();
-                      addSubjectRow();
-                    }
-                  }}
-                >
-                  <div className="flex flex-col items-center gap-2 shrink-0 mt-5">
-                    <div className="w-8 h-8 rounded-xl bg-[#445D84] text-white font-bold text-xs flex items-center justify-center tabular-nums">
-                      {toPersianDigits(idx + 1)}
-                    </div>
-                    {rows.length >= 2 && (
-                      <label
-                        title="انتخاب برای ادغام در یک درس"
-                        className="inline-flex items-center justify-center cursor-pointer p-1 rounded-lg hover:bg-slate-200/70 transition-colors"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isSelectedForMerge}
-                          onChange={() => toggleRowSelected(row.id)}
-                          aria-label={`انتخاب ردیف ${idx + 1} برای ادغام`}
-                          className="w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
-                        />
-                      </label>
-                    )}
-                  </div>
-
-                  <div className="flex-1 min-w-0 space-y-3">
-                    {/* Row provenance & merged-sources badges */}
-                    {(activeSession || mergedSummaryText) && (
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {activeSession &&
-                            (isAutoSuggested ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
-                                <Sparkles className="w-3 h-3" aria-hidden="true" />
-                                <span>پیشنهاد خودکار شلف</span>
-                              </span>
-                            ) : isEditedSuggestion ? (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
-                                <Edit3 className="w-3 h-3" aria-hidden="true" />
-                                <span>ویرایش دستی (در بازمحاسبه حفظ می‌شود)</span>
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-700">
-                                <span>افزوده‌شده دستی</span>
-                              </span>
-                            ))}
-                          {mergedSummaryText && (
-                            <span
-                              data-testid={`merged-sources-badge-${idx}`}
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200/80 tabular-nums"
-                            >
-                              <GitMerge className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              <span>{mergedSummaryText}</span>
-                            </span>
-                          )}
-                          {hasBorrowedOnlyWithoutTopic && (
-                            <span className="text-[11px] text-amber-700 font-medium">
-                              (سوالات از دروس هم‌ارز بوده؛ در صورت نیاز مبحث را انتخاب کنید)
-                            </span>
-                          )}
-                        </div>
-                        {activeSession &&
-                          row.auto_count !== null &&
-                          row.auto_count !== undefined &&
-                          row.auto_count > 0 &&
-                          String(row.auto_count) !== normalizeDigitsToEnglish(row.total_q) && (
-                            <span className="text-[11px] text-slate-500 tabular-nums">
-                              پیشنهاد اولیه شلف: {toPersianDigits(row.auto_count)} سوال
-                            </span>
-                          )}
-                      </div>
-                    )}
-
-                    {/* Standard Curriculum Subject & Multi-Topic Picker */}
-                    <CurriculumSubjectPicker
-                      studentId={selectedStudent?.id}
-                      subjectInputId={`subject-input-${idx}`}
-                      chapterInputId={`chapter-input-${idx}`}
-                      subjectError={rErr.subject}
-                      value={{
-                        subject_id: row.subject_id ?? null,
-                        subject: row.subject,
-                        topic_ids: row.topic_ids || [],
-                        topic_labels: row.topic_labels || [],
-                        chapter: row.chapter,
-                      }}
-                      onChange={(nextVal) => updateRowCurriculum(row.id, nextVal)}
-                    />
-
-                    {/* Numeric Scores Row */}
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                      <div>
-                        <label
-                          htmlFor={`total-q-${idx}`}
-                          className="block text-xs font-medium text-slate-600 mb-1 text-center"
-                        >
-                          کل سوالات <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                          id={`total-q-${idx}`}
-                          type="text"
-                          inputMode="numeric"
-                          dir="ltr"
-                          placeholder="0"
-                          aria-label={`کل سوالات ردیف ${idx + 1}`}
-                          aria-invalid={Boolean(rErr.total_q)}
-                          value={row.total_q}
-                          onChange={(e) => updateRowNumeric(row.id, 'total_q', e.target.value)}
-                          className={getFieldClass(
-                            Boolean(rErr.total_q),
-                            'px-2 py-2 text-center font-semibold tabular-nums'
-                          )}
-                        />
-                        <FieldError message={rErr.total_q} />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`correct-${idx}`}
-                          className="block text-xs font-medium text-emerald-700 mb-1 text-center"
-                        >
-                          صحیح <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                          id={`correct-${idx}`}
-                          ref={idx === 0 ? firstCorrectInputRef : undefined}
-                          type="text"
-                          inputMode="numeric"
-                          dir="ltr"
-                          placeholder="0"
-                          aria-label={`پاسخ صحیح ردیف ${idx + 1}`}
-                          aria-invalid={Boolean(rErr.correct)}
-                          value={row.correct}
-                          onChange={(e) => updateRowNumeric(row.id, 'correct', e.target.value)}
-                          className={
-                            rErr.correct
-                              ? getFieldClass(
-                                  true,
-                                  'px-2 py-2 text-center font-semibold tabular-nums'
-                                )
-                              : 'w-full px-2 py-2 border-2 border-emerald-200 bg-emerald-50/40 text-emerald-800 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-500'
-                          }
-                        />
-                        <FieldError message={rErr.correct} />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`wrong-${idx}`}
-                          className="block text-xs font-medium text-red-600 mb-1 text-center"
-                        >
-                          غلط <span className="text-red-500">*</span>
-                        </label>
-                        <input
-                          id={`wrong-${idx}`}
-                          type="text"
-                          inputMode="numeric"
-                          dir="ltr"
-                          placeholder="0"
-                          aria-label={`پاسخ غلط ردیف ${idx + 1}`}
-                          aria-invalid={Boolean(rErr.wrong)}
-                          value={row.wrong}
-                          onChange={(e) => updateRowNumeric(row.id, 'wrong', e.target.value)}
-                          className={
-                            rErr.wrong
-                              ? getFieldClass(
-                                  true,
-                                  'px-2 py-2 text-center font-semibold tabular-nums'
-                                )
-                              : 'w-full px-2 py-2 border-2 border-red-200 bg-red-50/40 text-red-800 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-red-500'
-                          }
-                        />
-                        <FieldError message={rErr.wrong} />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-slate-500 mb-1 text-center">
-                          نزده
-                        </label>
-                        <div
-                          className={`w-full px-2 py-2 border-2 rounded-xl text-center text-sm font-bold tabular-nums ${
-                            metrics.skipped !== null && metrics.skipped < 0
-                              ? 'bg-red-50 border-red-200 text-red-600'
-                              : 'bg-white border-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {metrics.skipped !== null && metrics.skipped >= 0 ? metrics.skipped : '-'}
-                        </div>
-                      </div>
-                      <div className="col-span-2 sm:col-span-1">
-                        <label className="block text-xs font-medium text-[#445D84] mb-1 text-center">
-                          درصد
-                        </label>
-                        <div
-                          className={`w-full px-2 py-2 border-2 rounded-xl text-center text-sm font-bold tabular-nums ${
-                            metrics.percentage === null
-                              ? 'bg-slate-100 border-slate-200 text-slate-500'
-                              : metrics.percentage >= 50
-                                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                                : 'bg-red-50 border-red-200 text-red-700'
-                          }`}
-                          dir="ltr"
-                        >
-                          {metrics.percentage !== null ? `${metrics.percentage}%` : '-'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
+                <div className="pt-2 flex flex-col sm:flex-row gap-3">
+                  <ActionButton
+                    ref={submitButtonRef}
+                    type="submit"
+                    loading={submitting}
+                    loadingText="در حال ثبت نتایج..."
+                    icon={<Save className="w-5 h-5" />}
+                    className="flex-1 px-6 py-3.5 font-bold"
+                  >
+                    <span>ثبت نتایج آزمون</span>
+                    <kbd className="bg-white/20 px-2 py-0.5 rounded text-xs font-mono">Ctrl+S</kbd>
+                  </ActionButton>
                   <ActionButton
                     type="button"
-                    variant="ghost"
-                    cooldownMs={200}
-                    onClick={() => removeSubjectRow(row.id)}
-                    title="حذف ردیف درس"
-                    aria-label={`حذف ردیف درس ${idx + 1}`}
-                    className="w-9 h-9 rounded-xl bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 shrink-0 mt-6 p-0"
+                    variant="secondary"
+                    disabled={submitting}
+                    onClick={() => setConfirmClearOpen(true)}
+                    icon={<Trash2 className="w-4 h-4" />}
+                    className="px-6 py-3.5"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <span>پاک کردن فرم</span>
                   </ActionButton>
                 </div>
-              );
-            })}
-          </div>
+              </form>
+            </div>
 
-          <div className="pt-2 flex flex-col sm:flex-row gap-3">
-            <ActionButton
-              type="submit"
-              loading={submitting}
-              loadingText="در حال ثبت نتایج..."
-              icon={<Save className="w-5 h-5" />}
-              className="flex-1 px-6 py-3.5 font-bold"
-            >
-              <span>ثبت نتایج آزمون</span>
-              <kbd className="bg-white/20 px-2 py-0.5 rounded text-xs font-mono">Ctrl+S</kbd>
-            </ActionButton>
-            <ActionButton
-              type="button"
-              variant="secondary"
-              disabled={submitting}
-              onClick={() => setConfirmClearOpen(true)}
-              icon={<Trash2 className="w-4 h-4" />}
-              className="px-6 py-3.5"
-            >
-              <span>پاک کردن فرم</span>
-            </ActionButton>
-          </div>
-        </form>
-      </div>
-
-      {/* Keyboard Shortcuts Help Box */}
-      <div className="bg-blue-50/70 border border-blue-200 rounded-2xl p-4">
-        <h3 className="font-bold text-blue-900 text-sm mb-2 flex items-center gap-2">
-          <Settings className="w-4 h-4" aria-hidden="true" />
-          <span>میانبرهای کیبورد</span>
-        </h3>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs text-blue-800">
-          <div>
-            <kbd className="bg-blue-100 px-1.5 py-0.5 rounded font-mono">Tab</kbd> رفتن به فیلد بعدی
-          </div>
-          <div>
-            <kbd className="bg-blue-100 px-1.5 py-0.5 rounded font-mono">Enter</kbd> افزودن درس جدید
-          </div>
-          <div>
-            <kbd className="bg-blue-100 px-1.5 py-0.5 rounded font-mono">Ctrl+S</kbd> ثبت سریع نتایج
-          </div>
-          <div>
-            <kbd className="bg-blue-100 px-1.5 py-0.5 rounded font-mono">Esc</kbd> بستن منوها / راهنما
-          </div>
-        </div>
-      </div>
-
-      <Modal
-        isOpen={isMergeModalOpen}
-        onClose={() => setIsMergeModalOpen(false)}
-        title="ادغام ردیف‌های درس"
-        subtitle="تعداد سوالات ردیف‌های انتخاب‌شده در درس مقصد جمع می‌شود"
-        icon={<GitMerge className="w-5 h-5" />}
-        size="sm"
-        footer={
-          <div className="flex items-center gap-3">
-            <ActionButton
-              type="button"
-              onClick={handleConfirmMerge}
-              icon={<GitMerge className="w-4 h-4" />}
-              className="flex-1 py-2.5 px-4"
-            >
-              <span>ادغام در درس انتخاب‌شده</span>
-            </ActionButton>
-            <ActionButton
-              type="button"
-              variant="secondary"
-              onClick={() => setIsMergeModalOpen(false)}
-              className="py-2.5 px-5"
-            >
-              انصراف
-            </ActionButton>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-700">درس مقصد را انتخاب کنید:</p>
-            <div className="space-y-2">
-              {validSelectedRows.map((row) => {
-                const isTarget = mergeTargetId === row.id;
-                return (
-                  <label
-                    key={row.id}
-                    className={`flex items-center justify-between gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                      isTarget
-                        ? 'bg-[#445D84]/5 border-[#445D84] text-[#344868]'
-                        : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <input
-                        type="radio"
-                        name="mergeTargetRow"
-                        checked={isTarget}
-                        onChange={() => setMergeTargetId(row.id)}
-                        className="text-[#445D84] focus:ring-[#445D84] cursor-pointer"
-                      />
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold truncate">
-                          {row.subject || 'درس بدون عنوان'}
-                        </div>
-                        {row.chapter && (
-                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                            {row.chapter}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 tabular-nums shrink-0">
-                      {toPersianDigits(row.total_q || '0')} سوال
-                    </span>
-                  </label>
-                );
-              })}
+            {/* Keyboard Shortcuts Help Box */}
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <h3 className="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
+                <Settings className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+                <span>میانبرهای سریع ورود نتایج</span>
+              </h3>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs text-slate-600">
+                <div>
+                  <kbd className="bg-white border border-slate-200 px-1.5 py-0.5 rounded font-mono text-[11px]">
+                    Enter
+                  </kbd>{' '}
+                  صحیح ← غلط ← ردیف بعد
+                </div>
+                <div>
+                  <kbd className="bg-white border border-slate-200 px-1.5 py-0.5 rounded font-mono text-[11px]">
+                    Shift+Enter
+                  </kbd>{' '}
+                  افزودن ردیف جدید
+                </div>
+                <div>
+                  <kbd className="bg-white border border-slate-200 px-1.5 py-0.5 rounded font-mono text-[11px]">
+                    Ctrl+S
+                  </kbd>{' '}
+                  ثبت سریع نتایج
+                </div>
+                <div>
+                  <kbd className="bg-white border border-slate-200 px-1.5 py-0.5 rounded font-mono text-[11px]">
+                    Esc
+                  </kbd>{' '}
+                  بستن منوها
+                </div>
+              </div>
             </div>
           </div>
 
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={mergeIncludeSecondaryTopics}
-              onChange={(e) => setMergeIncludeSecondaryTopics(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
-            />
-            <span>
-              مباحث ردیف‌های فرعی هم به درس مقصد اضافه شود{' '}
-              <span className="text-slate-500">
-                (پیشنهاد می‌شود خاموش بماند تا شماره فصل‌های درس‌های قرضی با درس مقصد قاطی نشود)
-              </span>
-            </span>
-          </label>
+          {/* Left Column (Sticky Lernito Shelves & Session History Sidebar) */}
+          <ExamEntrySidebar
+            selectedStudent={selectedStudent}
+            shelves={shelves}
+            shelvesLoading={shelvesLoading}
+            shelfQuery={shelfQuery}
+            onShelfQueryChange={setShelfQuery}
+            existingSessions={existingSessions}
+            activeSession={activeSession}
+            connectingShelfId={connectingShelfId}
+            pinningShelfId={pinningShelfId}
+            onConnectShelf={handleConnectShelf}
+            onLoadExistingSession={handleLoadExistingSession}
+            onTogglePinShelf={handleTogglePinShelf}
+            recentSubmissions={recentSubmissions}
+            printingKey={printingKey}
+            onPrintSubmission={handlePrintSubmission}
+            activeTab={sidebarTab}
+            onTabChange={setSidebarTab}
+            collapsed={sidebarCollapsed}
+            onToggleCollapsed={handleToggleSidebarCollapsed}
+            mobileOpen={mobileSidebarOpen}
+            onCloseMobile={() => setMobileSidebarOpen(false)}
+          />
         </div>
-      </Modal>
 
-      <ConfirmModal
-        isOpen={confirmClearOpen}
-        title="پاک کردن فرم"
-        message="آیا مطمئن هستید که می‌خواهید اطلاعات وارد شده و اتصال شلف در فرم ثبت نتایج را پاک کنید؟"
-        confirmText="پاک کردن"
-        variant="danger"
-        onConfirm={() => {
-          setConfirmClearOpen(false);
-          resetForm();
-        }}
-        onCancel={() => setConfirmClearOpen(false)}
-      />
+        <ConfirmModal
+          isOpen={confirmClearOpen}
+          title="پاک کردن فرم"
+          message="آیا مطمئن هستید که می‌خواهید اطلاعات وارد شده و اتصال شلف در فرم ثبت نتایج را پاک کنید؟"
+          confirmText="پاک کردن"
+          variant="danger"
+          onConfirm={() => {
+            setConfirmClearOpen(false);
+            resetForm({ preserveDate: false, focusStudent: true });
+          }}
+          onCancel={() => setConfirmClearOpen(false)}
+        />
+      </div>
+
+      {/* Dedicated A4 Print Sheet (Hidden on screen, printed cleanly when admin clicks چاپ کارنامه) */}
+      {printPayload && (
+        <div id="printable-report-card" className="hidden print:block w-full max-w-full">
+          <ExamReportCardPrintSheet
+            details={printPayload.details}
+            activeExamDate={printPayload.examDate}
+            effectiveTrendPoints={printPayload.trendPoints}
+            teacherFeedbacks={printPayload.teacherFeedbacks}
+            counselorNote={printPayload.counselorNote}
+            curriculumPathsById={printPayload.curriculumPathsById}
+          />
+        </div>
+      )}
     </div>
   );
 };
