@@ -99,6 +99,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
   const [filterGrade, setFilterGrade] = useState<string>('');
   const [filterField, setFilterField] = useState<string>('');
   const [pageBreakPerGroup, setPageBreakPerGroup] = useState(false);
+  const [hidePercentages, setHidePercentages] = useState(false);
 
   const requestSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -290,7 +291,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                 icon={<Printer className="w-4 h-4" />}
                 className="px-4 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
               >
-                <span>چاپ لیست رتبه‌بندی</span>
+                <span>{hidePercentages ? 'چاپ رتبه‌بندی (بدون درصد)' : 'چاپ لیست رتبه‌بندی'}</span>
               </ActionButton>
             </div>
           </div>
@@ -344,15 +345,48 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
               )}
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={pageBreakPerGroup}
-                onChange={(e) => setPageBreakPerGroup(e.target.checked)}
-                className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
-              />
-              <span>چاپ هر پایه و رشته در صفحه جداگانه</span>
-            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              <div
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-bold"
+                role="group"
+                aria-label="حالت نمایش و چاپ درصدها"
+              >
+                <button
+                  type="button"
+                  onClick={() => setHidePercentages(false)}
+                  aria-pressed={!hidePercentages}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    !hidePercentages
+                      ? 'bg-white text-[#344868] shadow-xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  با درصدها
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHidePercentages(true)}
+                  aria-pressed={hidePercentages}
+                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                    hidePercentages
+                      ? 'bg-white text-[#344868] shadow-xs'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  بدون درصدها
+                </button>
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={pageBreakPerGroup}
+                  onChange={(e) => setPageBreakPerGroup(e.target.checked)}
+                  className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                />
+                <span>چاپ هر پایه و رشته در صفحه جداگانه</span>
+              </label>
+            </div>
           </div>
         </div>
 
@@ -436,7 +470,9 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                       <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600">
                         <th className="py-2.5 px-3 text-center w-20">رتبه</th>
                         <th className="py-2.5 px-3 text-start">نام دانش‌آموز</th>
-                        <th className="py-2.5 px-3 text-center w-32">میانگین کل</th>
+                        {!hidePercentages && (
+                          <th className="py-2.5 px-3 text-center w-32">میانگین کل</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-sm">
@@ -457,16 +493,18 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                           <td className="py-2.5 px-3 font-semibold text-slate-800">
                             {st.name}
                           </td>
-                          <td className="py-2.5 px-3 text-center tabular-nums">
-                            <span
-                              dir="ltr"
-                              className={`inline-block font-extrabold text-sm ${
-                                st.avg_percentage >= 50 ? 'text-emerald-700' : 'text-red-600'
-                              }`}
-                            >
-                              {formatRankingPercentage(st.avg_percentage)}
-                            </span>
-                          </td>
+                          {!hidePercentages && (
+                            <td className="py-2.5 px-3 text-center tabular-nums">
+                              <span
+                                dir="ltr"
+                                className={`inline-block font-extrabold text-sm ${
+                                  st.avg_percentage >= 50 ? 'text-emerald-700' : 'text-red-600'
+                                }`}
+                              >
+                                {formatRankingPercentage(st.avg_percentage)}
+                              </span>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -528,9 +566,11 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                     <th className="border border-slate-700 py-1.5 px-3 text-start">
                       نام و نام خانوادگی
                     </th>
-                    <th className="border border-slate-700 py-1.5 px-2 text-center w-28">
-                      میانگین کل
-                    </th>
+                    {!hidePercentages && (
+                      <th className="border border-slate-700 py-1.5 px-2 text-center w-28">
+                        میانگین کل
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -551,11 +591,13 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                       >
                         {st.name}
                       </td>
-                      <td className="border border-slate-400 py-1.5 px-2 text-center font-extrabold tabular-nums">
-                        <span dir="ltr" className="inline-block">
-                          {formatRankingPercentage(st.avg_percentage)}
-                        </span>
-                      </td>
+                      {!hidePercentages && (
+                        <td className="border border-slate-400 py-1.5 px-2 text-center font-extrabold tabular-nums">
+                          <span dir="ltr" className="inline-block">
+                            {formatRankingPercentage(st.avg_percentage)}
+                          </span>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
