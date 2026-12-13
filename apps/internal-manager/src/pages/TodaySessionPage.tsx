@@ -1,0 +1,864 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CalendarCheck,
+  Clock,
+  Lock,
+  PlayCircle,
+  RefreshCw,
+  WifiOff,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
+import { ActionButton, Badge, toPersianDigits, type ToastType } from '@famo/ui';
+import { apiClient } from '../auth';
+import {
+  buildTeacherRoster,
+  computeCloseSessionSummary,
+  formatDateJalaliPersian,
+  getIranTodayIso,
+  getIranWeekday,
+  getWeekdayLabelFa,
+  mergeBoardIncrementalUpdate,
+  normalizeCatalogClassrooms,
+  normalizeCatalogInstructors,
+  normalizeCatalogStudents,
+  normalizeFullBoardResponse,
+  normalizeSessionInfo,
+  normalizeTemplateOptions,
+  resolveMutationError,
+  selectDefaultTemplateId,
+  type CatalogClassroom,
+  type CatalogInstructor,
+  type CatalogStudent,
+  type DailySessionBoardState,
+  type SessionTemplateOption,
+} from '../lib/daily-session';
+import { CheckinQrCard } from '../components/CheckinQrCard';
+import { TeacherStatusPanel } from '../components/TeacherStatusPanel';
+import { ReferralMatrix } from '../components/ReferralMatrix';
+import {
+  AddSessionClassroomModal,
+  AddSessionStudentModal,
+} from '../components/SessionListModals';
+import { CloseSessionModal } from '../components/CloseSessionModal';
+
+const POLL_INTERVAL_MS = 12_000;
+const SESSION_CACHE_KEY = 'famo_im_today_session_v1';
+
+interface CachedTodaySession {
+  date: string;
+  sessionId: number;
+}
+
+function readCachedTodaySession(todayIso: string): number | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedTodaySession>;
+    if (
+      parsed &&
+      parsed.date === todayIso &&
+      typeof parsed.sessionId === 'number' &&
+      parsed.sessionId > 0
+    ) {
+      return parsed.sessionId;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+function writeCachedTodaySession(todayIso: string, sessionId: number): void {
+  try {
+    sessionStorage.setItem(
+      SESSION_CACHE_KEY,
+      JSON.stringify({ date: todayIso, sessionId })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearCachedTodaySession(): void {
+  try {
+    sessionStorage.removeItem(SESSION_CACHE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function formatClockNowPersian(): string {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  return toPersianDigits(`${hh}:${mm}:${ss}`);
+}
+
+export interface TodaySessionPageProps {
+  showToast: (message: string, type?: ToastType) => void;
+}
+
+export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast }) => {
+  const todayIso = useMemo(() => getIranTodayIso(), []);
+  const todayWeekday = useMemo(() => getIranWeekday(), []);
+
+  const [initializing, setInitializing] = useState(true);
+  const [openingSession, setOpeningSession] = useState(false);
+
+  const [templates, setTemplates] = useState<SessionTemplateOption[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+
+  const [board, setBoard] = useState<DailySessionBoardState | null>(null);
+  const boardRef = useRef<DailySessionBoardState | null>(null);
+  boardRef.current = board;
+
+  const [catalogStudents, setCatalogStudents] = useState<CatalogStudent[]>([]);
+  const [catalogClassrooms, setCatalogClassrooms] = useState<CatalogClassroom[]>([]);
+  const [catalogInstructors, setCatalogInstructors] = useState<CatalogInstructor[]>([]);
+
+  const [activeField, setActiveField] = useState<string>('تجربی');
+  const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  // Mutation busy flags (no optimistic updates!)
+  const [mutating, setMutating] = useState(false);
+  const [busyCellKey, setBusyCellKey] = useState<string | null>(null);
+  const [manualCheckinSubmitting, setManualCheckinSubmitting] = useState(false);
+  const [closeModalOpen, setCloseModalOpen] = useState(false);
+  const [closingSession, setClosingSession] = useState(false);
+
+  const [addStudentModalOpen, setAddStudentModalOpen] = useState(false);
+  const [addClassroomModalOpen, setAddClassroomModalOpen] = useState(false);
+
+  const pollInFlightRef = useRef(false);
+
+  const loadReferenceCatalogs = useCallback(async () => {
+    try {
+      const [studentsRes, classroomsRes, instructorsRes] = await Promise.allSettled([
+        apiClient.students.listAll(),
+        apiClient.tutoring.listClassrooms(),
+        apiClient.instructors.list({ per_page: 100 }),
+      ]);
+
+      if (studentsRes.status === 'fulfilled') {
+        setCatalogStudents(normalizeCatalogStudents(studentsRes.value.data));
+      }
+      if (classroomsRes.status === 'fulfilled') {
+        setCatalogClassrooms(normalizeCatalogClassrooms(classroomsRes.value.data));
+      }
+      if (instructorsRes.status === 'fulfilled') {
+        setCatalogInstructors(normalizeCatalogInstructors(instructorsRes.value.data));
+      }
+    } catch {
+      // Non-fatal reference catalog load error
+    }
+  }, []);
+
+  /**
+   * Full board reload WITHOUT `since` (used on initial load, after every mutation,
+   * manual refresh, and online recovery after offline).
+   */
+  const fetchFullBoard = useCallback(
+    async (sessionId: number, options: { silent?: boolean } = {}): Promise<boolean> => {
+      if (!options.silent) setRefreshing(true);
+      try {
+        const res = await apiClient.dailySessions.board(sessionId);
+        const normalized = normalizeFullBoardResponse(res.data, boardRef.current?.session);
+        if (!normalized) return false;
+        setBoard(normalized);
+        setLastUpdatedLabel(formatClockNowPersian());
+        setIsOffline(false);
+        return true;
+      } catch (err) {
+        const resolved = resolveMutationError(err, 'خطا در بارگذاری وضعیت جلسه');
+        if (resolved.isNetworkError) {
+          setIsOffline(true);
+        } else if (resolved.status === 404) {
+          clearCachedTodaySession();
+          setBoard(null);
+        } else if (!options.silent) {
+          showToast(resolved.message, 'error');
+        }
+        return false;
+      } finally {
+        if (!options.silent) setRefreshing(false);
+      }
+    },
+    [showToast]
+  );
+
+  /**
+   * Incremental poll WITH `?since=` that merges deltas onto existing board state.
+   */
+  const pollBoardIncremental = useCallback(async () => {
+    const current = boardRef.current;
+    if (!current || current.session.status === 'closed') return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOffline(true);
+      return;
+    }
+    if (pollInFlightRef.current) return;
+
+    pollInFlightRef.current = true;
+    try {
+      const since = current.server_time || undefined;
+      const res = await apiClient.dailySessions.board(
+        current.session.id,
+        since ? { since } : undefined
+      );
+      setBoard((prev) => {
+        if (!prev) return prev;
+        return since
+          ? mergeBoardIncrementalUpdate(prev, res.data)
+          : normalizeFullBoardResponse(res.data, prev.session) ?? prev;
+      });
+      setLastUpdatedLabel(formatClockNowPersian());
+      setIsOffline(false);
+    } catch (err) {
+      const resolved = resolveMutationError(err);
+      if (resolved.isNetworkError) {
+        setIsOffline(true);
+      }
+    } finally {
+      pollInFlightRef.current = false;
+    }
+  }, []);
+
+  // Initial load: fetch templates + restore today's cached session if already opened
+  useEffect(() => {
+    let active = true;
+    const bootstrap = async () => {
+      setInitializing(true);
+      try {
+        const templatesPromise = apiClient.sessionTemplates
+          .list({ is_active: true })
+          .then((res) => normalizeTemplateOptions(res.data))
+          .catch(() => [] as SessionTemplateOption[]);
+
+        const cachedSessionId = readCachedTodaySession(todayIso);
+
+        const [loadedTemplates] = await Promise.all([
+          templatesPromise,
+          loadReferenceCatalogs(),
+        ]);
+
+        if (!active) return;
+        setTemplates(loadedTemplates);
+        const defaultTpl = selectDefaultTemplateId(loadedTemplates, todayWeekday);
+        if (defaultTpl) {
+          setSelectedTemplateId(String(defaultTpl));
+        }
+
+        if (cachedSessionId) {
+          await fetchFullBoard(cachedSessionId, { silent: true });
+        }
+      } finally {
+        if (active) setInitializing(false);
+      }
+    };
+
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [todayIso, todayWeekday, loadReferenceCatalogs, fetchFullBoard]);
+
+  // Periodic polling every 12 seconds when session is open
+  const activeSessionId = board?.session.id ?? null;
+  const activeSessionStatus = board?.session.status ?? null;
+
+  useEffect(() => {
+    if (!activeSessionId || activeSessionStatus === 'closed') return;
+    const intervalId = window.setInterval(() => {
+      void pollBoardIncremental();
+    }, POLL_INTERVAL_MS);
+    return () => window.clearInterval(intervalId);
+  }, [activeSessionId, activeSessionStatus, pollBoardIncremental]);
+
+  // Pause polling when tab hidden; poll immediately when tab becomes visible again
+  useEffect(() => {
+    if (typeof document === 'undefined' || !activeSessionId || activeSessionStatus === 'closed') {
+      return;
+    }
+    const handleVisibility = () => {
+      if (!document.hidden && !isOffline) {
+        void pollBoardIncremental();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [activeSessionId, activeSessionStatus, isOffline, pollBoardIncremental]);
+
+  // Network offline/online listeners: full board reload WITHOUT `since` on reconnect!
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOffline = () => {
+      setIsOffline(true);
+    };
+    const handleOnline = () => {
+      setIsOffline(false);
+      const current = boardRef.current;
+      if (current) {
+        showToast('اتصال اینترنت برقرار شد؛ در حال همگام‌سازی کامل...', 'info');
+        void fetchFullBoard(current.session.id);
+      }
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [fetchFullBoard, showToast]);
+
+  const handleOpenTodaySession = async () => {
+    if (openingSession) return;
+    setOpeningSession(true);
+    try {
+      const payload: { session_date?: string; template_id?: number } = {
+        session_date: todayIso,
+      };
+      if (selectedTemplateId) {
+        payload.template_id = Number(selectedTemplateId);
+      }
+      const res = await apiClient.dailySessions.open(payload);
+      const sessionInfo = normalizeSessionInfo(res.data);
+      if (!sessionInfo) {
+        showToast('پاسخ معتبر برای جلسه‌ی امروز دریافت نشد', 'error');
+        return;
+      }
+
+      writeCachedTodaySession(todayIso, sessionInfo.id);
+      const loaded = await fetchFullBoard(sessionInfo.id);
+      if (!loaded) {
+        // Fallback if board payload was already embedded in open response
+        const embedded = normalizeFullBoardResponse(res.data, sessionInfo);
+        if (embedded) {
+          setBoard(embedded);
+          setLastUpdatedLabel(formatClockNowPersian());
+        }
+      }
+      await loadReferenceCatalogs();
+      showToast(
+        res.status === 201
+          ? 'جلسه‌ی امروز با موفقیت آغاز شد'
+          : 'جلسه‌ی امروز بازیابی شد',
+        'success'
+      );
+    } catch (err) {
+      const resolved = resolveMutationError(err, 'خطا در شروع جلسه‌ی امروز');
+      if (resolved.isNetworkError) setIsOffline(true);
+      showToast(resolved.message, 'error');
+    } finally {
+      setOpeningSession(false);
+    }
+  };
+
+  /**
+   * Executes a server mutation without optimistic updates, handles 409/errors with Persian
+   * messages, and always re-fetches the live full board afterwards.
+   */
+  const runBoardMutation = useCallback(
+    async (
+      action: (sessionId: number) => Promise<void>,
+      options: {
+        successMessage: string;
+        errorFallback: string;
+        cellKey?: string;
+      }
+    ) => {
+      const current = boardRef.current;
+      if (!current || mutating) return;
+
+      setMutating(true);
+      if (options.cellKey) setBusyCellKey(options.cellKey);
+      try {
+        await action(current.session.id);
+        await fetchFullBoard(current.session.id, { silent: true });
+        showToast(options.successMessage, 'success');
+      } catch (err) {
+        const resolved = resolveMutationError(err, options.errorFallback);
+        if (resolved.isNetworkError) {
+          setIsOffline(true);
+        }
+        showToast(resolved.message, 'error');
+        if (resolved.shouldRefetchBoard) {
+          await fetchFullBoard(current.session.id, { silent: true });
+        }
+      } finally {
+        setMutating(false);
+        setBusyCellKey(null);
+      }
+    },
+    [mutating, fetchFullBoard, showToast]
+  );
+
+  const handleRefer = useCallback(
+    async (studentId: number, classroomId: number) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.createReferral(sessionId, {
+            student_id: studentId,
+            classroom_id: classroomId,
+          });
+        },
+        {
+          successMessage: 'ارجاع با موفقیت ثبت شد',
+          errorFallback: 'خطا در ثبت ارجاع',
+          cellKey: `${studentId}-${classroomId}`,
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleCancelReferral = useCallback(
+    async (referralId: number, cellKey: string) => {
+      await runBoardMutation(
+        async () => {
+          await apiClient.referrals.cancel(referralId);
+        },
+        {
+          successMessage: 'ارجاع لغو شد',
+          errorFallback: 'خطا در لغو ارجاع',
+          cellKey,
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleManualCheckin = useCallback(
+    async (instructorId: number, reason?: string) => {
+      const current = boardRef.current;
+      if (!current || manualCheckinSubmitting) return;
+      setManualCheckinSubmitting(true);
+      try {
+        await apiClient.dailySessions.manualCheckin(current.session.id, {
+          instructor_id: instructorId,
+          ...(reason ? { reason } : {}),
+        });
+        await fetchFullBoard(current.session.id, { silent: true });
+        showToast('ورود دستی مدرس ثبت شد', 'success');
+      } catch (err) {
+        const resolved = resolveMutationError(err, 'خطا در ثبت ورود دستی مدرس');
+        if (resolved.isNetworkError) setIsOffline(true);
+        showToast(resolved.message, 'error');
+        if (resolved.shouldRefetchBoard) {
+          await fetchFullBoard(current.session.id, { silent: true });
+        }
+      } finally {
+        setManualCheckinSubmitting(false);
+      }
+    },
+    [manualCheckinSubmitting, fetchFullBoard, showToast]
+  );
+
+  const handleAddStudent = useCallback(
+    async (studentId: number) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.addStudent(sessionId, {
+            student_id: studentId,
+          });
+        },
+        {
+          successMessage: 'شاگرد به جلسه‌ی امروز اضافه شد',
+          errorFallback: 'خطا در افزودن شاگرد به جلسه',
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleRemoveStudent = useCallback(
+    async (studentId: number) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.removeStudent(sessionId, studentId);
+        },
+        {
+          successMessage: 'شاگرد از جلسه‌ی امروز حذف شد',
+          errorFallback: 'خطا در حذف شاگرد از جلسه',
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleAddClassroom = useCallback(
+    async (classroomId: number, field: string) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.addClassroom(sessionId, {
+            classroom_id: classroomId,
+            field,
+          });
+        },
+        {
+          successMessage: 'ستون کلاس به جلسه‌ی امروز اضافه شد',
+          errorFallback: 'خطا در افزودن ستون کلاس',
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleRemoveClassroom = useCallback(
+    async (classroomId: number, field: string) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.removeClassroom(sessionId, classroomId, {
+            field,
+          });
+        },
+        {
+          successMessage: 'ستون کلاس از جلسه‌ی امروز حذف شد',
+          errorFallback: 'خطا در حذف ستون کلاس',
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleCloseSession = useCallback(async () => {
+    const current = boardRef.current;
+    if (!current || closingSession) return;
+    setClosingSession(true);
+    try {
+      await apiClient.dailySessions.close(current.session.id);
+      setCloseModalOpen(false);
+      await fetchFullBoard(current.session.id, { silent: true });
+      showToast('جلسه‌ی امروز با موفقیت بسته شد', 'success');
+    } catch (err) {
+      const resolved = resolveMutationError(err, 'خطا در بستن جلسه');
+      if (resolved.isNetworkError) setIsOffline(true);
+      showToast(resolved.message, 'error');
+      if (resolved.shouldRefetchBoard) {
+        await fetchFullBoard(current.session.id, { silent: true });
+      }
+    } finally {
+      setClosingSession(false);
+    }
+  }, [closingSession, fetchFullBoard, showToast]);
+
+  const teacherRoster = useMemo(() => {
+    if (!board) return [];
+    return buildTeacherRoster(
+      board.classrooms,
+      board.checkinsByInstructorId,
+      catalogInstructors
+    );
+  }, [board, catalogInstructors]);
+
+  const closeSummary = useMemo(() => {
+    if (!board) {
+      return { referredCount: 0, inProgressCount: 0, completedCount: 0, noShowCount: 0 };
+    }
+    return computeCloseSessionSummary(board.referralsById);
+  }, [board]);
+
+  if (initializing) {
+    return (
+      <div className="space-y-4">
+        <div className="h-24 rounded-2xl bg-slate-200 animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="lg:col-span-4 h-72 rounded-2xl bg-slate-200 animate-pulse" />
+          <div className="lg:col-span-8 h-72 rounded-2xl bg-slate-200 animate-pulse" />
+        </div>
+      </div>
+    );
+  }
+
+  // State 1: Today's session has not started yet
+  if (!board) {
+    return (
+      <div className="max-w-2xl mx-auto py-6 space-y-6">
+        {isOffline && (
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-semibold"
+          >
+            <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>اتصال اینترنت قطع است. لطفاً اتصال شبکه را بررسی کنید.</span>
+          </div>
+        )}
+
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-6">
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-accent/10 text-accent text-xs font-bold border border-accent/20">
+              <CalendarCheck className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {getWeekdayLabelFa(todayWeekday)} • {formatDateJalaliPersian(todayIso)}
+              </span>
+            </div>
+            <h1 className="text-2xl font-extrabold text-slate-800">جلسه‌ی امروز</h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              هنوز جلسه‌ای برای امروز باز نشده است. الگوی حضور مورد نظر را انتخاب کرده و جلسه‌ی
+              امروز را آغاز کنید. اگر جلسه قبلاً باز شده باشد، به‌صورت خودکار بازیابی می‌شود.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <label
+              htmlFor="today-template-select"
+              className="block text-xs font-bold text-slate-700"
+            >
+              الگوی حضور (پیش‌فرض بر اساس روز هفته)
+            </label>
+            <select
+              id="today-template-select"
+              value={selectedTemplateId}
+              onChange={(e) => setSelectedTemplateId(e.target.value)}
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-accent"
+            >
+              <option value="">الگوی پیش‌فرض سرور برای امروز</option>
+              {templates.map((tpl) => (
+                <option key={tpl.id} value={String(tpl.id)}>
+                  {tpl.name} ({getWeekdayLabelFa(tpl.weekday)})
+                  {tpl.student_count !== undefined
+                    ? ` — ${toPersianDigits(tpl.student_count)} شاگرد`
+                    : ''}
+                </option>
+              ))}
+            </select>
+            {templates.length === 0 && (
+              <p className="text-xs text-slate-500">
+                الگوی فعالی در لیست دریافت نشد؛ سرور در صورت وجود الگوی پیش‌فرض روز هفته را اعمال
+                می‌کند.
+              </p>
+            )}
+          </div>
+
+          <ActionButton
+            type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={openingSession}
+            loadingText="در حال شروع جلسه‌ی امروز..."
+            disabled={isOffline}
+            onClick={() => void handleOpenTodaySession()}
+            icon={<PlayCircle className="w-5 h-5" aria-hidden="true" />}
+            className="py-3"
+          >
+            شروع جلسه‌ی امروز
+          </ActionButton>
+        </div>
+      </div>
+    );
+  }
+
+  const isSessionClosed = board.session.status === 'closed';
+
+  // State 2: Active (or Closed) Today Session — All 5 Operational Sections
+  return (
+    <div className="space-y-5">
+      {/* Offline Banner */}
+      {isOffline && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900"
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+            <WifiOff className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
+            <span>
+              آفلاین هستید — به‌روزرسانی خودکار متوقف شده است. به محض اتصال مجدد، اطلاعات کامل
+              بارگذاری می‌شود.
+            </span>
+          </div>
+          <ActionButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void fetchFullBoard(board.session.id)}
+            className="px-3 py-1.5 text-xs"
+          >
+            تلاش مجدد
+          </ActionButton>
+        </div>
+      )}
+
+      {/* Closed Banner */}
+      {isSessionClosed && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-slate-100 border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold"
+        >
+          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>
+            جلسه‌ی امروز بسته شده است. جدول و وضعیت‌ها فقط به‌صورت خواندنی نمایش داده می‌شوند.
+          </span>
+        </div>
+      )}
+
+      {/* Top Header & Live Sync Controls */}
+      <header className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-800">جلسه‌ی امروز</h1>
+            {isSessionClosed ? (
+              <Badge variant="neutral" size="sm">
+                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>بسته شده</span>
+              </Badge>
+            ) : (
+              <Badge variant="success" size="sm">
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>در حال برگزاری</span>
+              </Badge>
+            )}
+            {isOffline && (
+              <Badge variant="warning" size="sm">
+                <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>آفلاین</span>
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+            <span className="font-semibold text-slate-700">
+              {getWeekdayLabelFa(todayWeekday)} {formatDateJalaliPersian(board.session.session_date)}
+            </span>
+            {board.session.template_name && <span>• الگو: {board.session.template_name}</span>}
+            {lastUpdatedLabel && (
+              <span
+                className="inline-flex items-center gap-1 text-slate-600 tabular-nums"
+                data-testid="last-updated-indicator"
+              >
+                <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <span>آخرین به‌روزرسانی: {lastUpdatedLabel}</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <ActionButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={refreshing}
+            onClick={() => void fetchFullBoard(board.session.id)}
+            icon={
+              <RefreshCw
+                className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+            }
+            className="px-3.5 py-2 text-xs"
+          >
+            به‌روزرسانی دستی
+          </ActionButton>
+
+          {!isSessionClosed && (
+            <ActionButton
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={mutating || isOffline}
+              onClick={() => setCloseModalOpen(true)}
+              icon={<Lock className="w-4 h-4" aria-hidden="true" />}
+              className="px-4 py-2 text-xs"
+            >
+              بستن جلسه
+            </ActionButton>
+          )}
+        </div>
+      </header>
+
+      {/* Sections 2a & 2b: Teacher Check-in QR + Teacher Arrival Status */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-4 flex flex-col">
+          <CheckinQrCard
+            sessionId={board.session.id}
+            sessionDate={board.session.session_date}
+            isSessionClosed={isSessionClosed}
+            isOffline={isOffline}
+          />
+        </div>
+        <div className="lg:col-span-8 flex flex-col">
+          <TeacherStatusPanel
+            roster={teacherRoster}
+            catalogInstructors={catalogInstructors}
+            isSessionClosed={isSessionClosed}
+            submitting={manualCheckinSubmitting}
+            onManualCheckin={handleManualCheckin}
+          />
+        </div>
+      </div>
+
+      {/* Sections 2c & 2d: Referral Matrix + Session List Management */}
+      <ReferralMatrix
+        students={board.students}
+        classrooms={board.classrooms}
+        referralsById={board.referralsById}
+        isSessionClosed={isSessionClosed}
+        busyCellKey={busyCellKey}
+        mutating={mutating}
+        activeField={activeField}
+        onActiveFieldChange={setActiveField}
+        onRefer={handleRefer}
+        onCancelReferral={handleCancelReferral}
+        onRemoveStudent={handleRemoveStudent}
+        onRemoveClassroom={handleRemoveClassroom}
+        onOpenAddStudent={() => setAddStudentModalOpen(true)}
+        onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
+      />
+
+      {/* Quick Session Totals Footer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
+        <div className="flex flex-wrap items-center gap-3 tabular-nums">
+          <span>تعداد شاگردان امروز: {toPersianDigits(board.students.length)}</span>
+          <span>• ارجاع‌شده: {toPersianDigits(closeSummary.referredCount)}</span>
+          <span>• در حال رفع اشکال: {toPersianDigits(closeSummary.inProgressCount)}</span>
+          <span>• تمام‌شده: {toPersianDigits(closeSummary.completedCount)}</span>
+          <span>• غایب: {toPersianDigits(closeSummary.noShowCount)}</span>
+        </div>
+        {!isSessionClosed && !isOffline && (
+          <span className="inline-flex items-center gap-1 text-slate-400">
+            <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>همگام‌سازی خودکار هر ۱۲ ثانیه</span>
+          </span>
+        )}
+      </div>
+
+      {/* Session List Management Modals (Today Only) */}
+      <AddSessionStudentModal
+        isOpen={addStudentModalOpen}
+        catalogStudents={catalogStudents}
+        sessionStudents={board.students}
+        submitting={mutating}
+        onClose={() => setAddStudentModalOpen(false)}
+        onAddStudent={handleAddStudent}
+      />
+
+      <AddSessionClassroomModal
+        isOpen={addClassroomModalOpen}
+        defaultField={activeField}
+        catalogClassrooms={catalogClassrooms}
+        sessionClassrooms={board.classrooms}
+        submitting={mutating}
+        onClose={() => setAddClassroomModalOpen(false)}
+        onAddClassroom={handleAddClassroom}
+      />
+
+      {/* Section 2e: Close Session Confirmation Modal */}
+      <CloseSessionModal
+        isOpen={closeModalOpen}
+        referredCount={closeSummary.referredCount}
+        inProgressCount={closeSummary.inProgressCount}
+        completedCount={closeSummary.completedCount}
+        submitting={closingSession}
+        onClose={() => setCloseModalOpen(false)}
+        onConfirm={handleCloseSession}
+      />
+    </div>
+  );
+};

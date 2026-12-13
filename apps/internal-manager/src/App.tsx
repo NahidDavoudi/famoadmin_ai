@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Home, ShieldAlert, LogIn, ExternalLink, Loader2 } from 'lucide-react';
+import { CalendarCheck, ShieldAlert, LogIn, ExternalLink, Loader2 } from 'lucide-react';
 import {
   ActionButton,
   AppShell,
@@ -16,11 +16,12 @@ import {
   logoutSession,
   type AuthUser,
 } from './auth';
+import { TodaySessionPage } from './pages/TodaySessionPage';
 
-type ManagerPageId = 'welcome';
+type ManagerPageId = 'today';
 
 const NAV_ITEMS: readonly SidebarNavItem<ManagerPageId>[] = [
-  { id: 'welcome', label: 'خوش آمدید', icon: Home },
+  { id: 'today', label: 'جلسه‌ی امروز', icon: CalendarCheck },
 ];
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'forbidden';
@@ -43,14 +44,17 @@ function getRoleLabel(role?: string | null): string {
 }
 
 export default function App() {
-  const [activePage, setActivePage] = useState<ManagerPageId>('welcome');
+  const [activePage, setActivePage] = useState<ManagerPageId>('today');
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const showToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [...prev.slice(-2), { id, message, type }]);
+    setToasts((prev) => {
+      const deduped = prev.filter((t) => t.message !== message);
+      return [...deduped.slice(-2), { id, message, type }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
@@ -125,6 +129,29 @@ export default function App() {
     );
   }
 
+  if (authStatus === 'unauthenticated') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-surface p-6" dir="rtl">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm max-w-md w-full p-8 text-center space-y-5">
+          <div className="space-y-2">
+            <h1 className="text-xl font-extrabold text-slate-800">مدیر داخلی</h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              برای دسترسی به جلسه‌ی امروز، لطفاً با حساب مدیر داخلی یا ادمین وارد شوید.
+            </p>
+          </div>
+          <ActionButton
+            variant="primary"
+            fullWidth
+            icon={<LogIn className="w-4 h-4" />}
+            onClick={handleLoginRedirect}
+          >
+            ورود به حساب کاربری
+          </ActionButton>
+        </div>
+      </div>
+    );
+  }
+
   if (authStatus === 'forbidden') {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface p-6" dir="rtl">
@@ -135,8 +162,8 @@ export default function App() {
           <div className="space-y-2">
             <h1 className="text-xl font-extrabold text-slate-800">دسترسی ندارید</h1>
             <p className="text-sm text-slate-600 leading-relaxed">
-              حساب کاربری شما مجوز ورود به <strong>پنل مدیر داخلی فامو</strong> را ندارد. در صورت
-              نیاز با حساب کاربری مجاز وارد شوید.
+              حساب کاربری شما مجوز ورود به بخش <strong>مدیر داخلی</strong> را ندارد. این بخش فقط
+              برای نقش‌های مدیر داخلی و ادمین در دسترس است.
             </p>
           </div>
           {user && (
@@ -170,11 +197,12 @@ export default function App() {
     );
   }
 
-  const displayName = user?.full_name || user?.username || 'مدیر داخلی (فامو)';
+  const displayName = user?.full_name || user?.username || 'مدیر داخلی';
 
   return (
     <AppShell<ManagerPageId>
-      panelTitle="پنل مدیر داخلی فامو"
+      panelTitle="مدیر داخلی"
+      contentMaxWidthClass="max-w-[1440px]"
       user={{ name: displayName, roleLabel: user ? getRoleLabel(user.role) : undefined }}
       navItems={NAV_ITEMS}
       activeItemId={activePage}
@@ -183,37 +211,7 @@ export default function App() {
       toasts={toasts}
       onDismissToast={dismissToast}
     >
-      <div className="space-y-6">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 md:p-8 relative overflow-hidden">
-          <div
-            className="absolute top-0 right-0 left-0 h-1 bg-accent"
-            aria-hidden="true"
-          />
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-accent/10 text-accent text-xs font-bold border border-accent/20">
-                <span>پنل مدیر داخلی</span>
-              </div>
-              <h1 className="text-2xl font-extrabold text-slate-800">
-                خوش آمدید، {displayName}
-              </h1>
-              <p className="text-sm text-slate-600 max-w-2xl leading-relaxed">
-                زیرساخت مشترک پنل مدیر داخلی بر پایه‌ی سیستم طراحی فامو آماده است. ماژول‌های
-                عملیات روزانه به‌تدریج در این پنل اضافه خواهند شد.
-              </p>
-            </div>
-            {authStatus === 'unauthenticated' && (
-              <ActionButton
-                variant="primary"
-                icon={<LogIn className="w-4 h-4" />}
-                onClick={handleLoginRedirect}
-              >
-                ورود از طریق فامو
-              </ActionButton>
-            )}
-          </div>
-        </div>
-      </div>
+      {activePage === 'today' && <TodaySessionPage showToast={showToast} />}
     </AppShell>
   );
 }

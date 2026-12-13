@@ -12,14 +12,17 @@ export type AuthUser = Schemas['AuthUserProfile'];
 const DEFAULT_MAIN_SITE_URL = 'https://famoacademy.ir';
 const DEFAULT_APP_URL = 'https://manager.famoacademy.ir';
 
+const metaEnv =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
+
 export const APP_CONFIG = {
-  apiBase: (import.meta.env.VITE_API_BASE || `${DEFAULT_API_BASE_URL}/api/v1`).replace(/\/+$/, ''),
-  authUrl: (import.meta.env.VITE_AUTH_URL || DEFAULT_AUTH_URL).replace(/\/+$/, ''),
-  mainSiteUrl: (import.meta.env.VITE_MAIN_SITE_URL || DEFAULT_MAIN_SITE_URL).replace(/\/+$/, ''),
-  appUrl: (import.meta.env.VITE_APP_URL || DEFAULT_APP_URL).replace(/\/+$/, ''),
+  apiBase: (metaEnv.VITE_API_BASE || `${DEFAULT_API_BASE_URL}/api/v1`).replace(/\/+$/, ''),
+  authUrl: (metaEnv.VITE_AUTH_URL || DEFAULT_AUTH_URL).replace(/\/+$/, ''),
+  mainSiteUrl: (metaEnv.VITE_MAIN_SITE_URL || DEFAULT_MAIN_SITE_URL).replace(/\/+$/, ''),
+  appUrl: (metaEnv.VITE_APP_URL || DEFAULT_APP_URL).replace(/\/+$/, ''),
 } as const;
 
-export const ALLOWED_ROLES = ['admin', 'internal_manager', 'supporter'] as const;
+export const ALLOWED_ROLES = ['admin', 'internal_manager'] as const;
 
 const isProductionDomain =
   typeof window !== 'undefined' && window.location.hostname.endsWith('famoacademy.ir');
