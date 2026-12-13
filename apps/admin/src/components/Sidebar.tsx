@@ -3,110 +3,76 @@ import {
   BarChart3,
   Users,
   BookOpen,
-  School,
   ClipboardList,
-  Pencil,
-  Upload,
-  Headset,
   CalendarClock,
   Newspaper,
   LineChart,
-  History,
-  TrendingUp,
-  Award,
-  MessageSquareQuote,
-  Wallet,
-  UserCog,
-  CalendarDays,
-  QrCode,
 } from 'lucide-react';
 import { Sidebar as SharedSidebar, toPersianDigits, type SidebarNavItem } from '@famo/ui';
-import type { PageId, UserRole } from '../types';
-import { canAccessAdminOnlySections } from '../lib/admissions-testimonials';
-import { canAccessTuition } from '../lib/tuition';
+import type { NavGroupId, UserRole } from '../types';
+import { getVisibleNavGroups } from '../lib/navigation';
 
 interface SidebarProps {
-  currentPage: PageId;
+  activeGroup: NavGroupId;
   username: string;
   userRole?: UserRole | null;
   authLoaded?: boolean;
   pendingTestimonialsCount?: number;
   isOpenMobile: boolean;
-  onNavigate: (page: PageId) => void;
+  onNavigateGroup: (groupId: NavGroupId) => void;
   onToggleMobile: () => void;
   onCloseMobile: () => void;
   onOpenShortcuts: () => void;
   onLogout: () => void | Promise<void>;
 }
 
-const ADMIN_NAV_ITEMS: {
-  id: PageId;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  adminOnly?: boolean;
-  tuitionAccess?: boolean;
-}[] = [
-  { id: 'overview', label: 'داشبورد', icon: BarChart3 },
-  { id: 'students', label: 'دانش‌آموزان', icon: Users },
-  { id: 'appointments', label: 'نوبت‌دهی هفتگی', icon: CalendarClock },
-  { id: 'courses', label: 'دوره‌ها و اشتراک‌ها', icon: BookOpen },
-  { id: 'tuition', label: 'مدیریت شهریه', icon: Wallet, tuitionAccess: true },
-  { id: 'instructors', label: 'اساتید', icon: School },
-  { id: 'internal_managers', label: 'کاربران مدیر داخلی', icon: UserCog, adminOnly: true },
-  { id: 'session_templates', label: 'الگوهای حضور', icon: CalendarDays, adminOnly: true },
-  { id: 'teacher_checkins', label: 'ورود مدرسین', icon: QrCode, adminOnly: true },
-  { id: 'exams', label: 'نتایج آزمون', icon: ClipboardList },
-  { id: 'exam_entry', label: 'ثبت نتایج', icon: Pencil },
-  { id: 'files', label: 'فایل‌های آزمون', icon: Upload },
-  { id: 'supporters', label: 'پشتیبان‌ها و تخصیص', icon: Headset },
-  { id: 'admissions', label: 'قبولی‌ها', icon: Award, adminOnly: true },
-  { id: 'testimonials', label: 'نظرات', icon: MessageSquareQuote, adminOnly: true },
-  { id: 'blog', label: 'وبلاگ', icon: Newspaper },
-  { id: 'reports', label: 'گزارش‌ها', icon: LineChart },
-  { id: 'analytics', label: 'تحلیل پیشرفته آزمون', icon: TrendingUp },
-  { id: 'activity_logs', label: 'لاگ فعالیت‌ها', icon: History },
-];
+const GROUP_ICONS: Record<NavGroupId, React.ComponentType<{ className?: string }>> = {
+  overview: BarChart3,
+  people: Users,
+  'courses-tuition': BookOpen,
+  exams: ClipboardList,
+  'daily-ops': CalendarClock,
+  'site-content': Newspaper,
+  monitoring: LineChart,
+};
 
 export const Sidebar: React.FC<SidebarProps> = ({
-  currentPage,
+  activeGroup,
   username,
   userRole,
   authLoaded = true,
   pendingTestimonialsCount = 0,
   isOpenMobile,
-  onNavigate,
+  onNavigateGroup,
   onToggleMobile,
   onCloseMobile,
   onOpenShortcuts,
   onLogout,
 }) => {
-  const activeNavId: PageId = currentPage === 'blog-editor' ? 'blog' : currentPage;
-  const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
-  const hasTuitionAccess = authLoaded && canAccessTuition(userRole);
+  const visibleNavItems = useMemo<SidebarNavItem<NavGroupId>[]>(() => {
+    return getVisibleNavGroups(userRole, authLoaded).map((group) => {
+      const baseItem: SidebarNavItem<NavGroupId> = {
+        id: group.id,
+        label: group.label,
+        icon: GROUP_ICONS[group.id],
+        children:
+          group.visibleTabs.length > 1
+            ? group.visibleTabs.map((tab) => ({ id: tab.id, label: tab.label }))
+            : undefined,
+      };
 
-  const visibleNavItems = useMemo<SidebarNavItem<PageId>[]>(() => {
-    return ADMIN_NAV_ITEMS.filter((item) => {
-      if (item.adminOnly) return isAdmin;
-      if (item.tuitionAccess) return hasTuitionAccess;
-      return true;
-    }).map((item) => {
-      if (item.id === 'testimonials' && pendingTestimonialsCount > 0) {
+      if (group.id === 'site-content' && pendingTestimonialsCount > 0) {
         return {
-          id: item.id,
-          label: item.label,
-          icon: item.icon,
+          ...baseItem,
           badgeCount: pendingTestimonialsCount,
           badgeTestId: 'sidebar-testimonials-pending-badge',
           badgeAriaLabel: `${toPersianDigits(pendingTestimonialsCount)} نظر در انتظار بررسی`,
         };
       }
-      return {
-        id: item.id,
-        label: item.label,
-        icon: item.icon,
-      };
+
+      return baseItem;
     });
-  }, [isAdmin, hasTuitionAccess, pendingTestimonialsCount]);
+  }, [userRole, authLoaded, pendingTestimonialsCount]);
 
   return (
     <SharedSidebar
@@ -114,9 +80,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       brandMonogram="ف"
       user={{ name: username }}
       navItems={visibleNavItems}
-      activeItemId={activeNavId}
+      activeItemId={activeGroup}
       isOpenMobile={isOpenMobile}
-      onNavigate={onNavigate}
+      onNavigate={onNavigateGroup}
       onToggleMobile={onToggleMobile}
       onCloseMobile={onCloseMobile}
       onOpenShortcuts={onOpenShortcuts}

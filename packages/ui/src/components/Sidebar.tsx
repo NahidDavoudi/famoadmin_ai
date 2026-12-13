@@ -7,10 +7,17 @@ export interface PanelUser {
   roleLabel?: string;
 }
 
+export interface SidebarNavSubItem<TId extends string = string> {
+  id: TId;
+  label: string;
+}
+
 export interface SidebarNavItem<TId extends string = string> {
   id: TId;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Optional nested sub-items belonging to this navigation group */
+  children?: readonly SidebarNavSubItem<string>[];
   /** Optional numeric badge count displayed on the item (hidden when <= 0) */
   badgeCount?: number;
   /** Optional accessible label for the badge */
@@ -163,7 +170,9 @@ export function Sidebar<TId extends string = string>({
         <nav className="p-3 flex-1 overflow-y-auto space-y-1" aria-label={resolvedNavAriaLabel}>
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = activeItemId === item.id;
+            const isActive =
+              activeItemId === item.id ||
+              Boolean(item.children?.some((child) => child.id === activeItemId));
             const badgeCount = item.badgeCount ?? 0;
             const showBadge = badgeCount > 0;
             return (

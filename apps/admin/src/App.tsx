@@ -1,9 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, ClipboardList, Search } from 'lucide-react';
 import API from './lib/api';
-import { AppShell, Modal, type ToastItem, type ToastType } from '@famo/ui';
-import type { PageId, UserRole } from './types';
+import { AppShell, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
+import type { NavGroupId, PageId, UserRole } from './types';
 import { Sidebar } from './components/Sidebar';
+import { PageTabs, type PageTabItem } from './components/PageTabs';
+import { AdminOnlyGuard } from './components/AdminOnlyGuard';
 import { OverviewPage } from './pages/OverviewPage';
 import { StudentsPage } from './pages/StudentsPage';
 import { CoursesPage } from './pages/CoursesPage';
@@ -16,7 +18,6 @@ import { AppointmentsPage } from './pages/AppointmentsPage';
 import { BlogPage } from './pages/BlogPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { ActivityLogsPage } from './pages/ActivityLogsPage';
-import { AnalyticsPage } from './pages/AnalyticsPage';
 import { AdmissionsPage } from './pages/AdmissionsPage';
 import { TestimonialsPage } from './pages/TestimonialsPage';
 import { TuitionPage } from './pages/TuitionPage';
@@ -25,41 +26,32 @@ import { SessionTemplatesPage } from './pages/SessionTemplatesPage';
 import { TeacherCheckinsPage } from './pages/TeacherCheckinsPage';
 import { AuthLoadingScreen } from './components/AuthLoadingScreen';
 import { canAccessAdminOnlySections } from './lib/admissions-testimonials';
+import {
+  buildNavigationSearch,
+  findGroupForPage,
+  getFirstVisibleTabForGroup,
+  getGroupConfig,
+  getVisibleTabsForGroup,
+  resolveRouteFromSearch,
+  type ResolvedRoute,
+} from './lib/navigation';
 
-const VALID_PAGE_IDS: readonly PageId[] = [
-  'overview',
-  'students',
-  'courses',
-  'tuition',
-  'instructors',
-  'internal_managers',
-  'session_templates',
-  'teacher_checkins',
-  'exams',
-  'exam_entry',
-  'files',
-  'supporters',
-  'appointments',
-  'admissions',
-  'testimonials',
-  'blog',
-  'blog-editor',
-  'reports',
-  'activity_logs',
-  'analytics',
-];
-
-function getInitialPageFromUrl(): PageId {
-  if (typeof window === 'undefined') return 'overview';
-  const tab = new URLSearchParams(window.location.search).get('tab');
-  if (tab && (VALID_PAGE_IDS as readonly string[]).includes(tab)) {
-    return tab as PageId;
+function getInitialRouteFromUrl(): ResolvedRoute {
+  if (typeof window === 'undefined') {
+    return {
+      group: 'overview',
+      section: 'overview',
+      needsRedirect: false,
+      canonicalSearch: '',
+    };
   }
-  return 'overview';
+  return resolveRouteFromSearch(window.location.search);
 }
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<PageId>(getInitialPageFromUrl);
+  const [initialRoute] = useState<ResolvedRoute>(getInitialRouteFromUrl);
+  const [activeGroup, setActiveGroup] = useState<NavGroupId>(initialRoute.group);
+  const [currentPage, setCurrentPage] = useState<PageId>(initialRoute.section);
   const [username, setUsername] = useState<string>('مدیر سیستم (فامو)');
   const [userRole, setUserRole] = useState<UserRole | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
@@ -71,31 +63,61 @@ export default function App() {
 
   const studentSearchRef = useRef<HTMLInputElement | null>(null);
 
+  // Redirect legacy ?tab=<old> URLs to ?tab=<group>&section=<tab> via replaceState while preserving page params
+  useEffect(() => {
+    if (typeof window === 'undefined' || !initialRoute.needsRedirect) return;
+    const nextUrl = `${window.location.pathname}${initialRoute.canonicalSearch}${window.location.hash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(window.history.state, '', nextUrl);
+    }
+  }, [initialRoute]);
+
   const navigateToPage = useCallback((nextPage: PageId) => {
+    const nextGroup = findGroupForPage(nextPage).id;
+    setActiveGroup(nextGroup);
     setCurrentPage((prev) => {
       if (typeof window !== 'undefined' && prev !== nextPage) {
-        const params = new URLSearchParams(window.location.search);
-        params.set('tab', nextPage);
-        params.delete('sort');
-        params.delete('order');
-        params.delete('page');
-        params.delete('view');
-        params.delete('subtab');
-        params.delete('exam_date');
-        params.delete('week_date');
-        const qs = params.toString();
-        const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+        const nextSearch = buildNavigationSearch(
+          window.location.search,
+          nextGroup,
+          nextPage,
+          true
+        );
+        const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
         window.history.replaceState(window.history.state, '', nextUrl);
       }
       return nextPage;
     });
   }, []);
 
+  const navigateToGroup = useCallback(
+    (groupId: NavGroupId) => {
+      const visibleInGroup = getVisibleTabsForGroup(groupId, userRole, authLoaded);
+      if (visibleInGroup.length === 0) return;
+
+      if (activeGroup === groupId && visibleInGroup.some((t) => t.id === currentPage)) {
+        return;
+      }
+
+      const targetTab = getFirstVisibleTabForGroup(groupId, userRole, authLoaded);
+      if (targetTab) {
+        navigateToPage(targetTab);
+      }
+    },
+    [activeGroup, authLoaded, currentPage, navigateToPage, userRole]
+  );
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const handlePopState = () => {
-      const fromUrl = getInitialPageFromUrl();
-      setCurrentPage(fromUrl);
+      const resolved = resolveRouteFromSearch(window.location.search);
+      if (resolved.needsRedirect) {
+        const nextUrl = `${window.location.pathname}${resolved.canonicalSearch}${window.location.hash}`;
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+      setActiveGroup(resolved.group);
+      setCurrentPage(resolved.section);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -154,7 +176,7 @@ export default function App() {
     };
   }, []);
 
-  // Keep Sidebar pending testimonials badge synchronized for admin users
+  // Keep Sidebar & PageTabs pending testimonials badge synchronized for admin users
   useEffect(() => {
     if (!authLoaded || !isAuthenticated || !canAccessAdminOnlySections(userRole)) {
       setPendingTestimonialsCount(0);
@@ -210,6 +232,24 @@ export default function App() {
     showToast('از حساب کاربری خارج شدید', 'info');
     window.location.href = API.getLoginRedirectUrl();
   };
+
+  const visibleGroupTabs = useMemo<PageTabItem<PageId>[]>(() => {
+    return getVisibleTabsForGroup(activeGroup, userRole, authLoaded).map((tab) => {
+      if (tab.id === 'testimonials' && pendingTestimonialsCount > 0) {
+        return {
+          id: tab.id,
+          label: tab.label,
+          badgeCount: pendingTestimonialsCount,
+          badgeTestId: 'tab-testimonials-pending-badge',
+          badgeAriaLabel: `${toPersianDigits(pendingTestimonialsCount)} نظر در انتظار بررسی`,
+        };
+      }
+      return {
+        id: tab.id,
+        label: tab.label,
+      };
+    });
+  }, [activeGroup, authLoaded, pendingTestimonialsCount, userRole]);
 
   const shortcutsModal = (
     <Modal
@@ -295,28 +335,9 @@ export default function App() {
     );
   }
 
-  return (
-    <AppShell
-      contentMaxWidthClass={currentPage === 'exam_entry' ? 'max-w-[1440px]' : 'max-w-7xl'}
-      sidebar={
-        <Sidebar
-          currentPage={currentPage}
-          username={username}
-          userRole={userRole}
-          authLoaded={authLoaded}
-          pendingTestimonialsCount={pendingTestimonialsCount}
-          isOpenMobile={isMobileSidebarOpen}
-          onNavigate={navigateToPage}
-          onToggleMobile={() => setIsMobileSidebarOpen((v) => !v)}
-          onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          onOpenShortcuts={() => setIsShortcutsOpen(true)}
-          onLogout={handleLogout}
-        />
-      }
-      overlays={shortcutsModal}
-      toasts={toasts}
-      onDismissToast={dismissToast}
-    >
+  const showTabBar = visibleGroupTabs.length > 1;
+  const pageContent = (
+    <>
       {currentPage === 'overview' && (
         <OverviewPage showToast={showToast} onNavigate={navigateToPage} />
       )}
@@ -380,12 +401,52 @@ export default function App() {
           onPendingCountChange={setPendingTestimonialsCount}
         />
       )}
-      {(currentPage === 'blog' || currentPage === 'blog-editor') && (
-        <BlogPage showToast={showToast} />
-      )}
+      {currentPage === 'blog' &&
+        (canAccessAdminOnlySections(userRole) ? (
+          <BlogPage showToast={showToast} />
+        ) : (
+          <AdminOnlyGuard />
+        ))}
       {currentPage === 'reports' && <ReportsPage showToast={showToast} />}
-      {currentPage === 'analytics' && <AnalyticsPage showToast={showToast} />}
       {currentPage === 'activity_logs' && <ActivityLogsPage showToast={showToast} />}
+    </>
+  );
+
+  return (
+    <AppShell
+      contentMaxWidthClass={currentPage === 'exam_entry' ? 'max-w-[1440px]' : 'max-w-7xl'}
+      sidebar={
+        <Sidebar
+          activeGroup={activeGroup}
+          username={username}
+          userRole={userRole}
+          authLoaded={authLoaded}
+          pendingTestimonialsCount={pendingTestimonialsCount}
+          isOpenMobile={isMobileSidebarOpen}
+          onNavigateGroup={navigateToGroup}
+          onToggleMobile={() => setIsMobileSidebarOpen((v) => !v)}
+          onCloseMobile={() => setIsMobileSidebarOpen(false)}
+          onOpenShortcuts={() => setIsShortcutsOpen(true)}
+          onLogout={handleLogout}
+        />
+      }
+      overlays={shortcutsModal}
+      toasts={toasts}
+      onDismissToast={dismissToast}
+    >
+      <PageTabs
+        tabs={visibleGroupTabs}
+        active={currentPage}
+        onChange={navigateToPage}
+        ariaLabel={`تب‌های ${getGroupConfig(activeGroup).label}`}
+      />
+      {showTabBar ? (
+        <div role="tabpanel" aria-labelledby={`page-tab-${currentPage}`}>
+          {pageContent}
+        </div>
+      ) : (
+        pageContent
+      )}
     </AppShell>
   );
 }

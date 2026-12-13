@@ -1,24 +1,31 @@
+export type NavGroupId =
+  | 'overview'
+  | 'people'
+  | 'courses-tuition'
+  | 'exams'
+  | 'daily-ops'
+  | 'site-content'
+  | 'monitoring';
+
 export type PageId =
   | 'overview'
   | 'students'
-  | 'courses'
+  | 'supporters'
   | 'instructors'
+  | 'internal_managers'
+  | 'courses'
+  | 'tuition'
   | 'exams'
   | 'exam_entry'
   | 'files'
-  | 'supporters'
   | 'appointments'
-  | 'blog'
-  | 'blog-editor'
-  | 'reports'
-  | 'activity_logs'
-  | 'analytics'
+  | 'session_templates'
   | 'admissions'
   | 'testimonials'
-  | 'tuition'
-  | 'internal_managers'
-  | 'session_templates'
-  | 'teacher_checkins';
+  | 'blog'
+  | 'activity_logs'
+  | 'teacher_checkins'
+  | 'reports';
 
 export type AcademicField =
   | 'ریاضی'

@@ -43,6 +43,7 @@ export {
   Sidebar,
   type PanelUser,
   type SidebarNavItem,
+  type SidebarNavSubItem,
   type SidebarProps,
 } from './components/Sidebar';
 export { AppShell, type AppShellProps } from './components/AppShell';
