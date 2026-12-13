@@ -1,15 +1,31 @@
 {
-  "name": "famo-admin-panel",
+  "name": "famo-panels-monorepo",
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
-    "preview": "vite preview --port=3000 --host=0.0.0.0",
-    "test": "tsx --test src/lib/logic.test.ts",
-    "clean": "rm -rf dist",
-    "lint": "tsc --noEmit"
+    "dev": "vite apps/admin --config apps/admin/vite.config.ts --port=3000 --host=0.0.0.0",
+    "dev:admin": "npm --workspace=@famo/admin run dev",
+    "dev:internal-manager": "npm --workspace=@famo/internal-manager run dev",
+    "dev:teacher": "npm --workspace=@famo/teacher run dev",
+    "build": "npm run build:admin && npm run build:internal-manager && npm run build:teacher",
+    "build:admin": "npm --workspace=@famo/admin run build",
+    "build:internal-manager": "npm --workspace=@famo/internal-manager run build",
+    "build:teacher": "npm --workspace=@famo/teacher run build",
+    "preview": "npm --workspace=@famo/admin run preview",
+    "generate:api": "npm --workspace=@famo/api-client run generate",
+    "test": "npm --workspace=@famo/admin run test && npm --workspace=@famo/api-client run test",
+    "clean": "rm -rf dist apps/*/dist",
+    "lint": "npm run lint:ui && npm run lint:api-client && npm run lint:admin && npm run lint:internal-manager && npm run lint:teacher",
+    "lint:ui": "npm --workspace=@famo/ui run lint",
+    "lint:api-client": "npm --workspace=@famo/api-client run lint",
+    "lint:admin": "npm --workspace=@famo/admin run lint",
+    "lint:internal-manager": "npm --workspace=@famo/internal-manager run lint",
+    "lint:teacher": "npm --workspace=@famo/teacher run lint"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.1",
@@ -29,6 +45,7 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4.1.1",
     "tsx": "^4.19.0",
     "typescript": "^5.8.2"

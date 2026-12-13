@@ -1,0 +1,46 @@
+/* Ensure Tailwind v4 scans all shared UI components in packages/ui/src */
+@source "../";
+
+body {
+  font-family: var(--ds-font-sans);
+  direction: rtl;
+  background-color: var(--ds-color-surface);
+  color: var(--ds-color-foreground);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--ds-color-neutral-100);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ds-color-neutral-300);
+  border-radius: var(--ds-radius-sm);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ds-color-neutral-400);
+}
+
+/* Subtle horizontal shake for invalid inputs */
+@keyframes fieldShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-4px);
+  }
+  40%, 80% {
+    transform: translateX(4px);
+  }
+}
+
+.input-error-shake {
+  animation: fieldShake 0.3s ease-in-out;
+}

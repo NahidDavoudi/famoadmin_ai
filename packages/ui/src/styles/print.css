@@ -1,0 +1,44 @@
+/* ============================================================================
+   Famo Design System — Generic Print Rules
+   Shared across all Famo panels. Panel-specific printable sheets
+   (e.g. #printable-report-card, #printable-weekly-ranking, #printable-tuition-sheet)
+   belong in their respective application CSS files, NOT here.
+   ============================================================================ */
+
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+  html,
+  body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: var(--ds-color-white) !important;
+    color: var(--ds-color-neutral-900) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide navigation chrome and interactive controls */
+  aside,
+  nav,
+  header,
+  #mobileHeader,
+  #sidebar,
+  #sidebarOverlay,
+  .no-print {
+    display: none !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-page-break-before {
+    break-before: page;
+    page-break-before: always;
+  }
+}

@@ -1,0 +1,111 @@
+import React, { useState } from 'react';
+import {
+  Sidebar,
+  type PanelUser,
+  type SidebarNavItem,
+} from './Sidebar';
+import { ToastStack, type ToastItem } from './ToastStack';
+
+export interface AppShellProps<TId extends string = string> {
+  /** Optional custom sidebar node; when omitted, AppShell renders `@famo/ui`'s `<Sidebar />` from props below */
+  sidebar?: React.ReactNode;
+  /** Panel title passed to the built-in Sidebar */
+  panelTitle?: string;
+  brandMonogram?: string;
+  /** Signed-in user info passed to the built-in Sidebar */
+  user?: PanelUser | string | null;
+  /** Navigation items passed to the built-in Sidebar */
+  navItems?: readonly SidebarNavItem<TId>[];
+  activeItemId?: TId;
+  onNavigate?: (itemId: TId) => void;
+  onLogout?: () => void | Promise<void>;
+  onOpenShortcuts?: () => void;
+  navAriaLabel?: string;
+  footerExtra?: React.ReactNode;
+  /** Controlled mobile drawer state (optional; managed internally when omitted) */
+  isOpenMobile?: boolean;
+  onToggleMobile?: () => void;
+  onCloseMobile?: () => void;
+  /** Main page content */
+  children: React.ReactNode;
+  /** Max-width utility class for the inner page container (defaults to `max-w-7xl`) */
+  contentMaxWidthClass?: string;
+  /** Optional modals or overlays rendered at shell root */
+  overlays?: React.ReactNode;
+  /** Optional toast notifications rendered in bottom-right ToastStack */
+  toasts?: ToastItem[];
+  onDismissToast?: (id: string) => void;
+  /** Optional shell container id (defaults to `mainPanel`) */
+  id?: string;
+  className?: string;
+}
+
+/**
+ * Shared RTL application layout shell for Famo panels (Admin, Internal Manager, Teacher).
+ * Accepts declarative `panelTitle`, `navItems`, `user`, and `onLogout` props (or a custom `sidebar` node).
+ */
+export function AppShell<TId extends string = string>({
+  sidebar,
+  panelTitle,
+  brandMonogram,
+  user,
+  navItems,
+  activeItemId,
+  onNavigate,
+  onLogout,
+  onOpenShortcuts,
+  navAriaLabel,
+  footerExtra,
+  isOpenMobile,
+  onToggleMobile,
+  onCloseMobile,
+  children,
+  contentMaxWidthClass = 'max-w-7xl',
+  overlays,
+  toasts,
+  onDismissToast,
+  id = 'mainPanel',
+  className = '',
+}: AppShellProps<TId>) {
+  const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+
+  const mobileOpen = isOpenMobile ?? internalMobileOpen;
+  const handleToggleMobile = onToggleMobile ?? (() => setInternalMobileOpen((v) => !v));
+  const handleCloseMobile = onCloseMobile ?? (() => setInternalMobileOpen(false));
+
+  const renderedSidebar =
+    sidebar ??
+    (navItems && activeItemId !== undefined && onNavigate ? (
+      <Sidebar
+        panelTitle={panelTitle}
+        brandMonogram={brandMonogram}
+        user={user}
+        navItems={navItems}
+        activeItemId={activeItemId}
+        isOpenMobile={mobileOpen}
+        onNavigate={onNavigate}
+        onToggleMobile={handleToggleMobile}
+        onCloseMobile={handleCloseMobile}
+        onOpenShortcuts={onOpenShortcuts}
+        onLogout={onLogout}
+        navAriaLabel={navAriaLabel}
+        footerExtra={footerExtra}
+      />
+    ) : null);
+
+  return (
+    <div id={id} className={`min-h-screen flex bg-surface ${className}`.trim()} dir="rtl">
+      {renderedSidebar}
+
+      <main className="flex-1 min-w-0 md:mr-72 pt-16 md:pt-0">
+        <div className={`p-4 md:p-8 mx-auto ${contentMaxWidthClass}`}>{children}</div>
+      </main>
+
+      {overlays}
+
+      {toasts && onDismissToast && (
+        <ToastStack toasts={toasts} onDismiss={onDismissToast} />
+      )}
+    </div>
+  );
+}

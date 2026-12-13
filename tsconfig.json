@@ -17,11 +17,25 @@
     "allowJs": true,
     "jsx": "react-jsx",
     "paths": {
-      "@/*": [
-        "./*"
+      "@famo/ui": [
+        "./packages/ui/src/index.ts"
+      ],
+      "@famo/ui/*": [
+        "./packages/ui/src/*"
+      ],
+      "@famo/api-client": [
+        "./packages/api-client/src/index.ts"
+      ],
+      "@famo/api-client/*": [
+        "./packages/api-client/src/*"
       ]
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "apps/*/dist"
+  ]
 }
