@@ -1,5 +1,8 @@
 node_modules
+apps/*/node_modules
+packages/*/node_modules
 dist
+apps/*/dist
 .git
 .github
 .gitignore
@@ -9,3 +12,4 @@ docker-compose.yml
 fix.sh
 npm-debug.log*
 package-lock.json
+bun.lock

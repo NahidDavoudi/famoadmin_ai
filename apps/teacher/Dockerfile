@@ -1,0 +1,37 @@
+# Stage 1: Environment-independent build of @famo/teacher
+FROM node:20-alpine AS builder
+
+WORKDIR /app
+
+COPY package.json tsconfig.json ./
+COPY apps/admin/package.json ./apps/admin/package.json
+COPY apps/internal-manager/package.json ./apps/internal-manager/package.json
+COPY apps/teacher/package.json ./apps/teacher/package.json
+COPY packages/ui/package.json ./packages/ui/package.json
+COPY packages/api-client/package.json ./packages/api-client/package.json
+
+# Install dependencies without glibc-locked optional deps so Alpine/musl resolves native binaries
+RUN rm -rf node_modules package-lock.json \
+    && npm install --no-audit --no-fund
+
+COPY packages ./packages
+COPY apps/teacher ./apps/teacher
+
+RUN npm run build:teacher
+
+# Stage 2: Minimal static Nginx runtime with runtime /env.js entrypoint
+FROM nginx:stable-alpine
+
+COPY apps/teacher/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/apps/teacher/dist /usr/share/nginx/html
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+ENV API_BASE=/api/v1
+ENV AUTH_URL=https://auth.famoacademy.ir
+ENV MAIN_SITE_URL=https://famoacademy.ir
+
+EXPOSE 80
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["nginx", "-g", "daemon off;"]

@@ -18,7 +18,7 @@
     "build:teacher": "npm --workspace=@famo/teacher run build",
     "preview": "npm --workspace=@famo/admin run preview",
     "generate:api": "npm --workspace=@famo/api-client run generate",
-    "test": "npm --workspace=@famo/admin run test && npm --workspace=@famo/api-client run test && npm --workspace=@famo/internal-manager run test",
+    "test": "npm --workspace=@famo/admin run test && npm --workspace=@famo/api-client run test && npm --workspace=@famo/internal-manager run test && npm --workspace=@famo/teacher run test",
     "clean": "rm -rf dist apps/*/dist",
     "lint": "npm run lint:ui && npm run lint:api-client && npm run lint:admin && npm run lint:internal-manager && npm run lint:teacher",
     "lint:ui": "npm --workspace=@famo/ui run lint",
@@ -41,6 +41,7 @@
     "react-datepicker": "^9.1.0",
     "react-dom": "^19.0.0",
     "recharts": "^3.10.1",
+    "vazirmatn": "^33.0.3",
     "vite": "^6.2.0"
   },
   "devDependencies": {

@@ -12,14 +12,32 @@ export type AuthUser = Schemas['AuthUserProfile'];
 const DEFAULT_MAIN_SITE_URL = 'https://famoacademy.ir';
 const DEFAULT_APP_URL = 'https://manager.famoacademy.ir';
 
+interface RuntimeFamoEnv {
+  API_BASE?: string;
+  AUTH_URL?: string;
+  MAIN_SITE_URL?: string;
+  APP_URL?: string;
+}
+
+const winEnv: RuntimeFamoEnv =
+  (typeof window !== 'undefined' &&
+    (window as unknown as { FAMO_ENV?: RuntimeFamoEnv }).FAMO_ENV) ||
+  {};
+
 const metaEnv =
   (import.meta as unknown as { env?: Record<string, string | undefined> }).env ?? {};
 
 export const APP_CONFIG = {
-  apiBase: (metaEnv.VITE_API_BASE || `${DEFAULT_API_BASE_URL}/api/v1`).replace(/\/+$/, ''),
-  authUrl: (metaEnv.VITE_AUTH_URL || DEFAULT_AUTH_URL).replace(/\/+$/, ''),
-  mainSiteUrl: (metaEnv.VITE_MAIN_SITE_URL || DEFAULT_MAIN_SITE_URL).replace(/\/+$/, ''),
-  appUrl: (metaEnv.VITE_APP_URL || DEFAULT_APP_URL).replace(/\/+$/, ''),
+  apiBase: (winEnv.API_BASE || metaEnv.VITE_API_BASE || `${DEFAULT_API_BASE_URL}/api/v1`).replace(
+    /\/+$/,
+    ''
+  ),
+  authUrl: (winEnv.AUTH_URL || metaEnv.VITE_AUTH_URL || DEFAULT_AUTH_URL).replace(/\/+$/, ''),
+  mainSiteUrl: (winEnv.MAIN_SITE_URL || metaEnv.VITE_MAIN_SITE_URL || DEFAULT_MAIN_SITE_URL).replace(
+    /\/+$/,
+    ''
+  ),
+  appUrl: (winEnv.APP_URL || metaEnv.VITE_APP_URL || DEFAULT_APP_URL).replace(/\/+$/, ''),
 } as const;
 
 export const ALLOWED_ROLES = ['admin', 'internal_manager'] as const;
