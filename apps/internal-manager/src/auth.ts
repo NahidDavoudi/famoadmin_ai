@@ -4,6 +4,7 @@ import {
   buildAuthRedirectUrl,
   createFamoApiClient,
   isApiError,
+  type ApiError,
   type Schemas,
 } from '@famo/api-client';
 
@@ -45,10 +46,59 @@ export const ALLOWED_ROLES = ['admin', 'internal_manager'] as const;
 const isProductionDomain =
   typeof window !== 'undefined' && window.location.hostname.endsWith('famoacademy.ir');
 
+const forbiddenListeners = new Set<(error: ApiError) => void>();
+let hasRedirectedToAuth = false;
+
+/**
+ * Subscribe to global HTTP 403 responses so the app immediately shows the
+ * "دسترسی ندارید" view without ever redirecting to auth.
+ */
+export function subscribeForbidden(listener: (error: ApiError) => void): () => void {
+  forbiddenListeners.add(listener);
+  return () => {
+    forbiddenListeners.delete(listener);
+  };
+}
+
+function notifyForbidden(error: ApiError): void {
+  for (const listener of forbiddenListeners) {
+    listener(error);
+  }
+}
+
+/**
+ * Redirects to auth portal at most ONCE per page load to prevent 401 redirect loops.
+ */
+export function redirectOnceToAuth(targetUrl?: string): boolean {
+  if (hasRedirectedToAuth) return false;
+  hasRedirectedToAuth = true;
+  const redirectUrl = buildAuthRedirectUrl(APP_CONFIG.authUrl, targetUrl);
+  if (typeof window !== 'undefined' && typeof window.location?.assign === 'function') {
+    window.location.assign(redirectUrl);
+  }
+  return true;
+}
+
+export function resetAuthRedirectState(): void {
+  hasRedirectedToAuth = false;
+  apiClient.resetAuthRedirectGuard();
+}
+
 export const apiClient = createFamoApiClient({
   baseUrl: APP_CONFIG.apiBase,
   authUrl: APP_CONFIG.authUrl,
   redirectOn401: isProductionDomain,
+  onUnauthorized: (_err, redirectUrl) => {
+    if (hasRedirectedToAuth) return;
+    hasRedirectedToAuth = true;
+    if (typeof window !== 'undefined' && typeof window.location?.assign === 'function') {
+      window.location.assign(redirectUrl);
+    }
+  },
+  onForbidden: (error) => {
+    // 403 ALWAYS displays "دسترسی ندارید" and NEVER triggers auth redirect.
+    notifyForbidden(error);
+  },
 });
 
 export function getLoginRedirectUrl(): string {
@@ -60,15 +110,38 @@ export function isAllowedRole(role?: string | null): boolean {
   return (ALLOWED_ROLES as readonly string[]).includes(role.trim().toLowerCase());
 }
 
+export type AuthBootstrapResult =
+  | { status: 'authenticated'; user: AuthUser }
+  | { status: 'forbidden'; user: AuthUser | null }
+  | { status: 'unauthenticated'; user: null };
+
 export async function fetchCurrentUser(): Promise<AuthUser | null> {
   try {
-    const { data } = await apiClient.auth.me();
+    const { data } = await apiClient.auth.me({ skipAuthRedirect: true });
     return data ?? null;
   } catch (err) {
     if (isApiError(err) && (err.isUnauthorized || err.isNotFound)) {
       return null;
     }
     throw err;
+  }
+}
+
+export async function resolveInitialAuth(): Promise<AuthBootstrapResult> {
+  try {
+    const { data } = await apiClient.auth.me({ skipAuthRedirect: true });
+    if (!data) {
+      return { status: 'unauthenticated', user: null };
+    }
+    if (!isAllowedRole(data.role)) {
+      return { status: 'forbidden', user: data };
+    }
+    return { status: 'authenticated', user: data };
+  } catch (err) {
+    if (isApiError(err) && err.isForbidden) {
+      return { status: 'forbidden', user: null };
+    }
+    return { status: 'unauthenticated', user: null };
   }
 }
 

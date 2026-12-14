@@ -1,0 +1,97 @@
+import type { FeatureApiAdapter } from '@famo/feature-core';
+import API from './api';
+
+/**
+ * Adapter bridging `@famo/feature-*` packages to `apps/admin`'s legacy `FamoApiClient`.
+ *
+ * Notice: No `localStorage` token reads or writes exist in this adapter; all
+ * auth handling stays encapsulated inside the host app's existing HTTP client.
+ */
+export const adminFeatureApiAdapter: FeatureApiAdapter = {
+  get currentActorName() {
+    return API.currentActorName;
+  },
+  get currentActorRole() {
+    return API.currentActorRole;
+  },
+
+  // Students & Courses
+  getStudents: (params, signal) => API.getStudents(params, signal),
+  getStudentsList: () => API.getStudentsList(),
+  addStudent: (payload) => API.addStudent(payload as never),
+  updateStudent: (id, payload) => API.updateStudent(id, payload as never),
+  deleteStudent: (id) => API.deleteStudent(id),
+  toggleStudentStatus: (id) => API.toggleStudentStatus(id),
+  createStudentAccount: (id) => API.createStudentAccount(id),
+  resetStudentPassword: (id) => API.resetStudentPassword(id),
+  getCourses: () => API.getCourses(),
+  getStudentSubscriptions: (studentId, onlyActive) =>
+    API.getStudentSubscriptions(studentId, onlyActive),
+  createSubscription: (payload) => API.createSubscription(payload),
+  updateSubscription: (id, payload) => API.updateSubscription(id, payload),
+  updateSubscriptionStatus: (id, payload) => API.updateSubscriptionStatus(id, payload),
+  deleteSubscription: (id) => API.deleteSubscription(id),
+  getSupporters: () => API.getSupporters(),
+  assignStudentToSupporter: (payload) => API.assignStudentToSupporter(payload),
+  unassignStudentSupporter: (studentId) => API.unassignStudentSupporter(studentId),
+  getStudentAssignmentHistory: (studentId) => API.getStudentAssignmentHistory(studentId),
+
+  // Tuition
+  getTuitionTermSuggestions: (params, signal) => API.getTuitionTermSuggestions(params, signal),
+  bulkCreateTuitionTerms: (items) => API.bulkCreateTuitionTerms(items),
+  getTuitionTerms: (params, signal) => API.getTuitionTerms(params, signal),
+  getTuitionSummary: (params, signal) => API.getTuitionSummary(params, signal),
+  getTuitionTermDetails: (id, signal) => API.getTuitionTermDetails(id, signal),
+  updateTuitionTerm: (id, payload) => API.updateTuitionTerm(id, payload),
+  recordTuitionPayment: (termId, payload) => API.recordTuitionPayment(termId, payload),
+  reverseTuitionPayment: (paymentId, payload) => API.reverseTuitionPayment(paymentId, payload),
+  getStudentTuitionStatement: (studentId, signal) => API.getStudentTuitionStatement(studentId, signal),
+  getTuitionAuditLog: (params, signal) => API.getTuitionAuditLog(params, signal),
+  exportTuitionTerms: (format, filters) => API.exportTuitionTerms(format, filters),
+  getTuitionPaymentReceipt: (paymentId, fallbackTerm, fallbackPayment) =>
+    API.getTuitionPaymentReceipt(paymentId, fallbackTerm, fallbackPayment),
+
+  // Exams & Exam Files
+  getExamDates: (monthFilter) => API.getExamDates(monthFilter),
+  getExamStudents: (examDate, params, signal) => API.getExamStudents(examDate, params, signal),
+  getExamDetails: (examDate, studentId, examSessionId) =>
+    API.getExamDetails(examDate, studentId, examSessionId),
+  getExamsList: (params, signal) => API.getExamsList(params, signal),
+  getExamsForDateRange: (dateFrom, dateTo, signal) =>
+    API.getExamsForDateRange(dateFrom, dateTo, signal),
+  updateExamResult: (id, payload) => API.updateExamResult(id, payload),
+  upsertExamComment: (payload) => API.upsertExamComment(payload),
+  getExamShareLinks: (params) => API.getExamShareLinks(params),
+  createExamShareLink: (payload) => API.createExamShareLink(payload),
+  sendExamShareLinkSms: (payload) => API.sendExamShareLinkSms(payload),
+  revokeExamShareLink: (id) => API.revokeExamShareLink(id),
+  getPublicSharedExamResult: (token) => API.getPublicSharedExamResult(token),
+  getStudentExamTrend: (studentId, currentExamDate, currentDetails) =>
+    API.getStudentExamTrend(studentId, currentExamDate, currentDetails),
+  submitExamEntry: (payload) => API.submitExamEntry(payload),
+  getLernitoShelves: (params, signal) => API.getLernitoShelves(params, signal),
+  assignStudentShelf: (studentId, shelfId, notes) => API.assignStudentShelf(studentId, shelfId, notes),
+  unassignStudentShelf: (studentId, shelfId) => API.unassignStudentShelf(studentId, shelfId),
+  getExamSessions: (params) => API.getExamSessions(params),
+  createExamSession: (payload) => API.createExamSession(payload),
+  getExamSession: (id) => API.getExamSession(id),
+  updateExamSessionTopics: (id, topics) => API.updateExamSessionTopics(id, topics),
+  recalculateExamSessionTopics: (id) => API.recalculateExamSessionTopics(id),
+  autocompleteCurriculum: (params, signal) => API.autocompleteCurriculum(params, signal),
+  getCurriculumNodePath: (id) => API.getCurriculumNodePath(id),
+  getFiles: () => API.getFiles(),
+  uploadFile: (payload) => API.uploadFile(payload),
+  getFileDownloadUrl: (file) => API.getFileDownloadUrl(file),
+  deleteFile: (id) => API.deleteFile(id),
+
+  // Appointments (sheet & list only)
+  getAppointmentsSmsPreview: (weekDate) => API.getAppointmentsSmsPreview(weekDate),
+  sendAppointmentsSms: (payload) => API.sendAppointmentsSms(payload),
+  getAppointmentsSmsLog: (params) => API.getAppointmentsSmsLog(params),
+  getAppointmentsList: (params, signal) => API.getAppointmentsList(params, signal),
+  upsertAppointment: (payload) => API.upsertAppointment(payload),
+  deleteAppointment: (id) => API.deleteAppointment(id),
+  getParentContacts: (studentId) => API.getParentContacts(studentId),
+  createParentContact: (studentId, payload) => API.createParentContact(studentId, payload),
+  deleteParentContact: (studentId, contactId) => API.deleteParentContact(studentId, contactId),
+};

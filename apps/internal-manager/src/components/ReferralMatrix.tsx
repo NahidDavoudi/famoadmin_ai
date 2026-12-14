@@ -42,6 +42,7 @@ export interface ReferralMatrixProps {
   onRemoveClassroom: (classroomId: number, field: string) => Promise<void>;
   onOpenAddStudent: () => void;
   onOpenAddClassroom: () => void;
+  showInlineManagementButtons?: boolean;
 }
 
 function renderCellIcon(iconName: ReferralCellView['iconName']) {
@@ -75,6 +76,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
   onRemoveClassroom,
   onOpenAddStudent,
   onOpenAddClassroom,
+  showInlineManagementButtons = true,
 }) => {
   const [studentFilter, setStudentFilter] = useState('');
   const [openMenuCellKey, setOpenMenuCellKey] = useState<string | null>(null);
@@ -162,7 +164,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
             </p>
           </div>
 
-          {!isSessionClosed && (
+          {!isSessionClosed && showInlineManagementButtons && (
             <div className="flex flex-wrap items-center gap-2">
               <ActionButton
                 type="button"

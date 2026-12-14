@@ -1,0 +1,109 @@
+/* ============================================================================
+   @famo/feature-exams — Feature-specific print rules
+   Covers exam report card (#printable-report-card) and weekly ranking sheets
+   (#printable-weekly-ranking).
+   Generic print reset rules remain in @famo/ui/styles/print.css.
+   ============================================================================ */
+@media print {
+  body:has(#printable-report-card) *,
+  body:has(#printable-weekly-ranking) * {
+    visibility: hidden !important;
+  }
+
+  #printable-report-card,
+  #printable-report-card *,
+  #printable-weekly-ranking,
+  #printable-weekly-ranking * {
+    visibility: visible !important;
+  }
+
+  /* Prevent overlap between report card, weekly ranking, and tuition sheets */
+  body.print-mode-report-card #printable-weekly-ranking,
+  body.print-mode-report-card #printable-weekly-ranking *,
+  body.print-mode-weekly-ranking #printable-report-card,
+  body.print-mode-weekly-ranking #printable-report-card *,
+  body.print-mode-tuition-receipt #printable-report-card,
+  body.print-mode-tuition-receipt #printable-report-card *,
+  body.print-mode-tuition-receipt #printable-weekly-ranking,
+  body.print-mode-tuition-receipt #printable-weekly-ranking *,
+  body.print-mode-tuition-statement #printable-report-card,
+  body.print-mode-tuition-statement #printable-report-card *,
+  body.print-mode-tuition-statement #printable-weekly-ranking,
+  body.print-mode-tuition-statement #printable-weekly-ranking *,
+  body.print-mode-tuition-portrait #printable-report-card,
+  body.print-mode-tuition-portrait #printable-report-card *,
+  body.print-mode-tuition-portrait #printable-weekly-ranking,
+  body.print-mode-tuition-portrait #printable-weekly-ranking *,
+  body.print-mode-tuition-landscape #printable-report-card,
+  body.print-mode-tuition-landscape #printable-report-card *,
+  body.print-mode-tuition-landscape #printable-weekly-ranking,
+  body.print-mode-tuition-landscape #printable-weekly-ranking * {
+    visibility: hidden !important;
+    display: none !important;
+  }
+
+  #printable-report-card .no-print,
+  #printable-report-card .no-print *,
+  #printable-weekly-ranking .no-print,
+  #printable-weekly-ranking .no-print * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  #printable-report-card,
+  #printable-weekly-ranking {
+    position: absolute !important;
+    inset: 0 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: var(--ds-color-white, #ffffff) !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  body:has(#printable-report-card) main,
+  body:has(#printable-report-card) #mainPanel,
+  body:has(#printable-weekly-ranking) main,
+  body:has(#printable-weekly-ranking) #mainPanel {
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  #printable-report-card *,
+  #printable-weekly-ranking * {
+    box-shadow: none !important;
+  }
+
+  #printable-report-card table,
+  #printable-weekly-ranking table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  #printable-report-card thead,
+  #printable-weekly-ranking thead {
+    display: table-header-group;
+  }
+
+  #printable-report-card tr,
+  #printable-weekly-ranking tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .weekly-ranking-group {
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+}

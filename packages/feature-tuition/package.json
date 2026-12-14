@@ -1,0 +1,25 @@
+{
+  "name": "@famo/feature-tuition",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared tuition management feature (terms, payments, receipts, statements, audit log, and print styles)",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "lint": "tsc --noEmit"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles/print.css": "./src/styles/print.css"
+  },
+  "dependencies": {
+    "@famo/feature-core": "1.0.0",
+    "@famo/ui": "1.0.0"
+  },
+  "peerDependencies": {
+    "lucide-react": ">=0.400.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  }
+}

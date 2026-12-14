@@ -13,6 +13,11 @@
   },
   "dependencies": {
     "@famo/ui": "*",
-    "@famo/api-client": "*"
+    "@famo/api-client": "*",
+    "@famo/feature-core": "*",
+    "@famo/feature-tuition": "*",
+    "@famo/feature-students": "*",
+    "@famo/feature-exams": "*",
+    "@famo/feature-appointments": "*"
   }
 }

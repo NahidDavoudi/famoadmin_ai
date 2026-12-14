@@ -9,6 +9,11 @@ COPY apps/internal-manager/package.json ./apps/internal-manager/package.json
 COPY apps/teacher/package.json ./apps/teacher/package.json
 COPY packages/ui/package.json ./packages/ui/package.json
 COPY packages/api-client/package.json ./packages/api-client/package.json
+COPY packages/feature-core/package.json ./packages/feature-core/package.json
+COPY packages/feature-tuition/package.json ./packages/feature-tuition/package.json
+COPY packages/feature-students/package.json ./packages/feature-students/package.json
+COPY packages/feature-exams/package.json ./packages/feature-exams/package.json
+COPY packages/feature-appointments/package.json ./packages/feature-appointments/package.json
 
 # Install dependencies without glibc-locked optional deps so Alpine/musl resolves native binaries
 RUN rm -rf node_modules package-lock.json \

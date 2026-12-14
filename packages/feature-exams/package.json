@@ -1,0 +1,26 @@
+{
+  "name": "@famo/feature-exams",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared exams results, exam entry, weekly rankings, printable report cards, and exam files feature",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "lint": "tsc --noEmit"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles/print.css": "./src/styles/print.css"
+  },
+  "dependencies": {
+    "@famo/feature-core": "1.0.0",
+    "@famo/ui": "1.0.0",
+    "recharts": "^3.10.1"
+  },
+  "peerDependencies": {
+    "lucide-react": ">=0.400.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  }
+}

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, ClipboardList, Search } from 'lucide-react';
 import API from './lib/api';
+import { FeatureApiProvider } from '@famo/feature-core';
+import { adminFeatureApiAdapter } from './lib/feature-api-adapter';
 import { AppShell, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
 import type { NavGroupId, PageId, UserRole } from './types';
 import { Sidebar } from './components/Sidebar';
@@ -388,7 +390,7 @@ export default function App() {
         />
       )}
       {currentPage === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
-      {currentPage === 'files' && <FilesPage showToast={showToast} />}
+      {currentPage === 'files' && <FilesPage showToast={showToast} userRole={userRole} />}
       {currentPage === 'supporters' && <SupportersPage showToast={showToast} />}
       {currentPage === 'admissions' && (
         <AdmissionsPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
@@ -413,40 +415,42 @@ export default function App() {
   );
 
   return (
-    <AppShell
-      contentMaxWidthClass={currentPage === 'exam_entry' ? 'max-w-[1440px]' : 'max-w-7xl'}
-      sidebar={
-        <Sidebar
-          activeGroup={activeGroup}
-          username={username}
-          userRole={userRole}
-          authLoaded={authLoaded}
-          pendingTestimonialsCount={pendingTestimonialsCount}
-          isOpenMobile={isMobileSidebarOpen}
-          onNavigateGroup={navigateToGroup}
-          onToggleMobile={() => setIsMobileSidebarOpen((v) => !v)}
-          onCloseMobile={() => setIsMobileSidebarOpen(false)}
-          onOpenShortcuts={() => setIsShortcutsOpen(true)}
-          onLogout={handleLogout}
+    <FeatureApiProvider adapter={adminFeatureApiAdapter}>
+      <AppShell
+        contentMaxWidthClass={currentPage === 'exam_entry' ? 'max-w-[1440px]' : 'max-w-7xl'}
+        sidebar={
+          <Sidebar
+            activeGroup={activeGroup}
+            username={username}
+            userRole={userRole}
+            authLoaded={authLoaded}
+            pendingTestimonialsCount={pendingTestimonialsCount}
+            isOpenMobile={isMobileSidebarOpen}
+            onNavigateGroup={navigateToGroup}
+            onToggleMobile={() => setIsMobileSidebarOpen((v) => !v)}
+            onCloseMobile={() => setIsMobileSidebarOpen(false)}
+            onOpenShortcuts={() => setIsShortcutsOpen(true)}
+            onLogout={handleLogout}
+          />
+        }
+        overlays={shortcutsModal}
+        toasts={toasts}
+        onDismissToast={dismissToast}
+      >
+        <PageTabs
+          tabs={visibleGroupTabs}
+          active={currentPage}
+          onChange={navigateToPage}
+          ariaLabel={`تب‌های ${getGroupConfig(activeGroup).label}`}
         />
-      }
-      overlays={shortcutsModal}
-      toasts={toasts}
-      onDismissToast={dismissToast}
-    >
-      <PageTabs
-        tabs={visibleGroupTabs}
-        active={currentPage}
-        onChange={navigateToPage}
-        ariaLabel={`تب‌های ${getGroupConfig(activeGroup).label}`}
-      />
-      {showTabBar ? (
-        <div role="tabpanel" aria-labelledby={`page-tab-${currentPage}`}>
-          {pageContent}
-        </div>
-      ) : (
-        pageContent
-      )}
-    </AppShell>
+        {showTabBar ? (
+          <div role="tabpanel" aria-labelledby={`page-tab-${currentPage}`}>
+            {pageContent}
+          </div>
+        ) : (
+          pageContent
+        )}
+      </AppShell>
+    </FeatureApiProvider>
   );
 }

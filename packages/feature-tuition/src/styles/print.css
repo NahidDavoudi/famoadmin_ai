@@ -1,0 +1,98 @@
+/* ============================================================================
+   @famo/feature-tuition — Feature-specific print rules
+   Covers tuition payment receipts and student tuition statements
+   (#printable-tuition-sheet, A4 Portrait & Landscape).
+   Generic print reset rules remain in @famo/ui/styles/print.css.
+   ============================================================================ */
+@page tuition-portrait {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@page tuition-landscape {
+  size: A4 landscape;
+  margin: 8mm;
+}
+
+@media print {
+  body:has(#printable-tuition-sheet) * {
+    visibility: hidden !important;
+  }
+
+  #printable-tuition-sheet,
+  #printable-tuition-sheet * {
+    visibility: visible !important;
+  }
+
+  /* Prevent overlap if an exam sheet is triggered while a tuition node is mounted */
+  body.print-mode-report-card #printable-tuition-sheet,
+  body.print-mode-report-card #printable-tuition-sheet *,
+  body.print-mode-weekly-ranking #printable-tuition-sheet,
+  body.print-mode-weekly-ranking #printable-tuition-sheet * {
+    visibility: hidden !important;
+    display: none !important;
+  }
+
+  #printable-tuition-sheet .no-print,
+  #printable-tuition-sheet .no-print * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  #printable-tuition-sheet {
+    position: absolute !important;
+    inset: 0 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: var(--ds-color-white, #ffffff) !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    page: tuition-portrait;
+  }
+
+  body.print-mode-tuition-portrait #printable-tuition-sheet,
+  body.print-mode-tuition-receipt #printable-tuition-sheet,
+  body.print-mode-tuition-statement #printable-tuition-sheet {
+    page: tuition-portrait;
+  }
+
+  body.print-mode-tuition-landscape #printable-tuition-sheet,
+  body.print-orientation-landscape #printable-tuition-sheet {
+    page: tuition-landscape;
+  }
+
+  body:has(#printable-tuition-sheet) main,
+  body:has(#printable-tuition-sheet) #mainPanel {
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  #printable-tuition-sheet * {
+    box-shadow: none !important;
+  }
+
+  #printable-tuition-sheet table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  #printable-tuition-sheet thead {
+    display: table-header-group;
+  }
+
+  #printable-tuition-sheet tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

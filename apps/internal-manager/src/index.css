@@ -1,2 +1,4 @@
 @import "tailwindcss";
 @import "../../../packages/ui/src/styles/index.css";
+@import "../../../packages/feature-exams/src/styles/print.css";
+@import "../../../packages/feature-tuition/src/styles/print.css";

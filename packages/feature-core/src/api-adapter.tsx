@@ -1,0 +1,343 @@
+import React, { createContext, useContext } from 'react';
+import type { SortOrder } from '@famo/ui';
+import type {
+  AppointmentRecord,
+  AppointmentSmsLogItem,
+  AppointmentSmsPreviewData,
+  AppointmentSmsSendData,
+  AppointmentSmsSendResultItem,
+  AssignStudentRequest,
+  AssignmentHistoryEntry,
+  Course,
+  CreateParentContactRequest,
+  CreateTuitionPaymentRequest,
+  CurriculumAutocompleteQuery,
+  CurriculumNode,
+  ExamComment,
+  ExamDateSummary,
+  ExamDetailsResponse,
+  ExamEntrySubmitSubject,
+  ExamFile,
+  ExamListItem,
+  ExamSession,
+  ExamSessionTopicUpdateItem,
+  ExamShareLinkCreateRequest,
+  ExamShareLinkItem,
+  ExamShareLinkResponse,
+  ExamStudentSummary,
+  GetAppointmentSmsLogQuery,
+  GetAppointmentsListQuery,
+  GetExamStudentsQuery,
+  GetExamsListQuery,
+  GetLernitoShelvesQuery,
+  GetStudentsQuery,
+  GetTuitionAuditLogQuery,
+  GetTuitionSummaryQuery,
+  GetTuitionTermSuggestionsQuery,
+  GetTuitionTermsQuery,
+  LernitoShelf,
+  ParentContactRecord,
+  PublicSharedExamResult,
+  ReverseTuitionPaymentRequest,
+  Student,
+  SubjectResult,
+  Subscription,
+  SubscriptionCreateRequest,
+  SubscriptionStatusUpdateRequest,
+  SubscriptionUpdateRequest,
+  SupportAssignment,
+  Supporter,
+  TuitionAuditLogItem,
+  TuitionBulkCreateResult,
+  TuitionBulkCreateTermItem,
+  TuitionPayment,
+  TuitionPaymentReceipt,
+  TuitionStudentStatement,
+  TuitionSummary,
+  TuitionTerm,
+  TuitionTermDetails,
+  TuitionTermSuggestion,
+  UpdateExamResultRequest,
+  UpdateTuitionTermRequest,
+  UpsertAppointmentRequest,
+} from './types';
+import type { StudentExamTrendPoint } from './lib/exam-math';
+
+export interface ApiEnvelope<T> {
+  success: boolean;
+  data: T;
+  pagination?: {
+    total: number;
+    page: number;
+    per_page: number;
+    total_pages: number;
+    sort?: string;
+    order?: SortOrder;
+  } | null;
+  error?: string | { code?: string; message?: string; details?: unknown } | null;
+}
+
+/**
+ * Shared data-access adapter consumed by all `@famo/feature-*` packages.
+ *
+ * Security & architecture rule:
+ * Implementations MUST NEVER read or write auth tokens in `localStorage`.
+ * - `apps/admin` adapts its existing `FamoApiClient` (without touching `localStorage` in the adapter).
+ * - `apps/internal-manager` adapts `@famo/api-client` (cookie-only, `credentials: 'include'`, `X-Auth-Mode: cookie`).
+ */
+export interface FeatureApiAdapter {
+  readonly currentActorName?: string | null;
+  readonly currentActorRole?: string | null;
+
+  // ── Students & Courses ────────────────────────────────────────────────────
+  getStudents(params: GetStudentsQuery, signal?: AbortSignal): Promise<ApiEnvelope<Student[]>>;
+  getStudentsList(): Promise<ApiEnvelope<Student[]>>;
+  addStudent(payload: {
+    name: string;
+    phone: string | number;
+    nationalId: string | number;
+    grade: number;
+    field: string;
+    major_id?: number;
+    supporter_id?: number | null;
+  }): Promise<ApiEnvelope<Student>>;
+  updateStudent(
+    id: number,
+    payload: {
+      name: string;
+      phone: string | number;
+      nationalId: string | number;
+      grade: number;
+      field: string;
+      major_id?: number;
+      supporter_id?: number | null;
+    }
+  ): Promise<ApiEnvelope<Student>>;
+  deleteStudent(id: number): Promise<ApiEnvelope<null>>;
+  toggleStudentStatus(id: number): Promise<ApiEnvelope<{ id: number; status: number }>>;
+  createStudentAccount(id: number): Promise<ApiEnvelope<{ username: string; password: string }>>;
+  resetStudentPassword(id: number): Promise<ApiEnvelope<{ new_password: string }>>;
+
+  getCourses(): Promise<ApiEnvelope<Course[]>>;
+  getStudentSubscriptions(studentId: number, onlyActive?: boolean): Promise<ApiEnvelope<Subscription[]>>;
+  createSubscription(payload: SubscriptionCreateRequest): Promise<ApiEnvelope<Subscription>>;
+  updateSubscription(id: number, payload: SubscriptionUpdateRequest): Promise<ApiEnvelope<Subscription>>;
+  updateSubscriptionStatus(
+    id: number,
+    payload: SubscriptionStatusUpdateRequest
+  ): Promise<ApiEnvelope<Subscription>>;
+  deleteSubscription(id: number): Promise<ApiEnvelope<null>>;
+
+  getSupporters(): Promise<ApiEnvelope<Supporter[]>>;
+  assignStudentToSupporter(payload: AssignStudentRequest): Promise<ApiEnvelope<SupportAssignment>>;
+  unassignStudentSupporter(studentId: number): Promise<ApiEnvelope<SupportAssignment>>;
+  getStudentAssignmentHistory(studentId: number): Promise<ApiEnvelope<AssignmentHistoryEntry[]>>;
+
+  // ── Tuition ───────────────────────────────────────────────────────────────
+  getTuitionTermSuggestions(
+    params?: GetTuitionTermSuggestionsQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionTermSuggestion[]>>;
+  bulkCreateTuitionTerms(
+    items: TuitionBulkCreateTermItem[]
+  ): Promise<ApiEnvelope<TuitionBulkCreateResult>>;
+  getTuitionTerms(
+    params?: GetTuitionTermsQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionTerm[]>>;
+  getTuitionSummary(
+    params?: GetTuitionSummaryQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionSummary>>;
+  getTuitionTermDetails(
+    id: number,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionTermDetails>>;
+  updateTuitionTerm(
+    id: number,
+    payload: UpdateTuitionTermRequest
+  ): Promise<ApiEnvelope<TuitionTerm>>;
+  recordTuitionPayment(
+    termId: number,
+    payload: CreateTuitionPaymentRequest
+  ): Promise<ApiEnvelope<TuitionPayment>>;
+  reverseTuitionPayment(
+    paymentId: number,
+    payload: ReverseTuitionPaymentRequest
+  ): Promise<ApiEnvelope<TuitionPayment>>;
+  getStudentTuitionStatement(
+    studentId: number,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionStudentStatement>>;
+  getTuitionAuditLog(
+    params?: GetTuitionAuditLogQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<TuitionAuditLogItem[]>>;
+  exportTuitionTerms(
+    format: 'xlsx' | 'csv',
+    filters?: GetTuitionTermsQuery
+  ): Promise<{ blob: Blob; filename: string }>;
+  getTuitionPaymentReceipt(
+    paymentId: number,
+    fallbackTerm?: TuitionTerm | null,
+    fallbackPayment?: TuitionPayment | null
+  ): Promise<ApiEnvelope<TuitionPaymentReceipt>>;
+
+  // ── Exams & Exam Files ────────────────────────────────────────────────────
+  getExamDates(monthFilter?: string): Promise<ApiEnvelope<{ dates: ExamDateSummary[] }>>;
+  getExamStudents(
+    examDate: string,
+    params?: GetExamStudentsQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ students: ExamStudentSummary[] }>>;
+  getExamDetails(
+    examDate: string,
+    studentId: number,
+    examSessionId?: number | null
+  ): Promise<ApiEnvelope<ExamDetailsResponse>>;
+  getExamsList(
+    params?: GetExamsListQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ exams: ExamListItem[] }>>;
+  getExamsForDateRange(
+    dateFrom: string,
+    dateTo: string,
+    signal?: AbortSignal
+  ): Promise<ExamListItem[]>;
+  updateExamResult(
+    id: number,
+    payload: UpdateExamResultRequest
+  ): Promise<ApiEnvelope<{ exam: ExamListItem }>>;
+  upsertExamComment(payload: {
+    student_id: number;
+    exam_date: string;
+    body: string;
+  }): Promise<ApiEnvelope<{ comment?: ExamComment; comments?: ExamComment[] }>>;
+  getExamShareLinks(params?: {
+    student_id?: number;
+    exam_date?: string;
+  }): Promise<ApiEnvelope<{ links: ExamShareLinkItem[] }>>;
+  createExamShareLink(
+    payload: ExamShareLinkCreateRequest
+  ): Promise<ApiEnvelope<ExamShareLinkResponse>>;
+  sendExamShareLinkSms(
+    payload: ExamShareLinkCreateRequest
+  ): Promise<ApiEnvelope<ExamShareLinkResponse>>;
+  revokeExamShareLink(id: number): Promise<ApiEnvelope<{ link: ExamShareLinkItem } | null>>;
+  getPublicSharedExamResult(token: string): Promise<ApiEnvelope<PublicSharedExamResult>>;
+  getStudentExamTrend(
+    studentId: number,
+    currentExamDate?: string | null,
+    currentDetails?: ExamDetailsResponse | null
+  ): Promise<StudentExamTrendPoint[]>;
+  submitExamEntry(payload: {
+    student_id: number;
+    exam_date: string;
+    exam_session_id?: number | null;
+    subjects: Array<SubjectResult | ExamEntrySubmitSubject>;
+  }): Promise<ApiEnvelope<Record<string, unknown>>>;
+  getLernitoShelves(
+    params?: GetLernitoShelvesQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ shelves: LernitoShelf[] }>>;
+  assignStudentShelf(
+    studentId: number,
+    shelfId: number,
+    notes?: string | null
+  ): Promise<ApiEnvelope<Record<string, unknown>>>;
+  unassignStudentShelf(
+    studentId: number,
+    shelfId: number
+  ): Promise<ApiEnvelope<Record<string, unknown>>>;
+  getExamSessions(
+    params?: {
+      student_id?: number;
+      exam_date?: string;
+      shelf_id?: number;
+      page?: number;
+      per_page?: number;
+    },
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ sessions: ExamSession[] }>>;
+  createExamSession(payload: {
+    student_id: number;
+    shelf_id: number;
+    exam_date: string;
+  }): Promise<ApiEnvelope<ExamSession>>;
+  getExamSession(id: number): Promise<ApiEnvelope<ExamSession>>;
+  updateExamSessionTopics(
+    id: number,
+    topics: ExamSessionTopicUpdateItem[]
+  ): Promise<ApiEnvelope<ExamSession>>;
+  recalculateExamSessionTopics(id: number): Promise<ApiEnvelope<ExamSession>>;
+  autocompleteCurriculum(
+    params?: CurriculumAutocompleteQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<{ nodes: CurriculumNode[] }>>;
+  getCurriculumNodePath(id: number): Promise<ApiEnvelope<{ path: CurriculumNode[] }>>;
+
+  getFiles(): Promise<ApiEnvelope<ExamFile[]>>;
+  uploadFile(payload: {
+    file: File;
+    student_id: number;
+    description: string;
+  }): Promise<ApiEnvelope<ExamFile>>;
+  getFileDownloadUrl(file: ExamFile): string;
+  deleteFile(id: number): Promise<ApiEnvelope<null>>;
+
+  // ── Appointments (Sheet & List ONLY — no remedial/tutoring endpoints) ─────
+  getAppointmentsSmsPreview(
+    weekDate: string
+  ): Promise<
+    ApiEnvelope<
+      AppointmentSmsPreviewData & {
+        items: AppointmentSmsPreviewData['items'];
+      }
+    >
+  >;
+  sendAppointmentsSms(
+    payload: import('./types').PostAppointmentSmsSendRequest
+  ): Promise<
+    ApiEnvelope<
+      AppointmentSmsSendData & {
+        items: AppointmentSmsSendResultItem[];
+      }
+    >
+  >;
+  getAppointmentsSmsLog(
+    params?: GetAppointmentSmsLogQuery | string
+  ): Promise<ApiEnvelope<{ items: AppointmentSmsLogItem[] }>>;
+  getAppointmentsList(
+    params?: GetAppointmentsListQuery,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<AppointmentRecord[]>>;
+  upsertAppointment(payload: UpsertAppointmentRequest): Promise<ApiEnvelope<AppointmentRecord>>;
+  deleteAppointment(id: number): Promise<ApiEnvelope<null>>;
+  getParentContacts(studentId: number): Promise<ApiEnvelope<ParentContactRecord[]>>;
+  createParentContact(
+    studentId: number,
+    payload: CreateParentContactRequest
+  ): Promise<ApiEnvelope<ParentContactRecord>>;
+  deleteParentContact(studentId: number, contactId: number): Promise<ApiEnvelope<null>>;
+}
+
+const FeatureApiContext = createContext<FeatureApiAdapter | null>(null);
+
+export interface FeatureApiProviderProps {
+  adapter: FeatureApiAdapter;
+  children: React.ReactNode;
+}
+
+export const FeatureApiProvider: React.FC<FeatureApiProviderProps> = ({ adapter, children }) => {
+  return <FeatureApiContext.Provider value={adapter}>{children}</FeatureApiContext.Provider>;
+};
+
+export function useFeatureApi(): FeatureApiAdapter {
+  const ctx = useContext(FeatureApiContext);
+  if (!ctx) {
+    throw new Error(
+      'useFeatureApi must be called inside <FeatureApiProvider adapter={...}>'
+    );
+  }
+  return ctx;
+}

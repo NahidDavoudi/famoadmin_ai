@@ -47,6 +47,11 @@ export {
   type SidebarProps,
 } from './components/Sidebar';
 export { AppShell, type AppShellProps } from './components/AppShell';
+export {
+  PageTabs,
+  type PageTabItem,
+  type PageTabsProps,
+} from './components/PageTabs';
 
 // Shared UI Utilities (Jalali, Money Input, Table Sort)
 export {

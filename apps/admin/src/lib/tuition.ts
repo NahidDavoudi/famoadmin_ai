@@ -107,14 +107,11 @@ const TUITION_ERROR_MESSAGES: Record<string, string> = {
  * - Admin only: create terms, edit term amount/date, reverse payment, cancel term, audit log
  * - Student / teacher / unknown (null): no access
  */
-export function canAccessTuition(role?: UserRole | string | null): boolean {
-  const normalized = safeTrim(role).toLowerCase();
-  return normalized === 'admin' || normalized === 'supporter';
-}
-
-export function canManageTuitionAdmin(role?: UserRole | string | null): boolean {
-  return safeTrim(role).toLowerCase() === 'admin';
-}
+export {
+  canAccessTuition,
+  canManageTuitionAdmin,
+  canViewTuitionSuggestions,
+} from '@famo/feature-core';
 
 export function translateTuitionError(
   err: unknown,

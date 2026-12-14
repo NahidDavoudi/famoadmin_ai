@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarCheck,
   Clock,
+  DoorOpen,
   Lock,
   PlayCircle,
   RefreshCw,
+  UserPlus,
   WifiOff,
   CheckCircle2,
   AlertCircle,
@@ -756,8 +758,100 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           >
             به‌روزرسانی دستی
           </ActionButton>
+        </div>
+      </header>
 
-          {!isSessionClosed && (
+      {/* Primary Operational Grid:
+          1. Referral Matrix FIRST & LARGEST (desktop 8/12, full-width first on tablet/mobile)
+          2. Check-in QR + Teacher Arrival Status in side column (desktop 4/12, 2-col row on tablet) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-8 min-w-0">
+          <ReferralMatrix
+            students={board.students}
+            classrooms={board.classrooms}
+            referralsById={board.referralsById}
+            isSessionClosed={isSessionClosed}
+            busyCellKey={busyCellKey}
+            mutating={mutating}
+            activeField={activeField}
+            onActiveFieldChange={setActiveField}
+            onRefer={handleRefer}
+            onCancelReferral={handleCancelReferral}
+            onRemoveStudent={handleRemoveStudent}
+            onRemoveClassroom={handleRemoveClassroom}
+            onOpenAddStudent={() => setAddStudentModalOpen(true)}
+            onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
+            showInlineManagementButtons={false}
+          />
+        </div>
+
+        <aside
+          aria-label="ورود و وضعیت مدرسین"
+          className="lg:col-span-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-4"
+        >
+          <CheckinQrCard
+            sessionId={board.session.id}
+            sessionDate={board.session.session_date}
+            isSessionClosed={isSessionClosed}
+            isOffline={isOffline}
+          />
+          <TeacherStatusPanel
+            roster={teacherRoster}
+            catalogInstructors={catalogInstructors}
+            isSessionClosed={isSessionClosed}
+            submitting={manualCheckinSubmitting}
+            onManualCheckin={handleManualCheckin}
+          />
+        </aside>
+      </div>
+
+      {/* Priority 3 (Bottom Bar): Session Totals + Today List Management + Close Session */}
+      <section
+        aria-label="مدیریت فهرست و پایان جلسه"
+        className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+      >
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600 tabular-nums">
+            <span>تعداد شاگردان امروز: {toPersianDigits(board.students.length)}</span>
+            <span>• ارجاع‌شده: {toPersianDigits(closeSummary.referredCount)}</span>
+            <span>• در حال رفع اشکال: {toPersianDigits(closeSummary.inProgressCount)}</span>
+            <span>• تمام‌شده: {toPersianDigits(closeSummary.completedCount)}</span>
+            <span>• غایب: {toPersianDigits(closeSummary.noShowCount)}</span>
+          </div>
+          {!isSessionClosed && !isOffline && (
+            <p className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+              <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                تغییرات فهرست فقط روی جلسه‌ی امروز اعمال می‌شود • همگام‌سازی خودکار هر ۱۲ ثانیه
+              </span>
+            </p>
+          )}
+        </div>
+
+        {!isSessionClosed && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <ActionButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={mutating || isOffline}
+              onClick={() => setAddStudentModalOpen(true)}
+              icon={<UserPlus className="w-4 h-4" aria-hidden="true" />}
+              className="px-3.5 py-2 text-xs"
+            >
+              افزودن شاگرد به امروز
+            </ActionButton>
+            <ActionButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={mutating || isOffline}
+              onClick={() => setAddClassroomModalOpen(true)}
+              icon={<DoorOpen className="w-4 h-4" aria-hidden="true" />}
+              className="px-3.5 py-2 text-xs"
+            >
+              افزودن ستون کلاس
+            </ActionButton>
             <ActionButton
               type="button"
               variant="danger"
@@ -769,65 +863,9 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
             >
               بستن جلسه
             </ActionButton>
-          )}
-        </div>
-      </header>
-
-      {/* Sections 2a & 2b: Teacher Check-in QR + Teacher Arrival Status */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-4 flex flex-col">
-          <CheckinQrCard
-            sessionId={board.session.id}
-            sessionDate={board.session.session_date}
-            isSessionClosed={isSessionClosed}
-            isOffline={isOffline}
-          />
-        </div>
-        <div className="lg:col-span-8 flex flex-col">
-          <TeacherStatusPanel
-            roster={teacherRoster}
-            catalogInstructors={catalogInstructors}
-            isSessionClosed={isSessionClosed}
-            submitting={manualCheckinSubmitting}
-            onManualCheckin={handleManualCheckin}
-          />
-        </div>
-      </div>
-
-      {/* Sections 2c & 2d: Referral Matrix + Session List Management */}
-      <ReferralMatrix
-        students={board.students}
-        classrooms={board.classrooms}
-        referralsById={board.referralsById}
-        isSessionClosed={isSessionClosed}
-        busyCellKey={busyCellKey}
-        mutating={mutating}
-        activeField={activeField}
-        onActiveFieldChange={setActiveField}
-        onRefer={handleRefer}
-        onCancelReferral={handleCancelReferral}
-        onRemoveStudent={handleRemoveStudent}
-        onRemoveClassroom={handleRemoveClassroom}
-        onOpenAddStudent={() => setAddStudentModalOpen(true)}
-        onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
-      />
-
-      {/* Quick Session Totals Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
-        <div className="flex flex-wrap items-center gap-3 tabular-nums">
-          <span>تعداد شاگردان امروز: {toPersianDigits(board.students.length)}</span>
-          <span>• ارجاع‌شده: {toPersianDigits(closeSummary.referredCount)}</span>
-          <span>• در حال رفع اشکال: {toPersianDigits(closeSummary.inProgressCount)}</span>
-          <span>• تمام‌شده: {toPersianDigits(closeSummary.completedCount)}</span>
-          <span>• غایب: {toPersianDigits(closeSummary.noShowCount)}</span>
-        </div>
-        {!isSessionClosed && !isOffline && (
-          <span className="inline-flex items-center gap-1 text-slate-400">
-            <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>همگام‌سازی خودکار هر ۱۲ ثانیه</span>
-          </span>
+          </div>
         )}
-      </div>
+      </section>
 
       {/* Session List Management Modals (Today Only) */}
       <AddSessionStudentModal

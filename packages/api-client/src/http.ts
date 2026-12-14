@@ -42,6 +42,10 @@ export interface FamoApiClientConfig {
    */
   onUnauthorized?: (error: ApiError, redirectUrl: string) => void;
   /**
+   * Optional custom handler invoked on HTTP 403 (never triggers an auth redirect).
+   */
+  onForbidden?: (error: ApiError) => void;
+  /**
    * Optional custom fetch implementation (useful for unit tests).
    */
   fetch?: FetchLike;
@@ -123,14 +127,21 @@ export class FamoHttpCore {
   public readonly authUrl: string;
   private readonly redirectOn401: boolean;
   private readonly onUnauthorized?: (error: ApiError, redirectUrl: string) => void;
+  private readonly onForbidden?: (error: ApiError) => void;
   private readonly fetchImpl: FetchLike;
+  private hasRedirectedOn401 = false;
 
   constructor(config: FamoApiClientConfig = {}) {
     this.baseUrl = normalizeBaseOrigin(config.baseUrl ?? DEFAULT_API_BASE_URL);
     this.authUrl = (config.authUrl ?? DEFAULT_AUTH_URL).trim().replace(/\/+$/, '');
     this.redirectOn401 = config.redirectOn401 ?? true;
     this.onUnauthorized = config.onUnauthorized;
+    this.onForbidden = config.onForbidden;
     this.fetchImpl = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  }
+
+  public resetAuthRedirectGuard(): void {
+    this.hasRedirectedOn401 = false;
   }
 
   public getAuthRedirectUrl(targetUrl?: string): string {
@@ -243,7 +254,18 @@ export class FamoHttpCore {
         details: parsed?.error ?? undefined,
       });
 
-      if (response.status === 401 && this.redirectOn401 && !config.skipAuthRedirect) {
+      if (response.status === 403 && this.onForbidden) {
+        // HTTP 403 is strictly authorization-denied; never redirect to auth portal.
+        this.onForbidden(apiError);
+      }
+
+      if (
+        response.status === 401 &&
+        this.redirectOn401 &&
+        !config.skipAuthRedirect &&
+        !this.hasRedirectedOn401
+      ) {
+        this.hasRedirectedOn401 = true;
         const redirectUrl = this.getAuthRedirectUrl();
         if (this.onUnauthorized) {
           this.onUnauthorized(apiError, redirectUrl);

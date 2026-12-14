@@ -1,0 +1,23 @@
+{
+  "name": "@famo/feature-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared domain types, RBAC permission matrix, API adapter context, and pure helpers for Famo Academy feature packages",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": {
+    "lint": "tsc --noEmit",
+    "test": "tsx --test src/permissions.test.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@famo/ui": "1.0.0"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  }
+}

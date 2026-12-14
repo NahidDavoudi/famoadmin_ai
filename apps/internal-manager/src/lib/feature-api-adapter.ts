@@ -1,0 +1,603 @@
+import {
+  buildStudentExamTrend,
+  safeNumber,
+  safeTrim,
+  type ApiEnvelope,
+  type AppointmentRecord,
+  type AppointmentSmsLogItem,
+  type AppointmentSmsPreviewData,
+  type AppointmentSmsSendData,
+  type AppointmentSmsSendResultItem,
+  type AssignmentHistoryEntry,
+  type Course,
+  type CurriculumNode,
+  type ExamComment,
+  type ExamDateSummary,
+  type ExamDetailsResponse,
+  type ExamFile,
+  type ExamListItem,
+  type ExamSession,
+  type ExamShareLinkItem,
+  type ExamShareLinkResponse,
+  type ExamStudentSummary,
+  type FeatureApiAdapter,
+  type LernitoShelf,
+  type ParentContactRecord,
+  type PublicSharedExamResult,
+  type Student,
+  type Subscription,
+  type SupportAssignment,
+  type Supporter,
+  type TuitionAuditLogItem,
+  type TuitionBulkCreateResult,
+  type TuitionPayment,
+  type TuitionPaymentReceipt,
+  type TuitionStudentStatement,
+  type TuitionSummary,
+  type TuitionTerm,
+  type TuitionTermDetails,
+  type TuitionTermSuggestion,
+} from '@famo/feature-core';
+import {
+  normalizeCurriculumNode,
+  normalizeExamSession,
+  normalizeLernitoShelf,
+} from '@famo/feature-exams';
+import {
+  normalizeTuitionAuditLogItem,
+  normalizeTuitionBulkResult,
+  normalizeTuitionPayment,
+  normalizeTuitionReceipt,
+  normalizeTuitionStatement,
+  normalizeTuitionSuggestion,
+  normalizeTuitionSummary,
+  normalizeTuitionTerm,
+  normalizeTuitionTermDetails,
+} from '@famo/feature-tuition';
+import type { ApiResult, Pagination } from '@famo/api-client';
+import { APP_CONFIG, apiClient } from '../auth';
+
+function toEnvelope<T>(res: ApiResult<unknown>, data: T): ApiEnvelope<T> {
+  const p = res.pagination as Pagination | null | undefined;
+  return {
+    success: true,
+    data,
+    pagination: p
+      ? {
+          total: safeNumber(p.total, 0),
+          page: safeNumber(p.page, 1),
+          per_page: safeNumber(p.per_page, 20),
+          total_pages: safeNumber(p.total_pages, 1),
+        }
+      : undefined,
+  };
+}
+
+function asRecord(val: unknown): Record<string, unknown> {
+  return val && typeof val === 'object' && !Array.isArray(val)
+    ? (val as Record<string, unknown>)
+    : {};
+}
+
+function extractArray<T>(raw: unknown, ...keys: string[]): T[] {
+  if (Array.isArray(raw)) return raw as T[];
+  const rec = asRecord(raw);
+  for (const key of keys) {
+    if (Array.isArray(rec[key])) return rec[key] as T[];
+  }
+  return [];
+}
+
+function normalizeFieldName(field?: string): string {
+  const f = safeTrim(field);
+  if (f === 'ریاضی فیزیک') return 'ریاضی';
+  if (f === 'علوم تجربی') return 'تجربی';
+  if (f === 'ادبیات و علوم انسانی' || f === 'علوم انسانی') return 'انسانی';
+  return f;
+}
+
+/**
+ * Cookie-only `FeatureApiAdapter` for `apps/internal-manager`, backed exclusively
+ * by `@famo/api-client` (`credentials: 'include'`, `X-Auth-Mode: cookie`).
+ * Zero `localStorage` token reads or writes.
+ */
+export const managerFeatureApiAdapter: FeatureApiAdapter = {
+  // ── Students & Courses ────────────────────────────────────────────────────
+  async getStudents(params, signal) {
+    const perPage = Math.max(1, safeNumber(params.perPage, 20));
+    const res = await apiClient.students.list(
+      {
+        page: Math.max(1, safeNumber(params.page, 1)),
+        per_page: perPage,
+        search: safeTrim(params.search) || undefined,
+        field: normalizeFieldName(params.field) || undefined,
+        grade: params.grade ? safeNumber(params.grade) : undefined,
+        status: params.status || undefined,
+        sort: safeTrim(params.sort) || undefined,
+        order: params.order || undefined,
+      } as never,
+      { signal }
+    );
+    return toEnvelope(res, extractArray<Student>(res.data, 'students', 'items'));
+  },
+
+  async getStudentsList() {
+    const res = await apiClient.students.listAll();
+    return toEnvelope(res, extractArray<Student>(res.data, 'students', 'items'));
+  },
+
+  async addStudent(payload) {
+    const res = await apiClient.students.create({
+      name: payload.name,
+      phone: String(payload.phone),
+      national_id: String(payload.nationalId),
+      grade: Number(payload.grade),
+      field: normalizeFieldName(payload.field),
+      ...(payload.major_id ? { major_id: payload.major_id } : {}),
+      ...(payload.supporter_id !== undefined ? { supporter_id: payload.supporter_id } : {}),
+    } as never);
+    return toEnvelope(res, res.data as unknown as Student);
+  },
+
+  async updateStudent(id, payload) {
+    const res = await apiClient.students.update(id, {
+      name: payload.name,
+      phone: String(payload.phone),
+      national_id: String(payload.nationalId),
+      grade: Number(payload.grade),
+      field: normalizeFieldName(payload.field),
+      ...(payload.major_id ? { major_id: payload.major_id } : {}),
+      ...(payload.supporter_id !== undefined ? { supporter_id: payload.supporter_id } : {}),
+    } as never);
+    return toEnvelope(res, res.data as unknown as Student);
+  },
+
+  async deleteStudent(id) {
+    const res = await apiClient.students.delete(id);
+    return toEnvelope(res, null);
+  },
+
+  async toggleStudentStatus(id) {
+    const res = await apiClient.students.toggleStatus(id);
+    return toEnvelope(res, res.data as unknown as { id: number; status: number });
+  },
+
+  async createStudentAccount(id) {
+    const res = await apiClient.students.createAccount(id);
+    return toEnvelope(res, res.data as unknown as { username: string; password: string });
+  },
+
+  async resetStudentPassword(id) {
+    const res = await apiClient.students.resetPassword(id);
+    return toEnvelope(res, res.data as unknown as { new_password: string });
+  },
+
+  async getCourses() {
+    const res = await apiClient.courses.list({ per_page: 100 } as never);
+    return toEnvelope(res, extractArray<Course>(res.data, 'courses', 'items'));
+  },
+
+  async getStudentSubscriptions(studentId, onlyActive) {
+    const res = await apiClient.students.subscriptions(
+      studentId,
+      onlyActive ? ({ active: 'true' } as never) : undefined
+    );
+    return toEnvelope(res, extractArray<Subscription>(res.data, 'subscriptions', 'items'));
+  },
+
+  async createSubscription(payload) {
+    const res = await apiClient.subscriptions.create(payload as never);
+    return toEnvelope(res, res.data as unknown as Subscription);
+  },
+
+  async updateSubscription(id, payload) {
+    const res = await apiClient.subscriptions.update(id, payload as never);
+    return toEnvelope(res, res.data as unknown as Subscription);
+  },
+
+  async updateSubscriptionStatus(id, payload) {
+    const res = await apiClient.subscriptions.updateStatus(id, payload as never);
+    return toEnvelope(res, res.data as unknown as Subscription);
+  },
+
+  async deleteSubscription(id) {
+    const res = await apiClient.subscriptions.delete(id);
+    return toEnvelope(res, null);
+  },
+
+  async getSupporters() {
+    const res = await apiClient.supporters.list({ per_page: 100 } as never);
+    return toEnvelope(res, extractArray<Supporter>(res.data, 'supporters', 'items'));
+  },
+
+  async assignStudentToSupporter(payload) {
+    const res = await apiClient.assignments.assign(payload as never);
+    return toEnvelope(res, res.data as unknown as SupportAssignment);
+  },
+
+  async unassignStudentSupporter(studentId) {
+    const res = await apiClient.assignments.unassign(studentId);
+    return toEnvelope(res, res.data as unknown as SupportAssignment);
+  },
+
+  async getStudentAssignmentHistory(studentId) {
+    const res = await apiClient.assignments.history(studentId);
+    return toEnvelope(res, extractArray<AssignmentHistoryEntry>(res.data, 'history', 'items'));
+  },
+
+  // ── Tuition ───────────────────────────────────────────────────────────────
+  async getTuitionTermSuggestions(params = {}, signal) {
+    const res = await apiClient.tuition.termSuggestions(params as never, { signal });
+    const rawList = extractArray<Record<string, unknown>>(res.data, 'suggestions', 'items');
+    return toEnvelope<TuitionTermSuggestion[]>(
+      res,
+      rawList.map((item) => normalizeTuitionSuggestion(item))
+    );
+  },
+
+  async bulkCreateTuitionTerms(items) {
+    const res = await apiClient.tuition.createTermsBulk({ items } as never);
+    return toEnvelope<TuitionBulkCreateResult>(
+      res,
+      normalizeTuitionBulkResult(asRecord(res.data))
+    );
+  },
+
+  async getTuitionTerms(params = {}, signal) {
+    const res = await apiClient.tuition.listTerms(params as never, { signal });
+    const rawList = extractArray<Record<string, unknown>>(res.data, 'terms', 'items');
+    return toEnvelope<TuitionTerm[]>(
+      res,
+      rawList.map((item) => normalizeTuitionTerm(item))
+    );
+  },
+
+  async getTuitionSummary(params = {}, signal) {
+    const res = await apiClient.tuition.summary(params as never, { signal });
+    return toEnvelope<TuitionSummary>(res, normalizeTuitionSummary(asRecord(res.data)));
+  },
+
+  async getTuitionTermDetails(id, signal) {
+    const res = await apiClient.tuition.getTerm(id, { signal });
+    return toEnvelope<TuitionTermDetails>(res, normalizeTuitionTermDetails(asRecord(res.data)));
+  },
+
+  async updateTuitionTerm(id, payload) {
+    const res = await apiClient.tuition.updateTerm(id, payload as never);
+    return toEnvelope<TuitionTerm>(res, normalizeTuitionTerm(asRecord(res.data)));
+  },
+
+  async recordTuitionPayment(termId, payload) {
+    const res = await apiClient.tuition.recordPayment(termId, payload as never);
+    return toEnvelope<TuitionPayment>(res, normalizeTuitionPayment(asRecord(res.data)));
+  },
+
+  async reverseTuitionPayment(paymentId, payload) {
+    const res = await apiClient.tuition.reversePayment(paymentId, payload as never);
+    return toEnvelope<TuitionPayment>(res, normalizeTuitionPayment(asRecord(res.data)));
+  },
+
+  async getStudentTuitionStatement(studentId, signal) {
+    const res = await apiClient.tuition.studentStatement(studentId, { signal });
+    return toEnvelope<TuitionStudentStatement>(
+      res,
+      normalizeTuitionStatement(asRecord(res.data))
+    );
+  },
+
+  async getTuitionAuditLog(params = {}, signal) {
+    const res = await apiClient.tuition.auditLog(params as never, { signal });
+    const rawList = extractArray<Record<string, unknown>>(res.data, 'items', 'logs');
+    return toEnvelope<TuitionAuditLogItem[]>(
+      res,
+      rawList.map((item) => normalizeTuitionAuditLogItem(item))
+    );
+  },
+
+  async exportTuitionTerms(format, filters = {}) {
+    const res = await apiClient.tuition.exportFile({ ...filters, format } as never);
+    const ext = format === 'csv' ? 'csv' : 'xlsx';
+    return {
+      blob: res.data,
+      filename: `tuition-terms.${ext}`,
+    };
+  },
+
+  async getTuitionPaymentReceipt(paymentId, fallbackTerm, fallbackPayment) {
+    const res = await apiClient.tuition.paymentReceipt(paymentId);
+    return toEnvelope<TuitionPaymentReceipt>(
+      res,
+      normalizeTuitionReceipt(asRecord(res.data), fallbackTerm, fallbackPayment)
+    );
+  },
+
+  // ── Exams & Exam Files ────────────────────────────────────────────────────
+  async getExamDates(monthFilter) {
+    const res = await apiClient.exams.dates({
+      per_page: 100,
+      ...(monthFilter ? { month: monthFilter } : {}),
+    } as never);
+    const dates = extractArray<ExamDateSummary>(res.data, 'dates', 'items');
+    return toEnvelope(res, { dates });
+  },
+
+  async getExamStudents(examDate, params = {}, signal) {
+    const rawParams = params as Record<string, unknown>;
+    const res = await apiClient.exams.students(
+      {
+        exam_date: examDate,
+        page: params.page ?? 1,
+        per_page: params.per_page ?? 50,
+        search: safeTrim(rawParams.search as string | undefined) || undefined,
+        field: normalizeFieldName(rawParams.field as string | undefined) || undefined,
+        grade: rawParams.grade ? safeNumber(rawParams.grade) : undefined,
+        sort: safeTrim(params.sort) || undefined,
+        order: params.order || undefined,
+      } as never,
+      { signal }
+    );
+    const students = extractArray<ExamStudentSummary>(res.data, 'students', 'items');
+    return toEnvelope(res, { students });
+  },
+
+  async getExamDetails(examDate, studentId, examSessionId) {
+    const res = await apiClient.exams.details({
+      exam_date: examDate,
+      student_id: studentId,
+      ...(examSessionId ? { exam_session_id: examSessionId } : {}),
+    } as never);
+    return toEnvelope(res, res.data as unknown as ExamDetailsResponse);
+  },
+
+  async getExamsList(params = {}, signal) {
+    const rawParams = params as Record<string, unknown>;
+    const res = await apiClient.exams.list(
+      {
+        ...rawParams,
+        page: params.page ?? 1,
+        per_page: params.per_page ?? 100,
+      } as never,
+      { signal }
+    );
+    const exams = extractArray<ExamListItem>(res.data, 'exams', 'items');
+    return toEnvelope(res, { exams });
+  },
+
+  async getExamsForDateRange(dateFrom, dateTo, signal) {
+    const collected: ExamListItem[] = [];
+    let page = 1;
+    let totalPages = 1;
+    do {
+      const res = await this.getExamsList(
+        { date_from: dateFrom, date_to: dateTo, page, per_page: 100 },
+        signal
+      );
+      collected.push(...(res.data?.exams || []));
+      totalPages = Math.max(1, safeNumber(res.pagination?.total_pages, 1));
+      page += 1;
+    } while (page <= totalPages && page <= 10);
+    return collected;
+  },
+
+  async updateExamResult(id, payload) {
+    const res = await apiClient.exams.update(id, payload as never);
+    const rec = asRecord(res.data);
+    const exam = (rec.exam ?? res.data) as ExamListItem;
+    return toEnvelope(res, { exam });
+  },
+
+  async upsertExamComment(payload) {
+    const res = await apiClient.exams.upsertComment(payload as never);
+    const rec = asRecord(res.data);
+    const comment = (rec.comment ?? res.data) as ExamComment;
+    const comments = Array.isArray(rec.comments) ? (rec.comments as ExamComment[]) : undefined;
+    return toEnvelope(res, { comment, comments });
+  },
+
+  async getExamShareLinks(params = {}) {
+    const res = await apiClient.exams.listShareLinks(params as never);
+    const links = extractArray<ExamShareLinkItem>(res.data, 'links', 'items');
+    return toEnvelope(res, { links });
+  },
+
+  async createExamShareLink(payload) {
+    const res = await apiClient.exams.createShareLink(payload as never);
+    return toEnvelope(res, res.data as unknown as ExamShareLinkResponse);
+  },
+
+  async sendExamShareLinkSms(payload) {
+    const res = await apiClient.exams.sendShareLinkSms({
+      ...payload,
+      send_sms: true,
+    } as never);
+    return toEnvelope(res, res.data as unknown as ExamShareLinkResponse);
+  },
+
+  async revokeExamShareLink(id) {
+    const res = await apiClient.exams.revokeShareLink(id);
+    return toEnvelope(res, null);
+  },
+
+  async getPublicSharedExamResult(token) {
+    const res = await apiClient.request<PublicSharedExamResult>({
+      method: 'GET',
+      path: `/api/v1/public/exam-results/${encodeURIComponent(safeTrim(token))}`,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async getStudentExamTrend(studentId, currentExamDate, currentDetails) {
+    const res = await this.getExamsList({ student_id: studentId, per_page: 200 });
+    return buildStudentExamTrend(res.data?.exams || [], {
+      currentExamDate: currentExamDate ?? null,
+      currentDetails: currentDetails ?? null,
+    });
+  },
+
+  async submitExamEntry(payload) {
+    const res = await apiClient.exams.save(payload as never);
+    return toEnvelope(res, asRecord(res.data));
+  },
+
+  async getLernitoShelves(params = {}, signal) {
+    const res = await apiClient.admin.lernitoShelves(params as never, { signal });
+    const rawList = extractArray<Record<string, unknown>>(res.data, 'shelves', 'items');
+    return toEnvelope(res, {
+      shelves: rawList.map((item) => normalizeLernitoShelf(item)) as LernitoShelf[],
+    });
+  },
+
+  async assignStudentShelf(studentId, shelfId, notes) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/students/${encodeURIComponent(String(studentId))}/shelves`,
+      body: { shelf_id: Number(shelfId), ...(notes ? { notes } : {}) },
+    });
+    return toEnvelope(res, asRecord(res.data));
+  },
+
+  async unassignStudentShelf(studentId, shelfId) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'DELETE',
+      path: `/api/v1/students/${encodeURIComponent(String(studentId))}/shelves/${encodeURIComponent(String(shelfId))}`,
+    });
+    return toEnvelope(res, asRecord(res.data));
+  },
+
+  async getExamSessions(params = {}, signal) {
+    const res = await apiClient.examSessions.list(params as never, { signal });
+    const rawList = extractArray<Record<string, unknown>>(res.data, 'sessions', 'items');
+    return toEnvelope(res, {
+      sessions: rawList.map((item) => normalizeExamSession(item) as ExamSession),
+    });
+  },
+
+  async createExamSession(payload) {
+    const res = await apiClient.examSessions.create(payload as never);
+    return toEnvelope(res, normalizeExamSession(asRecord(res.data)) as ExamSession);
+  },
+
+  async getExamSession(id) {
+    const res = await apiClient.examSessions.get(id);
+    return toEnvelope(res, normalizeExamSession(asRecord(res.data)) as ExamSession);
+  },
+
+  async updateExamSessionTopics(id, topics) {
+    const res = await apiClient.examSessions.updateTopics(id, { topics } as never);
+    return toEnvelope(res, normalizeExamSession(asRecord(res.data)) as ExamSession);
+  },
+
+  async recalculateExamSessionTopics(id) {
+    const res = await apiClient.examSessions.recalculate(id);
+    return toEnvelope(res, normalizeExamSession(asRecord(res.data)) as ExamSession);
+  },
+
+  async autocompleteCurriculum(params = {}, signal) {
+    const res = await apiClient.curriculum.autocomplete(params as never, { signal });
+    const rawList = extractArray<Record<string, unknown>>(res.data, 'nodes', 'items');
+    return toEnvelope(res, {
+      nodes: rawList.map((item) => normalizeCurriculumNode(item)) as CurriculumNode[],
+    });
+  },
+
+  async getCurriculumNodePath(id) {
+    const res = await apiClient.curriculum.nodePath(id);
+    const rawList = extractArray<Record<string, unknown>>(res.data, 'path', 'nodes', 'items');
+    return toEnvelope(res, {
+      path: rawList.map((item) => normalizeCurriculumNode(item)) as CurriculumNode[],
+    });
+  },
+
+  async getFiles() {
+    const res = await apiClient.files.list({ per_page: 100 } as never);
+    return toEnvelope(res, extractArray<ExamFile>(res.data, 'files', 'items'));
+  },
+
+  async uploadFile(payload) {
+    const formData = new FormData();
+    formData.append('file', payload.file);
+    formData.append('student_id', String(payload.student_id));
+    formData.append('description', payload.description);
+    const res = await apiClient.files.upload(formData);
+    return toEnvelope(res, res.data as unknown as ExamFile);
+  },
+
+  getFileDownloadUrl(file) {
+    if (file.path && file.path.startsWith('http')) {
+      return file.path;
+    }
+    return `${APP_CONFIG.apiBase}/files/${file.id}/download`;
+  },
+
+  async deleteFile(id) {
+    const res = await apiClient.files.delete(id);
+    return toEnvelope(res, null);
+  },
+
+  // ── Appointments (Sheet & List ONLY) ──────────────────────────────────────
+  async getAppointmentsSmsPreview(weekDate) {
+    const res = await apiClient.appointments.smsPreview({ week_date: weekDate } as never);
+    const rec = asRecord(res.data);
+    const items = extractArray<AppointmentSmsPreviewData['items'][number]>(
+      res.data,
+      'items',
+      'students'
+    );
+    return toEnvelope(res, {
+      ...(rec as unknown as AppointmentSmsPreviewData),
+      items,
+    });
+  },
+
+  async sendAppointmentsSms(payload) {
+    const res = await apiClient.appointments.smsSend(payload as never);
+    const rec = asRecord(res.data);
+    const items = extractArray<AppointmentSmsSendResultItem>(res.data, 'items', 'results');
+    return toEnvelope(res, {
+      ...(rec as unknown as AppointmentSmsSendData),
+      items,
+    });
+  },
+
+  async getAppointmentsSmsLog(params) {
+    const query =
+      typeof params === 'string'
+        ? { week_date: params, per_page: 50 }
+        : { ...(params || {}), per_page: params?.per_page ?? 50 };
+    const res = await apiClient.appointments.smsLog(query as never);
+    const items = extractArray<AppointmentSmsLogItem>(res.data, 'items', 'logs');
+    return toEnvelope(res, { items });
+  },
+
+  async getAppointmentsList(params = {}, signal) {
+    const res = await apiClient.appointments.list(params as never, { signal });
+    return toEnvelope(res, extractArray<AppointmentRecord>(res.data, 'appointments', 'items'));
+  },
+
+  async upsertAppointment(payload) {
+    const res = payload.id
+      ? await apiClient.appointments.update(payload.id, payload as never)
+      : await apiClient.appointments.create(payload as never);
+    return toEnvelope(res, res.data as unknown as AppointmentRecord);
+  },
+
+  async deleteAppointment(id) {
+    const res = await apiClient.appointments.delete(id);
+    return toEnvelope(res, null);
+  },
+
+  async getParentContacts(studentId) {
+    const res = await apiClient.students.listParentContacts(studentId);
+    return toEnvelope(res, extractArray<ParentContactRecord>(res.data, 'contacts', 'items'));
+  },
+
+  async createParentContact(studentId, payload) {
+    const res = await apiClient.students.createParentContact(studentId, payload as never);
+    return toEnvelope(res, res.data as unknown as ParentContactRecord);
+  },
+
+  async deleteParentContact(studentId, contactId) {
+    const res = await apiClient.students.deleteParentContact(studentId, contactId);
+    return toEnvelope(res, null);
+  },
+};

@@ -71,6 +71,7 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
     baseUrl: core.baseUrl,
     authUrl: core.authUrl,
     getAuthRedirectUrl: (targetUrl?: string) => core.getAuthRedirectUrl(targetUrl),
+    resetAuthRedirectGuard: () => core.resetAuthRedirectGuard(),
     request: <TData>(req: Parameters<FamoHttpCore['request']>[0]): Promise<ApiResult<TData>> =>
       core.request<TData>(req),
 
