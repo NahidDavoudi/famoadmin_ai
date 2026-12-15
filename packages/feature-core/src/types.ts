@@ -25,6 +25,7 @@ export type PageId =
   | 'blog'
   | 'activity_logs'
   | 'teacher_checkins'
+  | 'lernito_sync'
   | 'reports';
 
 export type AcademicField =
