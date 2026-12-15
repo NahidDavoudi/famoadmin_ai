@@ -3,6 +3,7 @@ import { RefreshCw, RotateCcw, CloudCog, CircleAlert } from 'lucide-react';
 import { isApiError } from '@famo/api-client';
 import { ActionButton, Badge, toPersianDigits, formatGregorianToJalali } from '@famo/ui';
 import { famoApiClient } from '../lib/api-client';
+import { normalizeLernitoShelf } from '../lib/exam-curriculum';
 import { canAccessAdminOnlySections } from '../lib/admissions-testimonials';
 import { AdminOnlyGuard } from '../components/AdminOnlyGuard';
 import type { LernitoShelf } from '../types';
@@ -122,8 +123,12 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
     setShelvesLoading(true);
     try {
       const res = await famoApiClient.admin.lernitoShelves({ per_page: 30 });
-      const raw = res.data as unknown as { shelves?: LernitoShelf[] };
-      setShelves(Array.isArray(raw?.shelves) ? raw.shelves : []);
+      const raw = res.data as unknown as { shelves?: Array<Record<string, unknown>> };
+      setShelves(
+        (Array.isArray(raw?.shelves) ? raw.shelves : []).map(
+          (item) => normalizeLernitoShelf(item) as LernitoShelf
+        )
+      );
     } finally {
       setShelvesLoading(false);
     }
