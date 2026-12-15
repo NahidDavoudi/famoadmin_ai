@@ -397,6 +397,83 @@ export interface ExamSession {
   results?: SubjectResult[];
 }
 
+/** Electronic answer sheet (beta) — question key metadata for one exam session. */
+export interface ExamAnswerSheetQuestion {
+  position: number;
+  question_id: string;
+  gradeable: boolean;
+  correct: number | null;
+  choice_count: number;
+  lesson: string | null;
+  chapter: string | null;
+  warning_code: string | null;
+}
+
+/** Stored raw sheet (persisted even after manual submission, for audit). */
+export interface ExamAnswerSheet {
+  exam_session_id: number;
+  student_id: number;
+  raw_answers: Array<{ position: number; choice: number }> | null;
+  answer_key_snapshot: Record<string, { question_id: string; correct: number }> | null;
+  grading: {
+    per_question?: Array<{
+      position: number;
+      choice: number | null;
+      correct: number | null;
+      outcome: 'correct' | 'wrong' | 'blank' | 'no_key';
+      lesson?: string | null;
+      chapter?: string | null;
+    }>;
+    subjects?: Array<Record<string, unknown>>;
+    flags?: Array<Record<string, unknown>>;
+  } | null;
+  warnings: Array<{ code: string; position: number; question_id: string }> | null;
+  question_count: number;
+  correct_count: number;
+  wrong_count: number;
+  blank_count: number;
+  no_key_count: number;
+  status: 'draft' | 'applied';
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ExamAnswerSheetPreview {
+  exam_session_id: number;
+  student_id: number;
+  shelf_name: string;
+  questions: ExamAnswerSheetQuestion[];
+  question_count: number;
+  gradeable_count: number;
+  sheet: ExamAnswerSheet | null;
+}
+
+export interface ExamAnswerSheetSaveRequest {
+  answers: Array<{ position: number; choice: number }>;
+  triggered_by?: string;
+}
+
+export interface ExamAnswerSheetSaveResult {
+  sheet: ExamAnswerSheet | null;
+  report: {
+    per_question?: Array<{
+      position: number;
+      choice: number | null;
+      correct: number | null;
+      outcome: 'correct' | 'wrong' | 'blank' | 'no_key';
+      lesson?: string | null;
+      chapter?: string | null;
+    }>;
+    subjects?: Array<Record<string, unknown>>;
+    flags?: Array<Record<string, unknown>>;
+  };
+  warnings: Array<{ code: string; position: number; question_id: string }>;
+  invalid: Array<{ position: number; error: string }>;
+  applied: boolean;
+  triggered_by: string;
+  result: { subjects_written: number } | null;
+}
+
 export interface ExamEntrySubmitSubject {
   subject_id?: number | null;
   topic_ids?: number[];

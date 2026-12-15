@@ -19,6 +19,7 @@ import {
   Undo2,
   X,
   RotateCcw,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { useFeatureApi } from '@famo/feature-core';
 import {
@@ -45,6 +46,7 @@ import {
   sessionTopicsToSubjectDrafts,
   syncRowsWithSavedSessionTopics,
 } from './lib/exam-curriculum';
+import { ElectronicAnswerSheet } from './ElectronicAnswerSheet';
 import {
   buildSubmittedExamSummary,
   getNextExamEntryFocusTarget,
@@ -161,6 +163,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const [studentError, setStudentError] = useState<string | undefined>(undefined);
   const [rowErrors, setRowErrors] = useState<Record<string, SubjectRowErrors>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [answerSheetOpen, setAnswerSheetOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
   // Post-submit direct print & current session history state
@@ -1730,6 +1733,30 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                 </div>
               </form>
             </div>
+
+            {/* Electronic Answer Sheet (beta) — optional alternative to the manual form */}
+            {activeSession && (
+              <div className="space-y-3">
+                <ActionButton
+                  type="button"
+                  variant={answerSheetOpen ? 'secondary' : 'outline'}
+                  size="sm"
+                  icon={<FileSpreadsheet className="w-4 h-4" aria-hidden="true" />}
+                  onClick={() => setAnswerSheetOpen((open) => !open)}
+                >
+                  {answerSheetOpen ? 'بستن پاسخبرگ الکترونیک' : 'استفاده از پاسخبرگ الکترونیک (beta)'}
+                </ActionButton>
+                {answerSheetOpen && (
+                  <ElectronicAnswerSheet
+                    sessionId={activeSession.id}
+                    shelfLabel={activeSession.shelf_title || `شلف #${activeSession.shelf_id}`}
+                    onBackToManual={() => setAnswerSheetOpen(false)}
+                    onApplied={() => showToast('نتایج از طریق پاسخبرگ الکترونیک ثبت شد', 'success')}
+                    showToast={showToast}
+                  />
+                )}
+              </div>
+            )}
 
             {/* Keyboard Shortcuts Help Box */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
