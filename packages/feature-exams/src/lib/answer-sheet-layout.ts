@@ -72,8 +72,9 @@ export function chunkQuestionsIntoBlocks<T extends { position: number }>(
 
     blocks.push({
       blockIndex: blocks.length,
-      startNumber: slice[0].position,
-      endNumber: slice[slice.length - 1].position,
+      // Displayed numbers are 1-based; DB/API positions stay 0-based.
+      startNumber: slice[0].position + 1,
+      endNumber: slice[slice.length - 1].position + 1,
       items,
     });
   }
@@ -100,7 +101,7 @@ export type AnswerSheetKeyAction =
  * - Digits 1..9 (Latin, Persian, Arabic-Indic) within choiceCount -> select choice
  * - Backspace / Delete -> clear current choice
  * - ArrowDown / ArrowUp -> move +1 / -1 question
- * - ArrowLeft / ArrowRight (RTL) -> jump to next / previous 10-question block
+ * - ArrowRight / ArrowLeft (LTR block order) -> jump to next / previous 10-question block
  */
 export function parseAnswerSheetKey(
   key: string,
@@ -121,8 +122,16 @@ export function parseAnswerSheetKey(
   if (key === 'ArrowUp') {
     return { type: 'move', targetIndex: Math.max(0, flatIndex - 1) };
   }
-  // In RTL layout, block 1 is on the right and block 2 is to its left.
+  // Blocks are laid out LTR (left-to-right). ArrowRight moves to the NEXT
+  // block, ArrowRight at the block end jumps to the last question overall.
   if (key === 'ArrowLeft') {
+    const prevIdx = flatIndex - blockSize;
+    if (prevIdx >= 0) {
+      return { type: 'move', targetIndex: prevIdx };
+    }
+    return null;
+  }
+  if (key === 'ArrowRight') {
     const nextIdx = flatIndex + blockSize;
     if (nextIdx < totalQuestions) {
       return { type: 'move', targetIndex: nextIdx };
@@ -131,13 +140,6 @@ export function parseAnswerSheetKey(
     const lastBlock = Math.floor((totalQuestions - 1) / blockSize);
     if (currentBlock < lastBlock) {
       return { type: 'move', targetIndex: totalQuestions - 1 };
-    }
-    return null;
-  }
-  if (key === 'ArrowRight') {
-    const prevIdx = flatIndex - blockSize;
-    if (prevIdx >= 0) {
-      return { type: 'move', targetIndex: prevIdx };
     }
     return null;
   }

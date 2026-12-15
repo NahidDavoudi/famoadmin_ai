@@ -1,4 +1,4 @@
-import { splitTehranJalaliDateTime, toPersianDigits } from '@famo/ui';
+import { splitTehranJalaliDateTime, toPersianDigits, toTehranGregorianIsoDate } from '@famo/ui';
 import {
   SESSION_TEMPLATE_EDIT_WARNING,
   SESSION_TEMPLATE_WEEKDAYS,
@@ -194,9 +194,11 @@ export function normalizeTeacherCheckin(raw: Record<string, unknown>): TeacherCh
     ) || null;
 
   const checkedInAt = safeTrim(raw.checked_in_at ?? raw.created_at ?? '') || null;
+  // Derive the session date from the check-in TIMESTAMP in Asia/Tehran
+  // (raw .slice(0,10) on a UTC timestamp showed yesterday between 00:00–03:30 Tehran).
   const sessionDate =
     safeTrim(raw.session_date ?? '') ||
-    (checkedInAt && /^\d{4}-\d{2}-\d{2}/.test(checkedInAt) ? checkedInAt.slice(0, 10) : null);
+    (checkedInAt ? toTehranGregorianIsoDate(checkedInAt) || null : null);
 
   return {
     id: Number(raw.id) || 0,

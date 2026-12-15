@@ -64,6 +64,50 @@ interface LernitoSyncStatusData {
 
 type SyncPhase = 'idle' | 'queued' | 'running' | 'success' | 'failed';
 
+/** Shape of GET/POST /api/v1/admin/lernito/shelves/{id}/content `data` (see LernitoShelfContentService). */
+interface ShelfContentRecord {
+  position: number;
+  display_number: number;
+  question_lernito_id: string;
+  doc_type?: string;
+  sub_parts?: number[] | null;
+  question?: {
+    question_type?: string;
+    is_multipart?: boolean;
+    is_descriptive?: boolean;
+    question_html?: string;
+    choices?: string[] | null;
+    primary_lesson?: string | null;
+  } | null;
+  answer_key?: { answer?: number | null; sub_questions?: Array<{ answer?: number | null }> } | null;
+  answer_synced_at?: string | null;
+  missing?: boolean;
+}
+
+interface ShelfContentData {
+  shelf?: { id?: number; name?: string; account?: string; lernito_id?: string; record_count?: number };
+  records?: ShelfContentRecord[];
+  question_count?: number;
+  answer_key_count?: number;
+  missing_count?: number;
+  questions_ready_at?: string | null;
+  answers_synced_at?: string | null;
+  last_error?: string | null;
+  fetched_this_call?: { questions?: number; answers?: boolean };
+  answers_error?: string | null;
+}
+
+/** Strips HTML tags for compact text previews (never rendered as markup). */
+function stripHtml(html: string): string {
+  // Textarea decodes entities safely (textarea content is never executed).
+  const decoder = document.createElement('textarea');
+  decoder.innerHTML = html;
+  return (decoder.value || html)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function resolvePhase(data: LernitoSyncStatusData | null): SyncPhase {
   if (!data) return 'idle';
   const jobStatus = data.job?.status;
@@ -109,6 +153,10 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [triggering, setTriggering] = useState(false);
   const [retryingAccount, setRetryingAccount] = useState<string | null>(null);
+  const [content, setContent] = useState<ShelfContentData | null>(null);
+  const [contentShelfId, setContentShelfId] = useState<number | null>(null);
+  const [contentLoading, setContentLoading] = useState(false);
+  const [contentRefreshing, setContentRefreshing] = useState(false);
 
   const phase = resolvePhase(status);
   const isBusy = phase === 'running' || phase === 'queued' || triggering;
@@ -226,6 +274,49 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
         }
       } finally {
         setRetryingAccount(null);
+      }
+    },
+    [showToast]
+  );
+
+  const openShelfContent = useCallback(
+    async (shelfId: number) => {
+      setContentShelfId(shelfId);
+      setContent(null);
+      setContentLoading(true);
+      try {
+        const res = await famoApiClient.admin.lernitoShelfContent(shelfId);
+        setContent(res.data as unknown as ShelfContentData);
+      } catch (err) {
+        setContentShelfId(null);
+        if (isApiError(err) && err.isConflict) {
+          showToast('آماده‌سازی محتوای این شلف در جریان است؛ چند لحظه بعد دوباره تلاش کنید', 'warning');
+        } else {
+          showToast((err as Error).message || 'خطا در دریافت محتوای شلف', 'error');
+        }
+      } finally {
+        setContentLoading(false);
+      }
+    },
+    [showToast]
+  );
+
+  const refreshShelf = useCallback(
+    async (shelfId: number) => {
+      setContentRefreshing(true);
+      try {
+        const res = await famoApiClient.admin.refreshLernitoShelfContent(shelfId);
+        setContent(res.data as unknown as ShelfContentData);
+        setContentShelfId(shelfId);
+        showToast('محتوای شلف از لرنیتو به‌روزرسانی شد', 'success');
+      } catch (err) {
+        if (isApiError(err) && err.isConflict) {
+          showToast('آماده‌سازی محتوای این شلف در جریان است؛ چند لحظه بعد دوباره تلاش کنید', 'warning');
+        } else {
+          showToast((err as Error).message || 'خطا در به‌روزرسانی محتوای شلف', 'error');
+        }
+      } finally {
+        setContentRefreshing(false);
       }
     },
     [showToast]
@@ -441,13 +532,16 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
                   <th className="text-right py-2 font-medium">تعداد سوال</th>
                   <th className="text-right py-2 font-medium">وضعیت</th>
                   <th className="text-right py-2 font-medium">آخرین sync</th>
+                  <th className="text-right py-2 font-medium">عملیات</th>
                 </tr>
               </thead>
               <tbody>
                 {shelves.map((shelf) => (
                   <tr
                     key={shelf.id}
-                    className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60"
+                    className={`border-b border-slate-100 last:border-0 hover:bg-slate-50/60 ${
+                      contentShelfId === shelf.id ? 'bg-[#445D84]/5' : ''
+                    }`}
                   >
                     <td className="py-2 font-medium text-slate-700">{shelf.title}</td>
                     <td className="py-2">{shelf.account || '—'}</td>
@@ -458,6 +552,16 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
                       </Badge>
                     </td>
                     <td className="py-2">{formatDateTimeJalali(shelf.last_synced_at)}</td>
+                    <td className="py-2">
+                      <ActionButton
+                        size="xs"
+                        variant="outline"
+                        loading={contentLoading && contentShelfId === shelf.id}
+                        onClick={() => void openShelfContent(shelf.id)}
+                      >
+                        پیش‌نمایش
+                      </ActionButton>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -465,6 +569,110 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
           </div>
         )}
       </div>
+
+      {/* Shelf content preview (lazy per-shelf content from MySQL / Lernito) */}
+      {contentShelfId !== null ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="text-sm font-bold text-slate-700">
+              محتوای شلف: {content?.shelf?.name || '...'}
+              {content?.shelf?.account ? (
+                <span className="text-xs font-normal text-slate-400"> ({content.shelf.account})</span>
+              ) : null}
+            </h2>
+            <div className="flex items-center gap-2">
+              <ActionButton
+                size="xs"
+                variant="outline"
+                icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
+                loading={contentRefreshing}
+                onClick={() => contentShelfId !== null && void refreshShelf(contentShelfId)}
+              >
+                به‌روزرسانی از لرنیتو
+              </ActionButton>
+              <ActionButton
+                size="xs"
+                variant="ghost"
+                onClick={() => {
+                  setContentShelfId(null);
+                  setContent(null);
+                }}
+              >
+                بستن
+              </ActionButton>
+            </div>
+          </div>
+
+          {contentLoading ? (
+            <p className="text-xs text-slate-400 py-6 text-center">در حال آماده‌سازی محتوای شلف...</p>
+          ) : content ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <Badge variant="neutral">
+                  {`سوال: ${toPersianDigits(String(content.question_count ?? 0))}`}
+                </Badge>
+                <Badge variant={(content.answer_key_count ?? 0) > 0 ? 'success' : 'warning'}>
+                  {`کلید: ${toPersianDigits(String(content.answer_key_count ?? 0))}`}
+                </Badge>
+                {(content.missing_count ?? 0) > 0 ? (
+                  <Badge variant="danger">{`گمشده: ${toPersianDigits(String(content.missing_count ?? 0))}`}</Badge>
+                ) : (
+                  <Badge variant="success">کامل</Badge>
+                )}
+                <Badge variant={content.fetched_this_call?.answers ? 'primary' : 'neutral'}>
+                  {content.fetched_this_call?.answers
+                    ? `این درخواست از لرنیتو: ${toPersianDigits(String(content.fetched_this_call?.questions ?? 0))} سوال + پاسخنامه`
+                    : 'این درخواست: بدون تماس با لرنیتو'}
+                </Badge>
+              </div>
+
+              {(content.last_error || content.answers_error) ? (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-800">
+                  {content.answers_error || content.last_error}
+                  {' — '}
+                  برای تلاش مجدد از دکمه‌ی «به‌روزرسانی از لرنیتو» استفاده کنید.
+                </div>
+              ) : null}
+
+              <div className="text-[11px] text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
+                <span>آماده‌سازی سوال‌ها: {formatDateTimeJalali(content.questions_ready_at)}</span>
+                <span>کلید پاسخ: {formatDateTimeJalali(content.answers_synced_at)}</span>
+              </div>
+
+              <div dir="ltr" className="space-y-1.5 max-h-96 overflow-y-auto">
+                {(content.records ?? []).map((rec) => (
+                  <div
+                    key={rec.question_lernito_id}
+                    className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      rec.missing
+                        ? 'border-rose-200 bg-rose-50/60'
+                        : rec.question?.is_descriptive
+                          ? 'border-slate-200 bg-slate-50/60 text-slate-400'
+                          : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <span className="shrink-0 font-bold text-slate-700 tabular-nums w-8">
+                      {toPersianDigits(String(rec.display_number))}
+                    </span>
+                    <span className="min-w-0 flex-1 text-slate-600">
+                      {rec.missing
+                        ? 'سوال در دیتابیس موجود نیست — با «به‌روزرسانی از لرنیتو» دریافت کنید'
+                        : stripHtml(String(rec.question?.question_html ?? '')) || '—'}
+                    </span>
+                    {rec.answer_key && typeof rec.answer_key.answer === 'number' ? (
+                      <span className="shrink-0 text-[10px] text-emerald-700 tabular-nums">
+                        کلید: {toPersianDigits(String(rec.answer_key.answer + 1))}
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 py-6 text-center">محتوایی برای نمایش نیست.</p>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 };

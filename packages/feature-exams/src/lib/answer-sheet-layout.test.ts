@@ -8,8 +8,9 @@ import {
 } from './answer-sheet-layout';
 
 test('chunkQuestionsIntoBlocks splits 55 questions into 5 blocks of 10 and 1 block of 5', () => {
+  // DB positions are 0-based; displayed block numbers must be 1-based.
   const questions = Array.from({ length: 55 }, (_, i) => ({
-    position: i + 1,
+    position: i,
     choice_count: 4,
   }));
 
@@ -57,9 +58,10 @@ test('parseAnswerSheetKey handles Latin/Persian digits bounded by choiceCount, c
 
   assert.deepEqual(parseAnswerSheetKey('ArrowDown', 4, 0, 55), { type: 'move', targetIndex: 1 });
   assert.deepEqual(parseAnswerSheetKey('ArrowUp', 4, 0, 55), { type: 'move', targetIndex: 0 });
-  assert.deepEqual(parseAnswerSheetKey('ArrowLeft', 4, 2, 55), { type: 'move', targetIndex: 12 });
-  assert.deepEqual(parseAnswerSheetKey('ArrowRight', 4, 12, 55), { type: 'move', targetIndex: 2 });
-  // Jump from block 5 row 8 (index 47) left to partial block 6 clamps to last question (index 54)
-  assert.deepEqual(parseAnswerSheetKey('ArrowLeft', 4, 47, 55), { type: 'move', targetIndex: 54 });
+  // Blocks are laid out LTR: ArrowRight -> next block, ArrowLeft -> previous block
+  assert.deepEqual(parseAnswerSheetKey('ArrowRight', 4, 2, 55), { type: 'move', targetIndex: 12 });
+  assert.deepEqual(parseAnswerSheetKey('ArrowLeft', 4, 12, 55), { type: 'move', targetIndex: 2 });
+  // Jump from block 5 row 8 (index 47) right to partial block 6 clamps to last question (index 54)
+  assert.deepEqual(parseAnswerSheetKey('ArrowRight', 4, 47, 55), { type: 'move', targetIndex: 54 });
   assert.equal(parseAnswerSheetKey('Enter', 4, 0, 55), null);
 });
