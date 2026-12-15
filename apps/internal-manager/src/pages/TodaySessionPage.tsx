@@ -11,7 +11,7 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
-import { ActionButton, Badge, toPersianDigits, type ToastType } from '@famo/ui';
+import { ActionButton, Badge, getFieldClass, toPersianDigits, type ToastType } from '@famo/ui';
 import { apiClient } from '../auth';
 import {
   buildTeacherRoster,
@@ -568,11 +568,11 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
 
   if (initializing) {
     return (
-      <div className="space-y-4">
-        <div className="h-24 rounded-2xl bg-slate-200 animate-pulse" />
+      <div className="space-y-6">
+        <div className="h-10 w-56 rounded-xl bg-slate-200 animate-pulse" />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-4 h-72 rounded-2xl bg-slate-200 animate-pulse" />
-          <div className="lg:col-span-8 h-72 rounded-2xl bg-slate-200 animate-pulse" />
+          <div className="lg:col-span-8 h-96 rounded-2xl bg-slate-200 animate-pulse" />
+          <div className="lg:col-span-4 h-96 rounded-2xl bg-slate-200 animate-pulse" />
         </div>
       </div>
     );
@@ -581,33 +581,39 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
   // State 1: Today's session has not started yet
   if (!board) {
     return (
-      <div className="max-w-2xl mx-auto py-6 space-y-6">
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+              <CalendarCheck className="w-6 h-6" aria-hidden="true" />
+              <span>جلسه‌ی امروز</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              {getWeekdayLabelFa(todayWeekday)} • {formatDateJalaliPersian(todayIso)}
+            </p>
+          </div>
+        </div>
+
         {isOffline && (
           <div
             role="alert"
-            className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-semibold"
+            className="flex items-center gap-2.5 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-semibold shadow-xs"
           >
             <WifiOff className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>اتصال اینترنت قطع است. لطفاً اتصال شبکه را بررسی کنید.</span>
           </div>
         )}
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-6">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 sm:p-8 max-w-2xl space-y-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-accent/10 text-accent text-xs font-bold border border-accent/20">
-              <CalendarCheck className="w-4 h-4" aria-hidden="true" />
-              <span>
-                {getWeekdayLabelFa(todayWeekday)} • {formatDateJalaliPersian(todayIso)}
-              </span>
-            </div>
-            <h1 className="text-2xl font-extrabold text-slate-800">جلسه‌ی امروز</h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            <h2 className="text-base font-bold text-slate-800">شروع جلسه‌ی روزانه</h2>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               هنوز جلسه‌ای برای امروز باز نشده است. الگوی حضور مورد نظر را انتخاب کرده و جلسه‌ی
               امروز را آغاز کنید. اگر جلسه قبلاً باز شده باشد، به‌صورت خودکار بازیابی می‌شود.
             </p>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <label
               htmlFor="today-template-select"
               className="block text-xs font-bold text-slate-700"
@@ -618,7 +624,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
               id="today-template-select"
               value={selectedTemplateId}
               onChange={(e) => setSelectedTemplateId(e.target.value)}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-accent"
+              className={getFieldClass(false, 'bg-white')}
             >
               <option value="">الگوی پیش‌فرض سرور برای امروز</option>
               {templates.map((tpl) => (
@@ -661,50 +667,15 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
 
   // State 2: Active (or Closed) Today Session — All 5 Operational Sections
   return (
-    <div className="space-y-5">
-      {/* Offline Banner */}
-      {isOffline && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900"
-        >
-          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
-            <WifiOff className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
-            <span>
-              آفلاین هستید — به‌روزرسانی خودکار متوقف شده است. به محض اتصال مجدد، اطلاعات کامل
-              بارگذاری می‌شود.
-            </span>
-          </div>
-          <ActionButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void fetchFullBoard(board.session.id)}
-            className="px-3 py-1.5 text-xs"
-          >
-            تلاش مجدد
-          </ActionButton>
-        </div>
-      )}
-
-      {/* Closed Banner */}
-      {isSessionClosed && (
-        <div
-          role="status"
-          className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-slate-100 border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold"
-        >
-          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>
-            جلسه‌ی امروز بسته شده است. جدول و وضعیت‌ها فقط به‌صورت خواندنی نمایش داده می‌شوند.
-          </span>
-        </div>
-      )}
-
-      {/* Top Header & Live Sync Controls */}
-      <header className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-800">جلسه‌ی امروز</h1>
+    <div id="page-today-session" className="space-y-6">
+      {/* Top Page Header & Live Sync Controls (Admin pattern) */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+              <CalendarCheck className="w-6 h-6" aria-hidden="true" />
+              <span>جلسه‌ی امروز</span>
+            </h1>
             {isSessionClosed ? (
               <Badge variant="neutral" size="sm">
                 <Lock className="w-3.5 h-3.5" aria-hidden="true" />
@@ -741,7 +712,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <ActionButton
             type="button"
             variant="secondary"
@@ -754,12 +725,50 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
                 aria-hidden="true"
               />
             }
-            className="px-3.5 py-2 text-xs"
+            className="px-3.5 py-2.5 text-xs"
           >
             به‌روزرسانی دستی
           </ActionButton>
         </div>
-      </header>
+      </div>
+
+      {/* Offline Banner */}
+      {isOffline && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 shadow-xs"
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
+            <WifiOff className="w-5 h-5 text-amber-600 shrink-0" aria-hidden="true" />
+            <span>
+              آفلاین هستید — به‌روزرسانی خودکار متوقف شده است. به محض اتصال مجدد، اطلاعات کامل
+              بارگذاری می‌شود.
+            </span>
+          </div>
+          <ActionButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void fetchFullBoard(board.session.id)}
+            className="px-3 py-1.5 text-xs"
+          >
+            تلاش مجدد
+          </ActionButton>
+        </div>
+      )}
+
+      {/* Closed Banner */}
+      {isSessionClosed && (
+        <div
+          role="status"
+          className="flex items-center gap-2.5 p-4 rounded-2xl bg-slate-100 border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold"
+        >
+          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>
+            جلسه‌ی امروز بسته شده است. جدول و وضعیت‌ها فقط به‌صورت خواندنی نمایش داده می‌شوند.
+          </span>
+        </div>
+      )}
 
       {/* Primary Operational Grid:
           1. Referral Matrix FIRST & LARGEST (desktop 8/12, full-width first on tablet/mobile)

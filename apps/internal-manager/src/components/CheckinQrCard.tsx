@@ -174,7 +174,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
         <div className="w-full max-w-xs space-y-1.5">
           <div className="flex items-center justify-between text-xs text-slate-600">
             <span className="inline-flex items-center gap-1 font-medium">
-              <Clock className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
+              <Clock className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
               <span>اعتبار کد فعلی</span>
             </span>
             <span className="font-bold tabular-nums text-slate-800">
@@ -183,7 +183,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
           </div>
           <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
             <div
-              className="h-full bg-accent transition-[width] duration-700 ease-linear rounded-full"
+              className="h-full bg-[#445D84] transition-[width] duration-700 ease-linear rounded-full"
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -197,7 +197,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
       <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex flex-col justify-between gap-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <QrCode className="w-5 h-5 text-accent" aria-hidden="true" />
+            <QrCode className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
             <h2 className="text-base font-bold text-slate-800">QR ورود مدرسین</h2>
           </div>
           <div className="flex items-center gap-1.5">
@@ -249,8 +249,8 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
         >
           <div className="w-full max-w-3xl flex items-center justify-between gap-4">
             <div>
-              <h2 className="text-xl sm:text-2xl font-extrabold text-slate-800 flex items-center gap-2">
-                <QrCode className="w-6 h-6 text-accent" aria-hidden="true" />
+              <h2 className="text-xl sm:text-2xl font-bold text-[#445D84] flex items-center gap-2">
+                <QrCode className="w-6 h-6 text-[#445D84]" aria-hidden="true" />
                 <span>اسکن ورود مدرسین</span>
               </h2>
               <p className="text-sm text-slate-500 mt-1">

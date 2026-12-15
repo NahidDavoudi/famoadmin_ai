@@ -15,6 +15,7 @@ import { triggerScopedPrint } from '@famo/feature-core';
 import {
   buildAuditDiffEntries,
   canManageTuitionAdmin,
+  canViewTuitionAuditLog,
   translateTuitionError,
   TUITION_ACTION_LABELS,
   validateTuitionTermEditForm,
@@ -58,6 +59,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
 }) => {
   const API = useFeatureApi();
   const isAdmin = canManageTuitionAdmin(userRole);
+  const canSeeAuditLog = canViewTuitionAuditLog(userRole);
 
   const [details, setDetails] = useState<TuitionTermDetails | null>(initialDetails);
   const [loading, setLoading] = useState(false);
@@ -103,7 +105,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
 
   const loadTermAudit = useCallback(
     async (id: number) => {
-      if (!isAdmin) return;
+      if (!canSeeAuditLog) return;
       setAuditLoading(true);
       try {
         const res = await API.getTuitionAuditLog({
@@ -119,7 +121,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
         setAuditLoading(false);
       }
     },
-    [isAdmin]
+    [canSeeAuditLog]
   );
 
   useEffect(() => {
@@ -128,14 +130,14 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
       setReversingPayment(null);
       setCancelConfirmOpen(false);
       loadDetails(termId);
-      if (isAdmin) {
+      if (canSeeAuditLog) {
         loadTermAudit(termId);
       }
     } else {
       setDetails(null);
       setAuditLogs([]);
     }
-  }, [isOpen, termId, refreshKey, isAdmin, loadDetails, loadTermAudit]);
+  }, [isOpen, termId, refreshKey, canSeeAuditLog, loadDetails, loadTermAudit]);
 
   const openTermEditor = () => {
     if (!details) return;
@@ -178,7 +180,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
       showToast('تغییرات ترم با موفقیت ذخیره شد', 'success');
       setIsEditingTerm(false);
       await loadDetails(details.id);
-      if (isAdmin) await loadTermAudit(details.id);
+      if (canSeeAuditLog) await loadTermAudit(details.id);
       await onChanged();
     } catch (err) {
       const msg = translateTuitionError(err, 'خطا در ویرایش ترم');
@@ -204,7 +206,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
       setReversingPayment(null);
       setReverseReason('');
       await loadDetails(details.id);
-      if (isAdmin) await loadTermAudit(details.id);
+      if (canSeeAuditLog) await loadTermAudit(details.id);
       await onChanged();
     } catch (err) {
       showToast(translateTuitionError(err, 'خطا در ابطال پرداخت'), 'error');
@@ -227,7 +229,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
       setCancelConfirmOpen(false);
       setCancelReason('');
       await loadDetails(details.id);
-      if (isAdmin) await loadTermAudit(details.id);
+      if (canSeeAuditLog) await loadTermAudit(details.id);
       await onChanged();
     } catch (err) {
       showToast(translateTuitionError(err, 'خطا در لغو ترم'), 'error');
@@ -637,7 +639,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
             </div>
 
             {/* Admin-only Term Audit Log */}
-            {isAdmin && (
+            {canSeeAuditLog && (
               <div className="space-y-2.5">
                 <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-1.5">
                   <History className="w-4 h-4 text-[#445D84]" />

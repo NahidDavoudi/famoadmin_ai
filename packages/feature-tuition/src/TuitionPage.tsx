@@ -21,6 +21,7 @@ import { formatToman } from '@famo/feature-core';
 import {
   canAccessTuition,
   canManageTuitionAdmin,
+  canViewTuitionAuditLog,
   translateTuitionError,
   TUITION_SETTLEMENT_LABELS,
   TUITION_TERM_STATUS_LABELS,
@@ -102,6 +103,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
   const hasAccess = canAccessTuition(userRole);
   const isAdmin = canManageTuitionAdmin(userRole);
   const canSeeSuggestions = canViewTuitionSuggestions(userRole);
+  const canSeeAuditLog = canViewTuitionAuditLog(userRole);
 
   const [subTab, setSubTab] = useState<TuitionSubTab>(getInitialSubTabFromUrl);
 
@@ -144,13 +146,16 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
     window.history.replaceState(window.history.state, '', nextUrl);
   }, []);
 
-  // Ensure non-admin never stays on admin-only audit tab once auth resolves
+  // Ensure unauthorized roles never stay on restricted tabs once auth resolves
   useEffect(() => {
-    if (authLoaded && !isAdmin && subTab === 'audit') {
+    if (authLoaded && !canSeeAuditLog && subTab === 'audit') {
+      setSubTab('terms');
+      syncSubTabUrl('terms');
+    } else if (authLoaded && !canSeeSuggestions && subTab === 'suggestions') {
       setSubTab('terms');
       syncSubTabUrl('terms');
     }
-  }, [authLoaded, isAdmin, subTab, syncSubTabUrl]);
+  }, [authLoaded, canSeeAuditLog, canSeeSuggestions, subTab, syncSubTabUrl]);
 
   const buildCurrentFilters = useCallback(
     (override?: {
@@ -295,7 +300,8 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
   }, [authLoaded, hasAccess, subTab]);
 
   const handleSelectSubTab = (next: TuitionSubTab) => {
-    if (next === 'audit' && !isAdmin) return;
+    if (next === 'audit' && !canSeeAuditLog) return;
+    if (next === 'suggestions' && !canSeeSuggestions) return;
     setSubTab(next);
     syncSubTabUrl(next);
   };
@@ -573,7 +579,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                 <span>تخصیص ترم جدید</span>
               </button>
             )}
-            {isAdmin && (
+            {canSeeAuditLog && (
               <button
                 type="button"
                 role="tab"
@@ -950,8 +956,8 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
         />
       )}
 
-      {/* Sub-tab 3: Admin Audit Log */}
-      {subTab === 'audit' && isAdmin && <TuitionAuditLogTab showToast={showToast} />}
+      {/* Sub-tab 3: Admin-only Audit Log */}
+      {subTab === 'audit' && canSeeAuditLog && <TuitionAuditLogTab showToast={showToast} />}
 
       {/* Modals */}
       <TuitionRecordPaymentModal

@@ -7,7 +7,7 @@ import {
   Users,
   Plus,
 } from 'lucide-react';
-import { ActionButton, Badge, Modal, toPersianDigits } from '@famo/ui';
+import { ActionButton, Badge, getFieldClass, Modal, toPersianDigits } from '@famo/ui';
 import {
   formatTimePersian,
   type CatalogInstructor,
@@ -73,7 +73,7 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
     <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Users className="w-5 h-5 text-accent" aria-hidden="true" />
+          <Users className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
           <h2 className="text-base font-bold text-slate-800">وضعیت ورود مدرسین امروز</h2>
         </div>
         <div className="flex items-center gap-2">
@@ -101,7 +101,7 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
             aria-label="انتخاب مدرس برای ثبت ورود دستی"
             value={selectedOtherId}
             onChange={(e) => setSelectedOtherId(e.target.value)}
-            className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-accent"
+            className={getFieldClass(false, 'flex-1 py-2 text-xs font-medium bg-white')}
           >
             <option value="">انتخاب مدرس خارج از لیست کلاس‌ها...</option>
             {extraInstructors.map((inst) => (
@@ -129,8 +129,13 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
       )}
 
       {roster.length === 0 ? (
-        <div className="py-8 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
-          هنوز مدرسی به ستون کلاس‌های امروز اختصاص داده نشده است.
+        <div className="py-8 px-4 text-center rounded-xl border border-dashed border-slate-200 space-y-2">
+          <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <Users className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <p className="text-xs text-slate-500">
+            هنوز مدرسی به ستون کلاس‌های امروز اختصاص داده نشده است.
+          </p>
         </div>
       ) : (
         <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl max-h-72 overflow-y-auto">
@@ -258,7 +263,7 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
               placeholder="مثال: مشکل دوربین گوشی مدرس یا عدم دسترسی به اینترنت"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-accent"
+              className={getFieldClass(false, 'resize-none')}
             />
           </div>
         </form>

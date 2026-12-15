@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { DoorOpen, Plus, Search, UserPlus } from 'lucide-react';
-import { ActionButton, Modal, toPersianDigits } from '@famo/ui';
+import { ActionButton, getFieldClass, Modal, toPersianDigits } from '@famo/ui';
 import {
   ACADEMIC_FIELD_ORDER,
   type CatalogClassroom,
@@ -91,7 +91,7 @@ export const AddSessionStudentModal: React.FC<AddSessionStudentModalProps> = ({
             placeholder="جستجوی نام، شماره موبایل، کد ملی یا رشته..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full pr-9 pl-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-accent"
+            className={getFieldClass(false, 'pr-9 pl-3')}
           />
         </div>
 
@@ -235,7 +235,7 @@ export const AddSessionClassroomModal: React.FC<AddSessionClassroomModalProps> =
               setSelectedField(e.target.value);
               setSelectedClassroomId('');
             }}
-            className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-accent"
+            className={getFieldClass(false, 'bg-white')}
           >
             {ACADEMIC_FIELD_ORDER.map((f) => (
               <option key={f} value={f}>
@@ -256,7 +256,7 @@ export const AddSessionClassroomModal: React.FC<AddSessionClassroomModalProps> =
             id="add-classroom-select"
             value={selectedClassroomId}
             onChange={(e) => setSelectedClassroomId(e.target.value)}
-            className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-accent"
+            className={getFieldClass(false, 'bg-white')}
           >
             <option value="">انتخاب کلاس فعال...</option>
             {availableClassrooms.map((cls) => (
