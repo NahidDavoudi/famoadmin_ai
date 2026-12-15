@@ -31,7 +31,7 @@ test('NAV_GROUPS defines the 7 groups in exact order and excludes analytics/blog
   ]);
 
   assert.equal(NAV_GROUPS.length, 7);
-  assert.equal(VALID_PAGE_IDS.length, 18);
+  assert.equal(VALID_PAGE_IDS.length, 19);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('analytics'), false);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('blog-editor'), false);
 
@@ -44,7 +44,7 @@ test('NAV_GROUPS defines the 7 groups in exact order and excludes analytics/blog
       { id: 'exams', tabs: ['exams', 'exam_entry', 'files'] },
       { id: 'daily-ops', tabs: ['appointments', 'session_templates'] },
       { id: 'site-content', tabs: ['admissions', 'testimonials', 'blog'] },
-      { id: 'monitoring', tabs: ['activity_logs', 'teacher_checkins', 'reports'] },
+      { id: 'monitoring', tabs: ['activity_logs', 'teacher_checkins', 'lernito_sync', 'reports'] },
     ]
   );
 });
@@ -69,12 +69,12 @@ test('LEGACY_TAB_MAP redirects every legacy ?tab=<old> URL via replaceState targ
     ['blog-editor', 'site-content', 'blog'],
     ['activity_logs', 'monitoring', 'activity_logs'],
     ['teacher_checkins', 'monitoring', 'teacher_checkins'],
+    ['lernito_sync', 'monitoring', 'lernito_sync'],
     ['reports', 'monitoring', 'reports'],
     ['analytics', 'overview', 'overview'],
   ];
 
   assert.equal(Object.keys(LEGACY_TAB_MAP).length, expectedMappings.length);
-
   for (const [legacyTab, expectedGroup, expectedSection] of expectedMappings) {
     const resolved = resolveRouteFromSearch(
       `?tab=${legacyTab}&sort=name&order=asc&page=3&view=students&subtab=audit&exam_date=2026-10-01&week_date=2026-10-03`
