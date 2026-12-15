@@ -352,7 +352,9 @@ export default function App() {
           authLoaded={authLoaded}
         />
       )}
-      {currentPage === 'appointments' && <AppointmentsPage showToast={showToast} />}
+      {currentPage === 'appointments' && (
+        <AppointmentsPage showToast={showToast} userRole={userRole} />
+      )}
       {currentPage === 'courses' && (
         <CoursesPage showToast={showToast} userRole={userRole} />
       )}

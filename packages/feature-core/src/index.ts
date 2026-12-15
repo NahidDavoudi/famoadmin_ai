@@ -13,4 +13,10 @@ export * from './lib/form-validation';
 export * from './lib/subscriptions';
 export * from './lib/assignments';
 export * from './lib/exam-math';
+export * from './lib/parent-contacts';
+export {
+  StudentParentContactsModal,
+  type StudentParentContactsModalProps,
+  type ParentContactStudentTarget,
+} from './components/StudentParentContactsModal';
 export { formatActivityJalaliDateTime } from './lib/date-format';

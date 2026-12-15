@@ -61,6 +61,7 @@ import type {
   TuitionTermDetails,
   TuitionTermSuggestion,
   UpdateExamResultRequest,
+  UpdateParentContactRequest,
   UpdateTuitionTermRequest,
   UpsertAppointmentRequest,
 } from './types';
@@ -334,6 +335,11 @@ export interface FeatureApiAdapter {
   createParentContact(
     studentId: number,
     payload: CreateParentContactRequest
+  ): Promise<ApiEnvelope<ParentContactRecord>>;
+  updateParentContact(
+    studentId: number,
+    contactId: number,
+    payload: UpdateParentContactRequest
   ): Promise<ApiEnvelope<ParentContactRecord>>;
   deleteParentContact(studentId: number, contactId: number): Promise<ApiEnvelope<null>>;
 

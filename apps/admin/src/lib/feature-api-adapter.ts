@@ -153,6 +153,8 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
   deleteAppointment: (id) => API.deleteAppointment(id),
   getParentContacts: (studentId) => API.getParentContacts(studentId),
   createParentContact: (studentId, payload) => API.createParentContact(studentId, payload),
+  updateParentContact: (studentId, contactId, payload) =>
+    API.updateParentContact(studentId, contactId, payload),
   deleteParentContact: (studentId, contactId) => API.deleteParentContact(studentId, contactId),
 
   // Session Templates (الگوهای حضور پنجشنبه و جمعه)

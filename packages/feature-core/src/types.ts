@@ -47,6 +47,10 @@ export interface Student {
   status?: number; // 1 = active, 0 = inactive (per openapi.yaml)
   is_active?: number; // legacy alias
   user_id?: number | null;
+  parent_contacts_count?: number | null;
+  has_parent_contact?: boolean | number | null;
+  primary_parent_name?: string | null;
+  primary_parent_phone?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -976,6 +980,8 @@ export interface ParentContactRecord {
   parent_name: string;
   relationship: ParentRelationship;
   phone: string;
+  secondary_phone?: string | null;
+  notes?: string | null;
   is_primary: boolean | number;
   created_at?: string;
   updated_at?: string;
@@ -985,6 +991,8 @@ export interface CreateParentContactRequest {
   parent_name: string;
   relationship: ParentRelationship;
   phone: string;
+  secondary_phone?: string | null;
+  notes?: string | null;
   is_primary?: boolean;
 }
 
@@ -992,6 +1000,8 @@ export interface UpdateParentContactRequest {
   parent_name?: string;
   relationship?: ParentRelationship;
   phone?: string;
+  secondary_phone?: string | null;
+  notes?: string | null;
   is_primary?: boolean;
 }
 

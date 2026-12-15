@@ -130,6 +130,23 @@ export function canManageStudentAssignment(role?: UserRole | string | null): boo
   return r === 'admin' || r === 'supporter';
 }
 
+/**
+ * View parent/guardian contact numbers — restricted strictly to ops roles
+ * (`admin`, `internal_manager`, `supporter`). Never exposed to `teacher` or `student`.
+ */
+export function canViewParentContacts(role?: UserRole | string | null): boolean {
+  const r = normalizeRole(role);
+  return r === 'admin' || r === 'internal_manager' || r === 'supporter';
+}
+
+/**
+ * Add, edit, or delete parent/guardian contacts — matches student management ops roles
+ * (`admin`, `internal_manager`, `supporter`).
+ */
+export function canManageParentContacts(role?: UserRole | string | null): boolean {
+  return canCreateOrEditStudent(role);
+}
+
 /* ── Exams & Exam Files (آزمون‌ها و فایل‌های آزمون) ──────────────────────── */
 
 /** Enter new exam results and edit existing scores. */

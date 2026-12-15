@@ -5,6 +5,7 @@ import {
   safeTrim,
   type SubjectDraft,
 } from './exam-math';
+import { normalizeIranMobile } from './parent-contacts';
 
 export type FieldErrors<T extends string = string> = Partial<Record<T, string>>;
 
@@ -380,7 +381,8 @@ export function validateParentContactForm(
 ): FieldErrors<'parent_name' | 'phone'> {
   const errors: FieldErrors<'parent_name' | 'phone'> = {};
   const nameStr = safeTrim(input.parent_name);
-  const phoneStr = safeTrim(input.phone);
+  const rawPhone = safeTrim(input.phone);
+  const normalizedPhone = normalizeIranMobile(rawPhone);
 
   if (!nameStr) {
     errors.parent_name = 'نام ولی الزامی است';
@@ -388,9 +390,9 @@ export function validateParentContactForm(
     errors.parent_name = 'نام ولی باید حداقل ۲ کاراکتر باشد';
   }
 
-  if (!phoneStr) {
+  if (!normalizedPhone) {
     errors.phone = 'شماره موبایل ولی الزامی است';
-  } else if (!/^09\d{9}$/.test(phoneStr)) {
+  } else if (!/^09\d{9}$/.test(normalizedPhone)) {
     errors.phone = 'شماره موبایل باید ۱۱ رقم و با 09 شروع شود';
   }
 

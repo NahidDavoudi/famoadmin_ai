@@ -40,13 +40,13 @@ import type {
   AppointmentSortKey,
   AppointmentStatus,
   ParentContactRecord,
-  ParentRelationship,
   SortOrder,
   WeeklySessionInfo,
   ToastType,
   Student,
+  UserRole,
 } from '@famo/feature-core';
-import { useFeatureApi } from '@famo/feature-core';
+import { useFeatureApi, StudentParentContactsModal } from '@famo/feature-core';
 import { JalaliDatePicker, DataTable, type Column, ActionButton, FieldError } from '@famo/ui';
 import { useTableSort, type TableSortConfig, type TableSortState } from '@famo/ui';
 import {
@@ -56,7 +56,6 @@ import {
   JALALI_WEEKDAYS,
 } from '@famo/ui';
 import {
-  validateParentContactForm,
   validateWeekSessionForm,
   hasErrors,
   type FieldErrors,
@@ -71,6 +70,7 @@ import {
 export interface AppointmentsPageProps {
   showToast: (message: string, type?: ToastType) => void;
   extraTabs?: readonly AppointmentsExtraTab[];
+  userRole?: UserRole | null;
 }
 
 export type AppointmentMainTab = 'appointments' | 'list' | (string & {});
@@ -123,13 +123,6 @@ type SpreadsheetField = 'تجربی' | 'ریاضی' | 'انسانی';
 
 const ACADEMIC_FIELDS: SpreadsheetField[] = ['تجربی', 'ریاضی', 'انسانی'];
 
-const RELATIONSHIP_LABELS: Record<ParentRelationship, string> = {
-  father: 'پدر',
-  mother: 'مادر',
-  guardian: 'قیم قانونی',
-  other: 'سایر بستگان',
-};
-
 const MOBILE_INPUT_CLASS = (hasError: boolean) =>
   `w-full min-h-[48px] h-12 px-3.5 py-2.5 rounded-xl border-2 text-base transition-colors focus:outline-none ${
     hasError
@@ -177,6 +170,7 @@ function buildWeekSession(
 export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
   showToast,
   extraTabs = [],
+  userRole = null,
 }) => {
   const API = useFeatureApi();
   const todayIso = useMemo(() => getTodayGregorianIso(), []);
@@ -234,22 +228,6 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
   // Parent Contacts Modal State (/api/v1/students/{studentId}/parent-contacts)
   const [contactModalStudent, setContactModalStudent] =
     useState<AppointmentSmsPreviewItem | null>(null);
-  const [isLoadingContacts, setIsLoadingContacts] = useState<boolean>(false);
-  const [contactForm, setContactForm] = useState<{
-    parent_name: string;
-    relationship: ParentRelationship;
-    phone: string;
-    is_primary: boolean;
-  }>({
-    parent_name: '',
-    relationship: 'father',
-    phone: '',
-    is_primary: true,
-  });
-  const [contactErrors, setContactErrors] = useState<
-    FieldErrors<'parent_name' | 'phone'>
-  >({});
-  const [isSavingContact, setIsSavingContact] = useState<boolean>(false);
 
   // New Week Session Modal State
   const [isNewWeekModalOpen, setIsNewWeekModalOpen] = useState<boolean>(false);
@@ -951,92 +929,9 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
     }
   };
 
-  // Parent Contacts Modal Handlers (/api/v1/students/{studentId}/parent-contacts)
-  const openParentContactsModal = async (item: AppointmentSmsPreviewItem) => {
+  // Parent Contacts Modal Handler (shared single source of truth via StudentParentContactsModal)
+  const openParentContactsModal = (item: AppointmentSmsPreviewItem) => {
     setContactModalStudent(item);
-    setContactForm({
-      parent_name: item.parent_name || '',
-      relationship: 'father',
-      phone: '',
-      is_primary: true,
-    });
-    setContactErrors({});
-    setIsLoadingContacts(true);
-    try {
-      const res = await API.getParentContacts(item.student_id);
-      setParentContactsMap((prev) => ({
-        ...prev,
-        [item.student_id]: res.data || [],
-      }));
-    } catch (err) {
-      showToast(
-        (err as Error)?.message || 'خطا در دریافت شماره‌های تماس والدین',
-        'error'
-      );
-    } finally {
-      setIsLoadingContacts(false);
-    }
-  };
-
-  const handleAddParentContact = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!contactModalStudent) return;
-
-    const errors = validateParentContactForm({
-      parent_name: contactForm.parent_name,
-      phone: contactForm.phone,
-    });
-    setContactErrors(errors);
-    if (hasErrors(errors)) return;
-
-    const studentId = contactModalStudent.student_id;
-    setIsSavingContact(true);
-    try {
-      await API.createParentContact(studentId, {
-        parent_name: contactForm.parent_name.trim(),
-        relationship: contactForm.relationship,
-        phone: contactForm.phone.trim(),
-        is_primary: contactForm.is_primary,
-      });
-
-      const updatedContactsRes = await API.getParentContacts(studentId);
-      setParentContactsMap((prev) => ({
-        ...prev,
-        [studentId]: updatedContactsRes.data || [],
-      }));
-      await fetchWeekData(currentWeek.week_date, false);
-
-      setContactForm({
-        parent_name: '',
-        relationship: 'father',
-        phone: '',
-        is_primary: false,
-      });
-      setContactErrors({});
-      showToast('شماره تماس ولی ثبت شد', 'success');
-    } catch (err) {
-      showToast((err as Error)?.message || 'خطا در ثبت شماره تماس ولی', 'error');
-    } finally {
-      setIsSavingContact(false);
-    }
-  };
-
-  const handleDeleteParentContact = async (contactId: number) => {
-    if (!contactModalStudent) return;
-    const studentId = contactModalStudent.student_id;
-
-    try {
-      await API.deleteParentContact(studentId, contactId);
-      const updatedContactsRes = await API.getParentContacts(studentId);
-      setParentContactsMap((prev) => ({
-        ...prev,
-        [studentId]: updatedContactsRes.data || [],
-      }));
-      await fetchWeekData(currentWeek.week_date, false);
-      showToast('شماره تماس ولی حذف شد', 'info');
-    } catch (err) {
-      showToast((err as Error)?.message || 'خطا در حذف شماره تماس ولی', 'error');
-    }
   };
 
   const handleCreateNewWeek = (e: React.FormEvent) => {
@@ -1922,195 +1817,31 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
         extraTabs.find((t) => t.id === activeTab)?.render({ items, showToast }) ?? null
       )}
 
-      {/* Parent Contacts CRUD Bottom-Sheet Modal */}
-      {contactModalStudent && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`مدیریت شماره‌های والدین ${contactModalStudent.student_name}`}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setContactModalStudent(null);
-          }}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div className="w-full sm:max-w-md max-h-[90vh] bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2 shrink-0">
-              <h3 className="text-base font-bold text-slate-800 truncate">
-                شماره والدین: {contactModalStudent.student_name}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setContactModalStudent(null)}
-                aria-label="بستن"
-                className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center bg-slate-100 text-slate-500 hover:bg-rose-100 hover:text-rose-600 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-4">
-              {isLoadingContacts ? (
-                <div className="p-4 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-                  <RefreshCw className="w-4 h-4 animate-spin text-[#445D84]" />
-                  <span>در حال دریافت شماره‌ها...</span>
-                </div>
-              ) : (parentContactsMap[contactModalStudent.student_id] || []).length >
-                0 ? (
-                <div className="space-y-2">
-                  {(parentContactsMap[contactModalStudent.student_id] || []).map(
-                    (c) => (
-                      <div
-                        key={c.id}
-                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between text-xs"
-                      >
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-800">
-                              {c.parent_name}
-                            </span>
-                            <span className="px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 text-[10px] font-bold">
-                              {RELATIONSHIP_LABELS[c.relationship]}
-                            </span>
-                            {Boolean(c.is_primary) && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
-                                <Star className="w-3 h-3 fill-emerald-600" />
-                                اصلی
-                              </span>
-                            )}
-                          </div>
-                          <div dir="ltr" className="font-mono text-slate-600 text-end">
-                            {toPersianDigits(c.phone)}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteParentContact(c.id)}
-                          aria-label="حذف شماره ولی"
-                          className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    )
-                  )}
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-xl border border-dashed border-orange-200 bg-orange-50/50 text-orange-700 text-xs text-center">
-                  هیچ شماره‌ای برای والدین ثبت نشده است.
-                </div>
-              )}
-
-              <form
-                noValidate
-                onSubmit={handleAddParentContact}
-                className="space-y-3.5 pt-3 border-t border-slate-200/80"
-              >
-                <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <UserPlus className="w-4 h-4 text-[#445D84]" />
-                  افزودن شماره جدید ولی
-                </h4>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    نام و نام خانوادگی ولی *
-                  </label>
-                  <input
-                    type="text"
-                    value={contactForm.parent_name}
-                    onChange={(e) => {
-                      setContactForm((prev) => ({
-                        ...prev,
-                        parent_name: e.target.value,
-                      }));
-                      if (contactErrors.parent_name) {
-                        setContactErrors((prev) => ({
-                          ...prev,
-                          parent_name: undefined,
-                        }));
-                      }
-                    }}
-                    placeholder="مثال: حسین محمدی"
-                    className={MOBILE_INPUT_CLASS(Boolean(contactErrors.parent_name))}
-                  />
-                  <FieldError message={contactErrors.parent_name} />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    نسبت با دانش‌آموز
-                  </label>
-                  <select
-                    value={contactForm.relationship}
-                    onChange={(e) =>
-                      setContactForm((prev) => ({
-                        ...prev,
-                        relationship: e.target.value as ParentRelationship,
-                      }))
-                    }
-                    className={MOBILE_INPUT_CLASS(false)}
-                  >
-                    <option value="father">پدر</option>
-                    <option value="mother">مادر</option>
-                    <option value="guardian">قیم قانونی</option>
-                    <option value="other">سایر بستگان</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    شماره موبایل ولی (۱۱ رقمی) *
-                  </label>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    value={contactForm.phone}
-                    onChange={(e) => {
-                      setContactForm((prev) => ({ ...prev, phone: e.target.value }));
-                      if (contactErrors.phone) {
-                        setContactErrors((prev) => ({ ...prev, phone: undefined }));
-                      }
-                    }}
-                    placeholder="09123456789"
-                    className={MOBILE_INPUT_CLASS(Boolean(contactErrors.phone))}
-                  />
-                  <FieldError message={contactErrors.phone} />
-                </div>
-
-                <label className="min-h-[44px] inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={contactForm.is_primary}
-                    onChange={(e) =>
-                      setContactForm((prev) => ({
-                        ...prev,
-                        is_primary: e.target.checked,
-                      }))
-                    }
-                    className="w-5 h-5 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
-                  />
-                  شماره اصلی گیرنده پیامک
-                </label>
-
-                <div className="sticky bottom-0 bg-white pt-3 pb-1 border-t border-slate-100">
-                  <button
-                    type="submit"
-                    disabled={isSavingContact}
-                    className="w-full min-h-[48px] h-12 rounded-xl bg-[#445D84] hover:bg-[#344868] text-white font-bold text-base inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    {isSavingContact ? (
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4" />
-                    )}
-                    <span>ذخیره شماره ولی</span>
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Shared Parent Contacts CRUD Modal (single source of truth with StudentsPage) */}
+      <StudentParentContactsModal
+        student={
+          contactModalStudent
+            ? {
+                id: contactModalStudent.student_id,
+                name: contactModalStudent.student_name,
+                grade: contactModalStudent.grade,
+                field: contactModalStudent.field,
+              }
+            : null
+        }
+        isOpen={Boolean(contactModalStudent)}
+        onClose={() => setContactModalStudent(null)}
+        showToast={showToast}
+        userRole={userRole}
+        initialParentName={contactModalStudent?.parent_name || ''}
+        onContactsChanged={(studentId, contacts) => {
+          setParentContactsMap((prev) => ({
+            ...prev,
+            [studentId]: contacts,
+          }));
+          void fetchWeekData(currentWeek.week_date, false);
+        }}
+      />
 
       {/* SMS Log Slide-Over / Bottom Sheet Drawer */}
       {isLogDrawerOpen && (

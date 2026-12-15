@@ -6,10 +6,11 @@ import {
 } from '@famo/feature-appointments';
 import { toPersianDigits } from '@famo/ui';
 import { RemedialTabPanel } from '../components/RemedialTabPanel';
-import type { ToastType } from '../types';
+import type { ToastType, UserRole } from '../types';
 
 interface AdminAppointmentsPageProps {
   showToast: (message: string, type?: ToastType) => void;
+  userRole?: UserRole | null;
 }
 
 /**
@@ -17,7 +18,10 @@ interface AdminAppointmentsPageProps {
  * - Sheet & List tabs come from `@famo/feature-appointments`
  * - Legacy Remedial tab stays admin-only via `RemedialTabPanel` (excluded from shared package)
  */
-export const AppointmentsPage: React.FC<AdminAppointmentsPageProps> = ({ showToast }) => {
+export const AppointmentsPage: React.FC<AdminAppointmentsPageProps> = ({
+  showToast,
+  userRole = null,
+}) => {
   const [remedialClassCount, setRemedialClassCount] = useState<number>(0);
 
   const extraTabs = useMemo<AppointmentsExtraTab[]>(
@@ -38,7 +42,13 @@ export const AppointmentsPage: React.FC<AdminAppointmentsPageProps> = ({ showToa
     [remedialClassCount, showToast]
   );
 
-  return <SharedAppointmentsPage showToast={showToast} extraTabs={extraTabs} />;
+  return (
+    <SharedAppointmentsPage
+      showToast={showToast}
+      extraTabs={extraTabs}
+      userRole={userRole}
+    />
+  );
 };
 
 export default AppointmentsPage;

@@ -625,6 +625,11 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     return toEnvelope(res, res.data as unknown as ParentContactRecord);
   },
 
+  async updateParentContact(studentId, contactId, payload) {
+    const res = await apiClient.students.updateParentContact(studentId, contactId, payload as never);
+    return toEnvelope(res, res.data as unknown as ParentContactRecord);
+  },
+
   async deleteParentContact(studentId, contactId) {
     const res = await apiClient.students.deleteParentContact(studentId, contactId);
     return toEnvelope(res, null);

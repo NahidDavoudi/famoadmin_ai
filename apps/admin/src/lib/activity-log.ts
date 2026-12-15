@@ -363,27 +363,33 @@ export function describeApiMutation(
     };
   }
 
-  // 2. Students & Parent Contacts
+  // 2. Students & Parent Contacts (privacy: never write raw phone numbers to logs)
   if (cleanPath.includes('/parent-contacts')) {
-    const parentName = safeTrim(body.parent_name || body.full_name);
-    const phone = safeTrim(body.phone || body.mobile);
     if (method === 'DELETE') {
       return {
         action_type: 'delete',
         category: 'students',
         category_label: CATEGORY_LABELS.students,
-        title: 'حذف شماره تماس ولی',
+        title: 'حذف اطلاعات تماس ولی',
         description: `اطلاعات تماس ولی (${cleanPath}) حذف شد`,
         method,
         endpoint: cleanPath,
       };
     }
+    const changedFields: string[] = [];
+    if (safeTrim(body.parent_name || body.full_name)) changedFields.push('نام ولی');
+    if (safeTrim(body.relationship)) changedFields.push('نسبت');
+    if (safeTrim(body.phone || body.mobile)) changedFields.push('شماره موبایل');
+    if (body.secondary_phone !== undefined) changedFields.push('شماره دوم');
+    if (body.notes !== undefined) changedFields.push('توضیح');
+    if (body.is_primary !== undefined) changedFields.push('تماس اصلی');
+    const fieldsSummary = changedFields.length > 0 ? changedFields.join('، ') : 'اطلاعات تماس ولی';
     return {
       action_type: method === 'POST' ? 'create' : 'update',
       category: 'students',
       category_label: CATEGORY_LABELS.students,
-      title: method === 'POST' ? 'افزودن شماره تماس ولی' : 'ویرایش شماره تماس ولی',
-      description: `ثبت/ویرایش مخاطب ولی ${parentName ? `«${parentName}»` : ''} ${phone ? `(${phone})` : ''}`.trim(),
+      title: method === 'POST' ? 'افزودن اطلاعات تماس ولی' : 'ویرایش اطلاعات تماس ولی',
+      description: `${method === 'POST' ? 'ثبت' : 'به‌روزرسانی'} فیلدهای ${fieldsSummary} (${cleanPath})`,
       method,
       endpoint: cleanPath,
     };

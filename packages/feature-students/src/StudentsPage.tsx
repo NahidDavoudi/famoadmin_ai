@@ -14,6 +14,8 @@ import {
   BookOpen,
   Headset,
   Wallet,
+  Contact,
+  TriangleAlert,
 } from 'lucide-react';
 import {
   useFeatureApi,
@@ -24,12 +26,16 @@ import {
   canViewStudentCourses,
   canManageStudentAssignment,
   canAccessTuition,
+  canViewParentContacts,
+  resolveStudentParentSummary,
+  StudentParentContactsModal,
 } from '@famo/feature-core';
 import { formatGregorianToJalali, toPersianDigits } from '@famo/ui';
 import { useTableSort, type TableSortConfig, type TableSortState } from '@famo/ui';
 import { validateStudentForm, type FieldErrors } from '@famo/feature-core';
 import type {
   AcademicField,
+  ParentContactRecord,
   SortOrder,
   Student,
   StudentSortKey,
@@ -88,6 +94,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const allowViewCourses = canViewStudentCourses(userRole);
   const allowAssignment = canManageStudentAssignment(userRole);
   const allowTuitionStatement = canAccessTuition(userRole);
+  const allowViewParents = authLoaded && canViewParentContacts(userRole);
   const hasTuitionAccess = authLoaded && canAccessTuition(userRole);
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
@@ -97,6 +104,10 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const [fieldFilter, setFieldFilter] = useState('');
   const [gradeFilter, setGradeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | 'active' | 'inactive'>('');
+  const [parentContactFilter, setParentContactFilter] = useState<'' | 'missing' | 'has'>('');
+  const [parentContactsByStudent, setParentContactsByStudent] = useState<
+    Record<number, ParentContactRecord[]>
+  >({});
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalRecords, setTotalRecords] = useState(0);
@@ -126,6 +137,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const [subscriptionStudent, setSubscriptionStudent] = useState<Student | null>(null);
   const [tuitionStudent, setTuitionStudent] = useState<Student | null>(null);
   const [assignmentStudent, setAssignmentStudent] = useState<Student | null>(null);
+  const [parentContactsStudent, setParentContactsStudent] = useState<Student | null>(null);
 
   // Confirmation Dialog State
   const [confirmState, setConfirmState] = useState<{
@@ -215,6 +227,48 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!allowViewParents || students.length === 0) return;
+    const missingIds = students
+      .filter(
+        (s) =>
+          s.parent_contacts_count === undefined &&
+          s.has_parent_contact === undefined &&
+          parentContactsByStudent[s.id] === undefined
+      )
+      .map((s) => s.id);
+    if (missingIds.length === 0) return;
+
+    let cancelled = false;
+    const loadBatches = async () => {
+      const BATCH_SIZE = 5;
+      for (let i = 0; i < missingIds.length; i += BATCH_SIZE) {
+        if (cancelled) return;
+        const batch = missingIds.slice(i, i + BATCH_SIZE);
+        const results = await Promise.allSettled(
+          batch.map(async (id) => {
+            const res = await API.getParentContacts(id);
+            return { id, contacts: res.data || [] };
+          })
+        );
+        if (cancelled) return;
+        const patch: Record<number, ParentContactRecord[]> = {};
+        for (const r of results) {
+          if (r.status === 'fulfilled') {
+            patch[r.value.id] = r.value.contacts;
+          }
+        }
+        if (Object.keys(patch).length > 0) {
+          setParentContactsByStudent((prev) => ({ ...prev, ...patch }));
+        }
+      }
+    };
+    void loadBatches();
+    return () => {
+      cancelled = true;
+    };
+  }, [API, allowViewParents, students, parentContactsByStudent]);
+
   const handleFilterClick = async () => {
     setFiltering(true);
     try {
@@ -231,6 +285,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
       setFieldFilter('');
       setGradeFilter('');
       setStatusFilter('');
+      setParentContactFilter('');
       await fetchStudents(1, { search: '', field: '', grade: '', status: '' });
     } finally {
       setClearing(false);
@@ -396,6 +451,15 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
     });
   };
 
+  const displayedStudents = parentContactFilter
+    ? students.filter((s) => {
+        const summary = resolveStudentParentSummary(s, parentContactsByStudent[s.id]);
+        if (parentContactFilter === 'missing') return summary.status === 'missing';
+        if (parentContactFilter === 'has') return summary.status === 'has_contacts';
+        return true;
+      })
+    : students;
+
   const studentColumns: Column<Student>[] = [
     {
       key: 'name',
@@ -403,9 +467,47 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
       sortKey: 'name',
       priority: 'primary',
       cellClassName: 'min-w-0 font-semibold text-slate-800 whitespace-normal break-words',
-      cell: (s) => (
-        <span className="whitespace-normal break-words">{s.name}</span>
-      ),
+      cell: (s) => {
+        const parentSummary = allowViewParents
+          ? resolveStudentParentSummary(s, parentContactsByStudent[s.id])
+          : null;
+        return (
+          <div className="space-y-1">
+            <span className="block whitespace-normal break-words">{s.name}</span>
+            {allowViewParents && parentSummary?.status === 'missing' && (
+              <button
+                type="button"
+                onClick={() => setParentContactsStudent(s)}
+                data-testid={`student-missing-parent-${s.id}`}
+                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold hover:bg-amber-100 transition-colors cursor-pointer"
+              >
+                <TriangleAlert className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>بدون اطلاعات والدین</span>
+              </button>
+            )}
+            {allowViewParents && parentSummary?.status === 'has_contacts' && (
+              <button
+                type="button"
+                onClick={() => setParentContactsStudent(s)}
+                data-testid={`student-has-parent-${s.id}`}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-[#445D84] transition-colors cursor-pointer"
+              >
+                <Contact className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                <span className="truncate max-w-[180px]">
+                  {parentSummary.primaryName
+                    ? `ولی: ${parentSummary.primaryName}`
+                    : `${toPersianDigits(parentSummary.count)} ولی`}
+                </span>
+                {parentSummary.count > 1 && (
+                  <span className="text-[10px] text-slate-400 tabular-nums">
+                    (+{toPersianDigits(parentSummary.count - 1)})
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'contact',
@@ -482,8 +584,32 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const renderStudentActions = (s: Student) => {
     const isActive = Number(s.status ?? s.is_active ?? 1) === 1;
     const hasAccount = s.user_id !== undefined ? Boolean(s.user_id) : true;
+    const parentSummary = allowViewParents
+      ? resolveStudentParentSummary(s, parentContactsByStudent[s.id])
+      : null;
+    const isMissingParent = parentSummary?.status === 'missing';
     return (
       <div className="flex flex-wrap items-center justify-center gap-1 shrink-0">
+        {allowViewParents && (
+          <ActionButton
+            type="button"
+            variant="ghost"
+            onClick={() => setParentContactsStudent(s)}
+            className={`min-w-11 min-h-11 p-2.5 rounded-xl ${
+              isMissingParent
+                ? 'text-amber-600 hover:bg-amber-50'
+                : 'text-teal-700 hover:bg-teal-50'
+            }`}
+            title={
+              isMissingParent
+                ? 'اطلاعات تماس والدین (ثبت نشده)'
+                : 'اطلاعات تماس والدین'
+            }
+            aria-label={`اطلاعات تماس والدین ${s.name}`}
+          >
+            <Contact className="w-4 h-4" />
+          </ActionButton>
+        )}
         {allowAssignment && (
           <ActionButton
             type="button"
@@ -606,7 +732,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
       {/* Filter Bar */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
           <input
             ref={activeSearchRef}
             id="filterSearch"
@@ -666,6 +792,21 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
             <option value="active">فعال</option>
             <option value="inactive">غیرفعال</option>
           </select>
+          {allowViewParents && (
+            <select
+              id="filterParentContact"
+              aria-label="فیلتر وضعیت اطلاعات والدین"
+              value={parentContactFilter}
+              onChange={(e) =>
+                setParentContactFilter(e.target.value as '' | 'missing' | 'has')
+              }
+              className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+            >
+              <option value="">همه والدین</option>
+              <option value="missing">بدون اطلاعات والدین</option>
+              <option value="has">دارای اطلاعات والدین</option>
+            </select>
+          )}
           <ActionButton
             type="button"
             loading={filtering}
@@ -697,35 +838,39 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
             <div key={n} className="h-14 rounded-xl bg-slate-200 animate-pulse" />
           ))}
         </div>
-      ) : students.length === 0 ? (
+      ) : displayedStudents.length === 0 ? (
         <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/80 shadow-xs">
           <div className="w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-4 text-slate-400">
             <Users className="w-10 h-10" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-bold text-slate-700 mb-2">هیچ دانش‌آموزی یافت نشد</h3>
           <p className="text-sm text-slate-500 max-w-md mx-auto mb-6">
-            دانش‌آموزی با این مشخصات در سیستم ثبت نشده است. می‌توانید دانش‌آموز جدیدی اضافه کنید.
+            {parentContactFilter
+              ? 'در این صفحه دانش‌آموزی مطابق فیلتر وضعیت اطلاعات والدین یافت نشد.'
+              : 'دانش‌آموزی با این مشخصات در سیستم ثبت نشده است. می‌توانید دانش‌آموز جدیدی اضافه کنید.'}
           </p>
-          <ActionButton
-            type="button"
-            onClick={openAddModal}
-            icon={<Plus className="w-4 h-4" aria-hidden="true" />}
-            className="px-5 py-2.5"
-          >
-            <span>افزودن دانش‌آموز</span>
-          </ActionButton>
+          {allowCreateEdit && !parentContactFilter && (
+            <ActionButton
+              type="button"
+              onClick={openAddModal}
+              icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+              className="px-5 py-2.5"
+            >
+              <span>افزودن دانش‌آموز</span>
+            </ActionButton>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs">
           <DataTable
             columns={studentColumns}
-            data={students}
+            data={displayedStudents}
             rowKey={(s) => s.id}
             ariaLabel="جدول دانش‌آموزان"
             sortController={sortCtrl}
             actionsHeader="عملیات"
-            actionsHeaderClassName="w-48 lg:w-60 text-center"
-            actionsCellClassName="w-48 lg:w-60 shrink-0"
+            actionsHeaderClassName="w-56 lg:w-64 text-center"
+            actionsCellClassName="w-56 lg:w-64 shrink-0"
             renderActions={renderStudentActions}
           />
 
@@ -1055,6 +1200,28 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
               <FieldError message={editErrors.field} />
             </div>
           </div>
+
+          {allowViewParents && editingStudent && (
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span className="text-xs text-slate-600 flex items-center gap-1.5">
+                <Contact className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                <span>اطلاعات تماس والدین</span>
+              </span>
+              <ActionButton
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const target = editingStudent;
+                  setEditingStudent(null);
+                  setEditErrors({});
+                  setParentContactsStudent(target);
+                }}
+              >
+                مدیریت والدین
+              </ActionButton>
+            </div>
+          )}
         </form>
       </Modal>
 
@@ -1107,6 +1274,29 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
         onClose={() => setAssignmentStudent(null)}
         showToast={showToast}
         onAssignmentChanged={() => fetchStudents(page)}
+      />
+
+      <StudentParentContactsModal
+        student={
+          parentContactsStudent
+            ? {
+                id: parentContactsStudent.id,
+                name: parentContactsStudent.name,
+                grade: parentContactsStudent.grade,
+                field: parentContactsStudent.field,
+              }
+            : null
+        }
+        isOpen={Boolean(parentContactsStudent)}
+        onClose={() => setParentContactsStudent(null)}
+        showToast={showToast}
+        userRole={userRole}
+        onContactsChanged={(studentId, contacts) => {
+          setParentContactsByStudent((prev) => ({
+            ...prev,
+            [studentId]: contacts,
+          }));
+        }}
       />
     </div>
   );

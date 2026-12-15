@@ -534,7 +534,7 @@ export default function App() {
             />
             <div role="tabpanel" aria-labelledby={`page-tab-${activeAppointmentTab}`}>
               {activeAppointmentTab === 'appointments' && (
-                <AppointmentsPage showToast={showToast} />
+                <AppointmentsPage showToast={showToast} userRole={effectiveRole} />
               )}
               {activeAppointmentTab === 'session_templates' && (
                 <SessionTemplatesPage
