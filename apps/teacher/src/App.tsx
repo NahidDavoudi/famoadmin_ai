@@ -336,6 +336,7 @@ export default function App() {
         <CheckinPage
           pendingQrParams={pendingQrParams}
           onConsumePendingQr={handleConsumePendingQr}
+          teacherName={displayName}
           knownCheckin={knownCheckin}
           onCheckinConfirmed={handleCheckinObserved}
           isOnline={isOnline}

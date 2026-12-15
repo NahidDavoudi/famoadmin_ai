@@ -600,4 +600,30 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     const res = await apiClient.students.deleteParentContact(studentId, contactId);
     return toEnvelope(res, null);
   },
+
+  // ── Session Templates (الگوهای حضور پنجشنبه و جمعه) ───────────────────────
+  async getSessionTemplates() {
+    const res = await apiClient.sessionTemplates.list();
+    return toEnvelope(res, res.data);
+  },
+
+  async getSessionTemplate(id) {
+    const res = await apiClient.sessionTemplates.get(id);
+    return toEnvelope(res, res.data);
+  },
+
+  async createSessionTemplate(payload) {
+    const res = await apiClient.sessionTemplates.create(payload);
+    return toEnvelope(res, res.data);
+  },
+
+  async updateSessionTemplate(id, payload) {
+    const res = await apiClient.sessionTemplates.update(id, payload);
+    return toEnvelope(res, res.data);
+  },
+
+  async getSessionClassrooms() {
+    const res = await apiClient.tutoring.listClassrooms();
+    return toEnvelope(res, res.data);
+  },
 };

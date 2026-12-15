@@ -319,6 +319,28 @@ export interface FeatureApiAdapter {
     payload: CreateParentContactRequest
   ): Promise<ApiEnvelope<ParentContactRecord>>;
   deleteParentContact(studentId: number, contactId: number): Promise<ApiEnvelope<null>>;
+
+  // ── Session Templates (الگوهای حضور پنجشنبه و جمعه) ───────────────────────
+  getSessionTemplates(): Promise<ApiEnvelope<unknown>>;
+  getSessionTemplate(id: number): Promise<ApiEnvelope<unknown>>;
+  createSessionTemplate(payload: {
+    name: string;
+    weekday: number;
+    is_active: boolean;
+    student_ids: number[];
+    classrooms: Array<{ field: string; classroom_id: number; sort_order: number }>;
+  }): Promise<ApiEnvelope<unknown>>;
+  updateSessionTemplate(
+    id: number,
+    payload: {
+      name: string;
+      weekday: number;
+      is_active: boolean;
+      student_ids: number[];
+      classrooms: Array<{ field: string; classroom_id: number; sort_order: number }>;
+    }
+  ): Promise<ApiEnvelope<unknown>>;
+  getSessionClassrooms(): Promise<ApiEnvelope<unknown>>;
 }
 
 const FeatureApiContext = createContext<FeatureApiAdapter | null>(null);

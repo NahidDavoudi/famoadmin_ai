@@ -1,19 +1,23 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CalendarCheck,
+  ClipboardList,
   Clock,
   ExternalLink,
   FileSpreadsheet,
-  Loader2,
+  Keyboard,
   LogIn,
-  ShieldAlert,
+  Search,
   Users,
   Wallet,
 } from 'lucide-react';
 import {
+  AccessDeniedCard,
   ActionButton,
   AppShell,
+  AuthLoadingScreen,
   Badge,
+  Modal,
   PageTabs,
   type PageTabItem,
   type SidebarNavItem,
@@ -21,7 +25,7 @@ import {
   type ToastType,
 } from '@famo/ui';
 import { FeatureApiProvider, type PageId, type UserRole } from '@famo/feature-core';
-import { AppointmentsPage } from '@famo/feature-appointments';
+import { AppointmentsPage, SessionTemplatesPage } from '@famo/feature-appointments';
 import { ExamEntryPage, ExamsPage, FilesPage } from '@famo/feature-exams';
 import { StudentsPage } from '@famo/feature-students';
 import { TuitionPage } from '@famo/feature-tuition';
@@ -38,14 +42,26 @@ import { managerFeatureApiAdapter } from './lib/feature-api-adapter';
 import { TodaySessionPage } from './pages/TodaySessionPage';
 
 export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'tuition' | 'students';
+export type ManagerAppointmentTabId = 'appointments' | 'session_templates';
 export type ManagerExamTabId = 'exams' | 'exam_entry' | 'files';
+export type ManagerSectionId =
+  | 'today'
+  | ManagerAppointmentTabId
+  | ManagerExamTabId
+  | 'tuition'
+  | 'students';
 
 export const MANAGER_NAV_ITEMS: readonly SidebarNavItem<ManagerGroupId>[] = [
   { id: 'today', label: 'جلسه‌ی امروز', icon: CalendarCheck },
-  { id: 'appointments', label: 'نوبت‌دهی', icon: Clock },
+  { id: 'appointments', label: 'عملیات روزانه', icon: Clock },
   { id: 'exams', label: 'آزمون‌ها', icon: FileSpreadsheet },
   { id: 'tuition', label: 'شهریه', icon: Wallet },
   { id: 'students', label: 'دانش‌آموزان', icon: Users },
+];
+
+export const MANAGER_APPOINTMENT_TABS: readonly PageTabItem<ManagerAppointmentTabId>[] = [
+  { id: 'appointments', label: 'نوبت‌دهی هفتگی' },
+  { id: 'session_templates', label: 'الگوهای حضور' },
 ];
 
 export const MANAGER_EXAM_TABS: readonly PageTabItem<ManagerExamTabId>[] = [
@@ -53,6 +69,73 @@ export const MANAGER_EXAM_TABS: readonly PageTabItem<ManagerExamTabId>[] = [
   { id: 'exam_entry', label: 'ثبت نتایج' },
   { id: 'files', label: 'فایل‌ها' },
 ];
+
+export interface ManagerResolvedRoute {
+  group: ManagerGroupId;
+  appointmentTab: ManagerAppointmentTabId;
+  examTab: ManagerExamTabId;
+}
+
+const VALID_MANAGER_GROUPS: ReadonlySet<string> = new Set<ManagerGroupId>([
+  'today',
+  'appointments',
+  'exams',
+  'tuition',
+  'students',
+]);
+
+export function resolveManagerRouteFromSearch(search: string): ManagerResolvedRoute {
+  const params = new URLSearchParams(search);
+  const rawTab = (params.get('tab') || '').trim();
+  const rawSection = (params.get('section') || '').trim();
+
+  let group: ManagerGroupId = 'today';
+  let appointmentTab: ManagerAppointmentTabId = 'appointments';
+  let examTab: ManagerExamTabId = 'exams';
+
+  if (rawTab === 'session_templates') {
+    group = 'appointments';
+    appointmentTab = 'session_templates';
+  } else if (rawTab === 'exam_entry' || rawTab === 'files') {
+    group = 'exams';
+    examTab = rawTab;
+  } else if (VALID_MANAGER_GROUPS.has(rawTab)) {
+    group = rawTab as ManagerGroupId;
+  }
+
+  if (group === 'appointments' && (rawSection === 'appointments' || rawSection === 'session_templates')) {
+    appointmentTab = rawSection;
+  }
+  if (group === 'exams' && (rawSection === 'exams' || rawSection === 'exam_entry' || rawSection === 'files')) {
+    examTab = rawSection;
+  }
+
+  return { group, appointmentTab, examTab };
+}
+
+export function buildManagerNavigationSearch(
+  group: ManagerGroupId,
+  section?: ManagerSectionId
+): string {
+  const params = new URLSearchParams();
+  if (group !== 'today') {
+    params.set('tab', group);
+  }
+  if (group === 'appointments' && section && section !== 'appointments') {
+    params.set('section', section);
+  } else if (group === 'exams' && section && section !== 'exams') {
+    params.set('section', section);
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : '';
+}
+
+function getInitialRoute(): ManagerResolvedRoute {
+  if (typeof window === 'undefined') {
+    return { group: 'today', appointmentTab: 'appointments', examTab: 'exams' };
+  }
+  return resolveManagerRouteFromSearch(window.location.search);
+}
 
 type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'forbidden';
 
@@ -88,11 +171,70 @@ function normalizeUserRole(role?: string | null): UserRole | null {
 }
 
 export default function App() {
-  const [activeGroup, setActiveGroup] = useState<ManagerGroupId>('today');
-  const [activeExamTab, setActiveExamTab] = useState<ManagerExamTabId>('exams');
+  const [initialRoute] = useState<ManagerResolvedRoute>(getInitialRoute);
+  const [activeGroup, setActiveGroup] = useState<ManagerGroupId>(initialRoute.group);
+  const [activeAppointmentTab, setActiveAppointmentTab] = useState<ManagerAppointmentTabId>(
+    initialRoute.appointmentTab
+  );
+  const [activeExamTab, setActiveExamTab] = useState<ManagerExamTabId>(initialRoute.examTab);
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const studentSearchRef = useRef<HTMLInputElement | null>(null);
+
+  const syncRouteToUrl = useCallback((group: ManagerGroupId, section?: ManagerSectionId) => {
+    if (typeof window === 'undefined') return;
+    const nextSearch = buildManagerNavigationSearch(group, section);
+    const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(window.history.state, '', nextUrl);
+    }
+  }, []);
+
+  const navigateToGroup = useCallback(
+    (nextGroup: ManagerGroupId) => {
+      setActiveGroup(nextGroup);
+      if (nextGroup === 'appointments') {
+        syncRouteToUrl(nextGroup, activeAppointmentTab);
+      } else if (nextGroup === 'exams') {
+        syncRouteToUrl(nextGroup, activeExamTab);
+      } else {
+        syncRouteToUrl(nextGroup);
+      }
+    },
+    [activeAppointmentTab, activeExamTab, syncRouteToUrl]
+  );
+
+  const handleSelectAppointmentTab = useCallback(
+    (nextTab: ManagerAppointmentTabId) => {
+      setActiveAppointmentTab(nextTab);
+      syncRouteToUrl('appointments', nextTab);
+    },
+    [syncRouteToUrl]
+  );
+
+  const handleSelectExamTab = useCallback(
+    (nextTab: ManagerExamTabId) => {
+      setActiveExamTab(nextTab);
+      syncRouteToUrl('exams', nextTab);
+    },
+    [syncRouteToUrl]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = () => {
+      const resolved = resolveManagerRouteFromSearch(window.location.search);
+      setActiveGroup(resolved.group);
+      setActiveAppointmentTab(resolved.appointmentTab);
+      setActiveExamTab(resolved.examTab);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const showToast = useCallback((message: string, type: ToastType = 'info') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -161,9 +303,37 @@ export default function App() {
     };
   }, []);
 
-  const handleLoginRedirect = () => {
-    window.location.assign(getLoginRedirectUrl());
-  };
+  // Global keyboard shortcuts ('/' to focus student search, '?' to open shortcuts modal)
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const active = document.activeElement as HTMLElement | null;
+      const isInput =
+        active &&
+        (active.tagName === 'INPUT' ||
+          active.tagName === 'TEXTAREA' ||
+          active.tagName === 'SELECT' ||
+          active.isContentEditable);
+
+      if (isInput) return;
+
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        if (activeGroup !== 'students') {
+          navigateToGroup('students');
+          setTimeout(() => studentSearchRef.current?.focus(), 80);
+        } else {
+          studentSearchRef.current?.focus();
+        }
+      } else if ((e.key === '?' || e.key === '؟') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setIsShortcutsOpen(true);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [activeGroup, authStatus, navigateToGroup]);
 
   const handleLogout = async () => {
     await logoutSession();
@@ -171,101 +341,94 @@ export default function App() {
     window.location.assign(getLoginRedirectUrl());
   };
 
-  const handleExamPageNavigate = useCallback((page: PageId) => {
-    if (page === 'exam_entry') {
-      setActiveGroup('exams');
-      setActiveExamTab('exam_entry');
-    } else if (page === 'exams') {
-      setActiveGroup('exams');
-      setActiveExamTab('exams');
-    } else if (page === 'files') {
-      setActiveGroup('exams');
-      setActiveExamTab('files');
-    } else if (page === 'students') {
-      setActiveGroup('students');
-    } else if (page === 'tuition') {
-      setActiveGroup('tuition');
-    } else if (page === 'appointments') {
-      setActiveGroup('appointments');
-    }
-  }, []);
+  const handleExamPageNavigate = useCallback(
+    (page: PageId) => {
+      if (page === 'exam_entry') {
+        setActiveGroup('exams');
+        setActiveExamTab('exam_entry');
+        syncRouteToUrl('exams', 'exam_entry');
+      } else if (page === 'exams') {
+        setActiveGroup('exams');
+        setActiveExamTab('exams');
+        syncRouteToUrl('exams', 'exams');
+      } else if (page === 'files') {
+        setActiveGroup('exams');
+        setActiveExamTab('files');
+        syncRouteToUrl('exams', 'files');
+      } else if (page === 'students') {
+        setActiveGroup('students');
+        syncRouteToUrl('students');
+      } else if (page === 'tuition') {
+        setActiveGroup('tuition');
+        syncRouteToUrl('tuition');
+      } else if (page === 'appointments') {
+        setActiveGroup('appointments');
+        setActiveAppointmentTab('appointments');
+        syncRouteToUrl('appointments', 'appointments');
+      } else if (page === 'session_templates') {
+        setActiveGroup('appointments');
+        setActiveAppointmentTab('session_templates');
+        syncRouteToUrl('appointments', 'session_templates');
+      }
+    },
+    [syncRouteToUrl]
+  );
+
+  const isProdHost =
+    typeof window !== 'undefined' && window.location.hostname.endsWith('famoacademy.ir');
 
   if (authStatus === 'loading') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-surface p-6" dir="rtl">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs px-8 py-6 flex items-center gap-3 text-slate-600 text-sm font-medium">
-          <Loader2 className="w-5 h-5 animate-spin text-accent" aria-hidden="true" />
-          <span>در حال بررسی نشست کاربری...</span>
-        </div>
-      </div>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (authStatus === 'unauthenticated') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface p-6" dir="rtl">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm max-w-md w-full p-8 text-center space-y-5">
-          <div className="space-y-2">
-            <h1 className="text-xl font-extrabold text-slate-800">مدیر داخلی</h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              برای دسترسی به پنل عملیات روزانه، لطفاً با حساب مدیر داخلی یا ادمین وارد شوید.
-            </p>
-          </div>
-          <ActionButton
-            variant="primary"
-            fullWidth
-            icon={<LogIn className="w-4 h-4" />}
-            onClick={handleLoginRedirect}
-          >
-            ورود به حساب کاربری
-          </ActionButton>
-        </div>
-      </div>
+      <AuthLoadingScreen
+        message={
+          isProdHost
+            ? undefined
+            : 'برای دسترسی به پنل مدیر داخلی ابتدا وارد حساب کاربری شوید'
+        }
+        loginUrl={isProdHost ? null : getLoginRedirectUrl()}
+      />
     );
   }
 
   if (authStatus === 'forbidden') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface p-6" dir="rtl">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm max-w-md w-full p-8 text-center space-y-5">
-          <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 border border-red-200 flex items-center justify-center mx-auto">
-            <ShieldAlert className="w-7 h-7" aria-hidden="true" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="text-xl font-extrabold text-slate-800">دسترسی ندارید</h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              حساب کاربری شما مجوز ورود به بخش <strong>مدیر داخلی</strong> را ندارد. این بخش فقط
-              برای نقش‌های مدیر داخلی و ادمین در دسترس است.
-            </p>
-          </div>
-          {user && (
-            <div className="bg-slate-50 rounded-xl border border-slate-200/80 px-4 py-3 text-xs text-slate-600 flex items-center justify-between">
-              <span>حساب فعلی: {user.full_name || user.username}</span>
-              <Badge variant="neutral">{getRoleLabel(user.role)}</Badge>
+      <AccessDeniedCard
+        fullScreen
+        title="دسترسی ندارید"
+        description="حساب کاربری شما مجوز ورود به پنل مدیر داخلی را ندارد. این بخش فقط برای نقش‌های مدیر داخلی و ادمین در دسترس است."
+        actions={
+          <div className="w-full space-y-4">
+            {user && (
+              <div className="bg-slate-50 rounded-xl border border-slate-200/80 px-4 py-3 text-xs text-slate-600 flex items-center justify-between">
+                <span>حساب فعلی: {user.full_name || user.username}</span>
+                <Badge variant="neutral">{getRoleLabel(user.role)}</Badge>
+              </div>
+            )}
+            <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+              <ActionButton
+                variant="primary"
+                icon={<LogIn className="w-4 h-4" />}
+                onClick={handleLogout}
+              >
+                ورود با حساب دیگر
+              </ActionButton>
+              <ActionButton
+                variant="secondary"
+                icon={<ExternalLink className="w-4 h-4" />}
+                onClick={() => {
+                  window.location.href = APP_CONFIG.mainSiteUrl;
+                }}
+              >
+                بازگشت به سایت
+              </ActionButton>
             </div>
-          )}
-          <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
-            <ActionButton
-              variant="primary"
-              fullWidth
-              icon={<LogIn className="w-4 h-4" />}
-              onClick={handleLogout}
-            >
-              ورود با حساب دیگر
-            </ActionButton>
-            <ActionButton
-              variant="secondary"
-              fullWidth
-              icon={<ExternalLink className="w-4 h-4" />}
-              onClick={() => {
-                window.location.href = APP_CONFIG.mainSiteUrl;
-              }}
-            >
-              بازگشت به سایت
-            </ActionButton>
           </div>
-        </div>
-      </div>
+        }
+      />
     );
   }
 
@@ -276,29 +439,120 @@ export default function App() {
       ? 'max-w-[1440px]'
       : 'max-w-7xl';
 
+  const shortcutsModal = (
+    <Modal
+      isOpen={isShortcutsOpen}
+      onClose={() => setIsShortcutsOpen(false)}
+      title="کلیدهای میانبر"
+      subtitle="راهنمای دکمه‌های سریع پنل مدیریت"
+      icon={<Keyboard className="w-5 h-5" />}
+      footer={
+        <button
+          type="button"
+          onClick={() => setIsShortcutsOpen(false)}
+          className="w-full py-2.5 px-4 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors cursor-pointer"
+        >
+          بستن
+        </button>
+      }
+    >
+      <div className="space-y-4 text-sm">
+        <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/60">
+          <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2">
+            <Keyboard className="w-4 h-4 text-primary" />
+            <span>کلیدهای عمومی</span>
+          </h4>
+          <dl className="space-y-2 text-xs">
+            <div className="flex justify-between">
+              <dt className="text-slate-600">بستن هر پنجره مودال</dt>
+              <dd className="font-mono text-primary font-semibold">Esc</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-600">نمایش این راهنما</dt>
+              <dd className="font-mono text-primary font-semibold">?</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/60">
+          <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2">
+            <ClipboardList className="w-4 h-4 text-primary" />
+            <span>ثبت نتایج آزمون</span>
+          </h4>
+          <dl className="space-y-2 text-xs">
+            <div className="flex justify-between">
+              <dt className="text-slate-600">ذخیره سریع نتایج</dt>
+              <dd className="font-mono text-primary font-semibold">Ctrl + S</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-600">افزودن ردیف درس جدید</dt>
+              <dd className="font-mono text-primary font-semibold">Enter</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="bg-slate-50 rounded-xl p-4 border border-slate-200/60">
+          <h4 className="font-bold text-slate-700 mb-3 flex items-center gap-2">
+            <Search className="w-4 h-4 text-primary" />
+            <span>جستجو و فیلتر</span>
+          </h4>
+          <dl className="space-y-2 text-xs">
+            <div className="flex justify-between">
+              <dt className="text-slate-600">فوکوس بر جستجوی دانش‌آموز</dt>
+              <dd className="font-mono text-primary font-semibold">/</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </Modal>
+  );
+
   return (
     <FeatureApiProvider adapter={managerFeatureApiAdapter}>
       <AppShell<ManagerGroupId>
-        panelTitle="مدیر داخلی"
+        panelTitle="پنل مدیر داخلی فامو"
         contentMaxWidthClass={contentMaxWidthClass}
         user={{ name: displayName, roleLabel: user ? getRoleLabel(user.role) : undefined }}
         navItems={MANAGER_NAV_ITEMS}
         activeItemId={activeGroup}
-        onNavigate={setActiveGroup}
+        onNavigate={navigateToGroup}
+        onOpenShortcuts={() => setIsShortcutsOpen(true)}
         onLogout={handleLogout}
+        overlays={shortcutsModal}
         toasts={toasts}
         onDismissToast={dismissToast}
       >
         {activeGroup === 'today' && <TodaySessionPage showToast={showToast} />}
 
-        {activeGroup === 'appointments' && <AppointmentsPage showToast={showToast} />}
+        {activeGroup === 'appointments' && (
+          <>
+            <PageTabs<ManagerAppointmentTabId>
+              tabs={MANAGER_APPOINTMENT_TABS}
+              active={activeAppointmentTab}
+              onChange={handleSelectAppointmentTab}
+              ariaLabel="تب‌های عملیات روزانه"
+            />
+            <div role="tabpanel" aria-labelledby={`page-tab-${activeAppointmentTab}`}>
+              {activeAppointmentTab === 'appointments' && (
+                <AppointmentsPage showToast={showToast} />
+              )}
+              {activeAppointmentTab === 'session_templates' && (
+                <SessionTemplatesPage
+                  showToast={showToast}
+                  userRole={effectiveRole}
+                  authLoaded={true}
+                />
+              )}
+            </div>
+          </>
+        )}
 
         {activeGroup === 'exams' && (
           <>
             <PageTabs<ManagerExamTabId>
               tabs={MANAGER_EXAM_TABS}
               active={activeExamTab}
-              onChange={setActiveExamTab}
+              onChange={handleSelectExamTab}
               ariaLabel="تب‌های بخش آزمون‌ها"
             />
             <div role="tabpanel" aria-labelledby={`page-tab-${activeExamTab}`}>
@@ -322,7 +576,12 @@ export default function App() {
         )}
 
         {activeGroup === 'students' && (
-          <StudentsPage showToast={showToast} userRole={effectiveRole} authLoaded={true} />
+          <StudentsPage
+            showToast={showToast}
+            searchInputRef={studentSearchRef}
+            userRole={effectiveRole}
+            authLoaded={true}
+          />
         )}
       </AppShell>
     </FeatureApiProvider>

@@ -22,6 +22,11 @@ export function isTeacherRole(role?: UserRole | string | null): boolean {
   return normalizeRole(role) === 'teacher';
 }
 
+function isAdminOrInternalManager(role?: UserRole | string | null): boolean {
+  const r = normalizeRole(role);
+  return r === 'admin' || r === 'internal_manager';
+}
+
 /* ── Tuition (شهریه) ─────────────────────────────────────────────────────── */
 
 /** View tuition terms, record payment, statement, receipt, export. */
@@ -31,25 +36,26 @@ export function canAccessTuition(role?: UserRole | string | null): boolean {
 }
 
 /**
- * Admin-only tuition mutations & tabs:
+ * Elevated tuition mutations (allowed for `admin` and `internal_manager`):
  * - Reverse payment (ابطال پرداخت)
  * - Edit term amount / due date / note (ویرایش مبلغ و تاریخ ترم)
  * - Cancel term (لغو ترم)
  * - Bulk create tuition terms (ساخت دسته‌جمعی / تخصیص ترم جدید)
- * - Audit log tab (لاگ ممیزی)
  * - Edit subscription monthly_fee
+ *
+ * NOTE: Audit log visibility is strictly `admin`-only via `canViewTuitionAuditLog`.
  */
 export function canManageTuitionAdmin(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
 /**
  * Visibility of the "تخصیص ترم جدید" (bulk suggestions) tab.
- * Hidden completely for `internal_manager`; visible for `admin` (full action) and `supporter` (read-only in admin panel).
+ * Visible for `admin` & `internal_manager` (full action) and `supporter` (read-only in admin panel).
  */
 export function canViewTuitionSuggestions(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
-  return r === 'admin' || r === 'supporter';
+  return r === 'admin' || r === 'internal_manager' || r === 'supporter';
 }
 
 export function canRecordTuitionPayment(role?: UserRole | string | null): boolean {
@@ -57,21 +63,22 @@ export function canRecordTuitionPayment(role?: UserRole | string | null): boolea
 }
 
 export function canReverseTuitionPayment(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
 export function canEditTuitionTerm(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
 export function canCancelTuitionTerm(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
 export function canBulkCreateTuitionTerms(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
+/** Tuition audit log tab & term audit history — strictly `admin` ONLY. */
 export function canViewTuitionAuditLog(role?: UserRole | string | null): boolean {
   return isAdminRole(role);
 }
@@ -92,17 +99,17 @@ export function canToggleStudentStatus(role?: UserRole | string | null): boolean
   return canCreateOrEditStudent(role);
 }
 
-/** Delete student — admin ONLY (hidden for internal_manager). */
+/** Delete student — allowed for `admin` and `internal_manager`. */
 export function canDeleteStudent(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
-/** Create student portal account & reset password — admin ONLY (hidden for internal_manager). */
+/** Create student portal account & reset password — allowed for `admin` and `internal_manager`. */
 export function canManageStudentAccount(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
-/** View student courses/subscriptions (display-only for internal_manager). */
+/** View student courses/subscriptions. */
 export function canViewStudentCourses(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
   return r === 'admin' || r === 'internal_manager' || r === 'supporter';
@@ -110,14 +117,14 @@ export function canViewStudentCourses(role?: UserRole | string | null): boolean 
 
 /**
  * Create, edit, status-change, or delete student course subscriptions.
- * Hidden for `internal_manager` (courses are strictly display-only for internal_manager).
+ * Allowed for `admin`, `internal_manager`, and `supporter`.
  */
 export function canManageStudentCourses(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
-  return r === 'admin' || r === 'supporter';
+  return r === 'admin' || r === 'internal_manager' || r === 'supporter';
 }
 
-/** Assign/unassign student supporter — admin & supporter only (hidden for internal_manager). */
+/** Assign/unassign student supporter — `admin` & `supporter` only (hidden for `internal_manager`). */
 export function canManageStudentAssignment(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
   return r === 'admin' || r === 'supporter';
@@ -131,18 +138,25 @@ export function canEditExamResults(role?: UserRole | string | null): boolean {
   return r === 'admin' || r === 'teacher' || r === 'internal_manager';
 }
 
-/** Standardize legacy exam records — admin ONLY (hidden for internal_manager). */
+/** Standardize legacy exam records — allowed for `admin` and `internal_manager`. */
 export function canStandardizeExams(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
 }
 
-/** Upload exam files — allowed for admin, internal_manager, and supporter. */
+/** Upload exam files — allowed for `admin`, `internal_manager`, and `supporter`. */
 export function canUploadExamFiles(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
   return r === 'admin' || r === 'internal_manager' || r === 'supporter';
 }
 
-/** Delete exam files — admin ONLY (hidden for internal_manager). */
+/** Delete exam files — allowed for `admin` and `internal_manager`. */
 export function canDeleteExamFiles(role?: UserRole | string | null): boolean {
-  return isAdminRole(role);
+  return isAdminOrInternalManager(role);
+}
+
+/* ── Session Templates (الگوهای حضور پنجشنبه و جمعه) ─────────────────────── */
+
+/** Manage Thursday/Friday session templates — allowed for `admin` and `internal_manager`. */
+export function canManageSessionTemplates(role?: UserRole | string | null): boolean {
+  return isAdminOrInternalManager(role);
 }

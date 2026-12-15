@@ -1,0 +1,10 @@
+/* ============================================================================
+   Shared Tailwind v4 @source declarations for all @famo/feature-* packages.
+   Imported by both apps/admin and apps/internal-manager so every utility class
+   used in shared feature pages and modals is guaranteed to be generated.
+   ============================================================================ */
+@source "../";
+@source "../../../feature-students/src";
+@source "../../../feature-tuition/src";
+@source "../../../feature-exams/src";
+@source "../../../feature-appointments/src";

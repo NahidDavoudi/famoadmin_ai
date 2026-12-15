@@ -241,11 +241,68 @@ describe('Template default selection, QR parser, and close-session counts', () =
     });
   });
 
-  it('normalizes rotating QR payloads with fallback JSON encoding', () => {
-    const qr = normalizeCheckinQrResponse({ token: 'hmac-abc-123', expires_in: 24 }, 99);
+  it('generates a full teacher check-in URL instead of raw JSON', () => {
+    const qr = normalizeCheckinQrResponse(
+      { token: 'hmac-abc-123', expires_in: 24 },
+      99,
+      'https://teacher.famoacademy.ir'
+    );
     assert.ok(qr);
     assert.equal(qr.daily_session_id, 99);
     assert.equal(qr.expires_in, 24);
-    assert.equal(qr.qr_payload, JSON.stringify({ daily_session_id: 99, token: 'hmac-abc-123' }));
+    assert.equal(
+      qr.qr_payload,
+      'https://teacher.famoacademy.ir/checkin?session=99&token=hmac-abc-123'
+    );
+    assert.equal(qr.qr_payload.startsWith('{'), false);
+  });
+
+  it('converts legacy raw JSON qr_payload from API into a full config-driven check-in URL', () => {
+    const qr = normalizeCheckinQrResponse(
+      {
+        qr_payload: JSON.stringify({ daily_session_id: 2, token: 'tok_raw_json' }),
+        expires_in: 19,
+      },
+      2,
+      'https://famoacademy.ir/teacher'
+    );
+    assert.ok(qr);
+    assert.equal(qr.daily_session_id, 2);
+    assert.equal(qr.token, 'tok_raw_json');
+    assert.equal(
+      qr.qr_payload,
+      'https://famoacademy.ir/teacher/checkin?session=2&token=tok_raw_json'
+    );
+  });
+
+  it('preserves valid https URL returned by backend and rejects unsafe protocols', () => {
+    const serverUrl = normalizeCheckinQrResponse(
+      {
+        daily_session_id: 5,
+        token: 'tok5',
+        url: 'https://teacher.famoacademy.ir/checkin?session=5&token=tok5',
+      },
+      5
+    );
+    assert.ok(serverUrl);
+    assert.equal(
+      serverUrl.qr_payload,
+      'https://teacher.famoacademy.ir/checkin?session=5&token=tok5'
+    );
+
+    const unsafeUrl = normalizeCheckinQrResponse(
+      {
+        daily_session_id: 5,
+        token: 'tok5',
+        url: 'javascript:alert(1)',
+      },
+      5,
+      'javascript:alert(2)'
+    );
+    assert.ok(unsafeUrl);
+    assert.equal(
+      unsafeUrl.qr_payload,
+      'https://teacher.famoacademy.ir/checkin?session=5&token=tok5'
+    );
   });
 });

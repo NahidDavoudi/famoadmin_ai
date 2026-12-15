@@ -16,7 +16,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { ActionButton, Badge, ConfirmModal, Modal, toPersianDigits } from '@famo/ui';
+import { ActionButton, Badge, ConfirmModal, getFieldClass, Modal, toPersianDigits } from '@famo/ui';
 import {
   extractSessionFields,
   getReferralCellView,
@@ -157,8 +157,11 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
       <div className="p-4 sm:p-5 border-b border-slate-200/80 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-extrabold text-slate-800">جدول ارجاع رفع اشکال</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
+              <DoorOpen className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+              <span>جدول ارجاع رفع اشکال</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
               تغییرات شاگردان و ستون کلاس‌ها فقط روی جلسه‌ی امروز اعمال می‌شود و الگوهای پایه بدون
               تغییر می‌مانند.
             </p>
@@ -212,7 +215,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                     onClick={() => onActiveFieldChange(field)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-accent text-white shadow-xs'
+                        ? 'bg-[#445D84] text-white shadow-xs'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
                     }`}
                   >
@@ -240,7 +243,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
               placeholder="جستجوی نام شاگرد در این رشته..."
               value={studentFilter}
               onChange={(e) => setStudentFilter(e.target.value)}
-              className="w-full pr-9 pl-3 py-2 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-accent"
+              className={getFieldClass(false, 'pr-9 pl-3 py-2 text-xs')}
             />
           </div>
         </div>
@@ -269,7 +272,10 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
 
       {/* Matrix Table */}
       {fieldStudents.length === 0 ? (
-        <div className="p-10 text-center space-y-2">
+        <div className="p-10 text-center space-y-2.5">
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <UserPlus className="w-6 h-6" aria-hidden="true" />
+          </div>
           <p className="text-sm font-bold text-slate-600">
             {studentFilter
               ? 'شاگردی با این جستجو در این رشته یافت نشد'
@@ -289,7 +295,10 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
           )}
         </div>
       ) : fieldClassrooms.length === 0 ? (
-        <div className="p-10 text-center space-y-2">
+        <div className="p-10 text-center space-y-2.5">
+          <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+            <DoorOpen className="w-6 h-6" aria-hidden="true" />
+          </div>
           <p className="text-sm font-bold text-slate-600">
             برای رشته‌ی «{activeField}» هنوز ستون کلاسی اضافه نشده است
           </p>

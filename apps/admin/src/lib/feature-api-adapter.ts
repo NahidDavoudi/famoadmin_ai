@@ -1,5 +1,6 @@
 import type { FeatureApiAdapter } from '@famo/feature-core';
 import API from './api';
+import { famoApiClient } from './api-client';
 
 /**
  * Adapter bridging `@famo/feature-*` packages to `apps/admin`'s legacy `FamoApiClient`.
@@ -94,4 +95,26 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
   getParentContacts: (studentId) => API.getParentContacts(studentId),
   createParentContact: (studentId, payload) => API.createParentContact(studentId, payload),
   deleteParentContact: (studentId, contactId) => API.deleteParentContact(studentId, contactId),
+
+  // Session Templates (الگوهای حضور پنجشنبه و جمعه)
+  async getSessionTemplates() {
+    const res = await famoApiClient.sessionTemplates.list();
+    return { success: true, data: res.data };
+  },
+  async getSessionTemplate(id) {
+    const res = await famoApiClient.sessionTemplates.get(id);
+    return { success: true, data: res.data };
+  },
+  async createSessionTemplate(payload) {
+    const res = await famoApiClient.sessionTemplates.create(payload);
+    return { success: true, data: res.data };
+  },
+  async updateSessionTemplate(id, payload) {
+    const res = await famoApiClient.sessionTemplates.update(id, payload);
+    return { success: true, data: res.data };
+  },
+  async getSessionClassrooms() {
+    const res = await famoApiClient.tutoring.listClassrooms();
+    return { success: true, data: res.data };
+  },
 };

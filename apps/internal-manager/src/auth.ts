@@ -12,12 +12,14 @@ export type AuthUser = Schemas['AuthUserProfile'];
 
 const DEFAULT_MAIN_SITE_URL = 'https://famoacademy.ir';
 const DEFAULT_APP_URL = 'https://manager.famoacademy.ir';
+const DEFAULT_TEACHER_URL = 'https://teacher.famoacademy.ir';
 
 interface RuntimeFamoEnv {
   API_BASE?: string;
   AUTH_URL?: string;
   MAIN_SITE_URL?: string;
   APP_URL?: string;
+  TEACHER_URL?: string;
 }
 
 const winEnv: RuntimeFamoEnv =
@@ -39,6 +41,10 @@ export const APP_CONFIG = {
     ''
   ),
   appUrl: (winEnv.APP_URL || metaEnv.VITE_APP_URL || DEFAULT_APP_URL).replace(/\/+$/, ''),
+  teacherUrl: (winEnv.TEACHER_URL || metaEnv.VITE_TEACHER_URL || DEFAULT_TEACHER_URL).replace(
+    /\/+$/,
+    ''
+  ),
 } as const;
 
 export const ALLOWED_ROLES = ['admin', 'internal_manager'] as const;

@@ -11,8 +11,14 @@ import {
 import { TuitionPage, TuitionTermDetailsModal } from '@famo/feature-tuition';
 import { StudentSubscriptionsModal } from '@famo/feature-students';
 import { ExamsPage, FilesPage } from '@famo/feature-exams';
-import { AppointmentsPage } from '@famo/feature-appointments';
-import { MANAGER_EXAM_TABS, MANAGER_NAV_ITEMS } from '../App';
+import { AppointmentsPage, SessionTemplatesPage } from '@famo/feature-appointments';
+import {
+  MANAGER_APPOINTMENT_TABS,
+  MANAGER_EXAM_TABS,
+  MANAGER_NAV_ITEMS,
+  buildManagerNavigationSearch,
+  resolveManagerRouteFromSearch,
+} from '../App';
 
 const noopToast = () => {};
 
@@ -34,10 +40,14 @@ function renderWithApi(element: React.ReactElement): string {
   );
 }
 
-test('Internal-manager sidebar has exact 5 groups and Exams has exact 3 tabs', () => {
+test('Internal-manager sidebar has 5 groups, Daily Ops has 2 tabs, and Exams has 3 tabs', () => {
   assert.deepEqual(
     MANAGER_NAV_ITEMS.map((item) => item.id),
     ['today', 'appointments', 'exams', 'tuition', 'students']
+  );
+  assert.deepEqual(
+    MANAGER_APPOINTMENT_TABS.map((tab) => tab.id),
+    ['appointments', 'session_templates']
   );
   assert.deepEqual(
     MANAGER_EXAM_TABS.map((tab) => tab.id),
@@ -45,7 +55,38 @@ test('Internal-manager sidebar has exact 5 groups and Exams has exact 3 tabs', (
   );
 });
 
-test('TuitionPage: suggestions & audit tabs are visible for admin and HIDDEN for internal_manager', () => {
+test('Internal-manager URL route helpers resolve & build tab/section params cleanly', () => {
+  assert.deepEqual(resolveManagerRouteFromSearch(''), {
+    group: 'today',
+    appointmentTab: 'appointments',
+    examTab: 'exams',
+  });
+  assert.deepEqual(resolveManagerRouteFromSearch('?tab=appointments&section=session_templates'), {
+    group: 'appointments',
+    appointmentTab: 'session_templates',
+    examTab: 'exams',
+  });
+  assert.deepEqual(resolveManagerRouteFromSearch('?tab=session_templates'), {
+    group: 'appointments',
+    appointmentTab: 'session_templates',
+    examTab: 'exams',
+  });
+  assert.deepEqual(resolveManagerRouteFromSearch('?tab=exams&section=files'), {
+    group: 'exams',
+    appointmentTab: 'appointments',
+    examTab: 'files',
+  });
+
+  assert.equal(buildManagerNavigationSearch('today'), '');
+  assert.equal(buildManagerNavigationSearch('appointments', 'appointments'), '?tab=appointments');
+  assert.equal(
+    buildManagerNavigationSearch('appointments', 'session_templates'),
+    '?tab=appointments&section=session_templates'
+  );
+  assert.equal(buildManagerNavigationSearch('exams', 'exam_entry'), '?tab=exams&section=exam_entry');
+});
+
+test('TuitionPage: suggestions tab is visible for internal_manager & admin; audit tab is strictly admin-only', () => {
   const adminHtml = renderWithApi(
     React.createElement(TuitionPage, {
       showToast: noopToast,
@@ -66,14 +107,14 @@ test('TuitionPage: suggestions & audit tabs are visible for admin and HIDDEN for
   assert.match(adminHtml, /تخصیص ترم جدید/);
   assert.match(adminHtml, /لاگ ممیزی/);
 
-  // Internal manager sees terms tab and export, but suggestions & audit tabs are completely HIDDEN
+  // Internal manager sees terms, export, AND bulk suggestions — but audit log tab remains HIDDEN
   assert.match(managerHtml, /ترم‌های شهریه/);
+  assert.match(managerHtml, /تخصیص ترم جدید/);
   assert.match(managerHtml, /خروجی اکسل/);
-  assert.doesNotMatch(managerHtml, /تخصیص ترم جدید/);
   assert.doesNotMatch(managerHtml, /لاگ ممیزی/);
 });
 
-test('TuitionTermDetailsModal: edit/cancel/reverse controls are admin-only and hidden for internal_manager', () => {
+test('TuitionTermDetailsModal: edit/cancel/reverse visible for internal_manager & admin; audit log strictly admin-only', () => {
   const sampleDetails: TuitionTermDetails = {
     id: 10,
     subscription_id: 2,
@@ -151,19 +192,21 @@ test('TuitionTermDetailsModal: edit/cancel/reverse controls are admin-only and h
     })
   );
 
-  // Record payment & print receipt are allowed for BOTH admin and internal_manager
+  // Payment, receipt, edit term, and reverse payment are visible for BOTH admin and internal_manager
   assert.match(adminHtml, /ثبت پرداخت/);
   assert.match(managerHtml, /ثبت پرداخت/);
   assert.match(adminHtml, /رسید/);
   assert.match(managerHtml, /رسید/);
-
-  // Edit term and Reverse payment are visible for admin and HIDDEN for internal_manager
   assert.match(adminHtml, /ویرایش مبلغ \/ تاریخ/);
+  assert.match(managerHtml, /ویرایش مبلغ \/ تاریخ/);
   assert.match(adminHtml, />ابطال</);
-  assert.doesNotMatch(managerHtml, /ویرایش مبلغ \/ تاریخ/);
-  assert.doesNotMatch(managerHtml, />ابطال</);
+  assert.match(managerHtml, />ابطال</);
 
-  // Cancel term (only eligible when paid_total === 0) is visible for admin and HIDDEN for internal_manager
+  // Term audit log section is visible for admin and HIDDEN for internal_manager
+  assert.match(adminHtml, /تاریخچه تغییرات این ترم/);
+  assert.doesNotMatch(managerHtml, /تاریخچه تغییرات این ترم/);
+
+  // Cancel term (when paid_total === 0) is visible for BOTH admin and internal_manager
   const adminUnpaidHtml = renderWithApi(
     React.createElement(TuitionTermDetailsModal, {
       isOpen: true,
@@ -191,10 +234,10 @@ test('TuitionTermDetailsModal: edit/cancel/reverse controls are admin-only and h
     })
   );
   assert.match(adminUnpaidHtml, /لغو ترم/);
-  assert.doesNotMatch(managerUnpaidHtml, /لغو ترم/);
+  assert.match(managerUnpaidHtml, /لغو ترم/);
 });
 
-test('StudentSubscriptionsModal: courses are display-only for internal_manager and editable for admin', () => {
+test('StudentSubscriptionsModal: courses are editable for both admin and internal_manager', () => {
   const sampleStudent = {
     id: 5,
     name: 'سارا محمدی',
@@ -224,14 +267,13 @@ test('StudentSubscriptionsModal: courses are display-only for internal_manager a
     })
   );
 
-  // Admin sees enroll form
+  // Both admin and internal_manager see the enroll form (not display-only)
   assert.match(adminHtml, /ثبت‌نام در دوره جدید/);
-  // Internal manager sees display-only notice and NO enroll form
-  assert.doesNotMatch(managerHtml, /ثبت‌نام در دوره جدید/);
-  assert.match(managerHtml, /حالت نمایش/);
+  assert.match(managerHtml, /ثبت‌نام در دوره جدید/);
+  assert.doesNotMatch(managerHtml, /حالت نمایش/);
 });
 
-test('ExamsPage: standardize button is visible for admin and HIDDEN for internal_manager', () => {
+test('ExamsPage: standardize button is visible for both admin and internal_manager', () => {
   const adminHtml = renderWithApi(
     React.createElement(ExamsPage, {
       showToast: noopToast,
@@ -248,10 +290,10 @@ test('ExamsPage: standardize button is visible for admin and HIDDEN for internal
   );
 
   assert.match(adminHtml, /استانداردسازی داده‌های قبلی/);
-  assert.doesNotMatch(managerHtml, /استانداردسازی داده‌های قبلی/);
+  assert.match(managerHtml, /استانداردسازی داده‌های قبلی/);
 });
 
-test('FilesPage: upload is allowed for both admin and internal_manager, delete modal hidden for internal_manager', () => {
+test('FilesPage: upload is allowed for both admin and internal_manager', () => {
   const adminHtml = renderWithApi(
     React.createElement(FilesPage, {
       showToast: noopToast,
@@ -267,6 +309,36 @@ test('FilesPage: upload is allowed for both admin and internal_manager, delete m
 
   assert.match(adminHtml, /آپلود فایل آزمون/);
   assert.match(managerHtml, /آپلود فایل آزمون/);
+});
+
+test('SessionTemplatesPage (shared): accessible for admin & internal_manager, denied for supporter', () => {
+  const adminHtml = renderWithApi(
+    React.createElement(SessionTemplatesPage, {
+      showToast: noopToast,
+      userRole: 'admin',
+      authLoaded: true,
+    })
+  );
+  const managerHtml = renderWithApi(
+    React.createElement(SessionTemplatesPage, {
+      showToast: noopToast,
+      userRole: 'internal_manager',
+      authLoaded: true,
+    })
+  );
+  const supporterHtml = renderWithApi(
+    React.createElement(SessionTemplatesPage, {
+      showToast: noopToast,
+      userRole: 'supporter',
+      authLoaded: true,
+    })
+  );
+
+  assert.match(adminHtml, /الگوهای حضور/);
+  assert.match(adminHtml, /الگوی پنجشنبه/);
+  assert.match(managerHtml, /الگوهای حضور/);
+  assert.match(managerHtml, /الگوی پنجشنبه/);
+  assert.match(supporterHtml, /دسترسی ندارید/);
 });
 
 test('AppointmentsPage (shared): renders ONLY sheet & list tabs and NEVER renders remedial tab', () => {

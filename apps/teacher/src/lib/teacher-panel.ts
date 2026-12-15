@@ -90,6 +90,8 @@ export type CheckinOutcomeKind =
   | 'success'
   | 'already_checked_in'
   | 'expired'
+  | 'invalid_token'
+  | 'not_found_or_forbidden'
   | 'session_closed'
   | 'invalid_params'
   | 'error';
@@ -100,6 +102,26 @@ export interface CheckinOutcome {
   message: string;
   checked_in_at: string | null;
   method: CheckinMethod | null;
+}
+
+export type CheckinLogReason =
+  | 'checked_in'
+  | 'already_checked_in'
+  | 'expired'
+  | 'invalid_token'
+  | 'not_found_or_forbidden'
+  | 'session_closed'
+  | 'invalid_params'
+  | 'offline'
+  | 'network_error'
+  | 'server_error';
+
+export interface CheckinAuditLogEntry {
+  event: 'teacher_checkin_succeeded' | 'teacher_checkin_rejected';
+  reason: CheckinLogReason;
+  daily_session_id: number | null;
+  http_status: number | null;
+  timestamp: string;
 }
 
 export interface ReferralActionErrorResult {
@@ -123,6 +145,7 @@ export const TUTORING_STATUS_OPTIONS: readonly TutoringStatusOption[] = [
 ];
 
 const CHECKIN_QUERY_KEYS = [
+  'session',
   'token',
   't',
   'daily_session_id',
@@ -713,8 +736,9 @@ export function resolveReferralActionError(err: unknown): ReferralActionErrorRes
 }
 
 /**
- * Extracts `daily_session_id` and `token` from `/checkin` query parameters and
- * IMMEDIATELY scrubs all sensitive check-in parameters from the URL via `history.replaceState`.
+ * Extracts `session` (or `daily_session_id`) and `token` from `/checkin` or `/teacher/checkin`
+ * query parameters and IMMEDIATELY scrubs all sensitive check-in parameters from the URL via
+ * `history.replaceState`.
  *
  * Security guarantee: QR tokens must never remain in browser address bar or history.
  */
@@ -733,53 +757,14 @@ export function extractAndScrubCheckinParams(
     }
   }
 
-  let dailySessionId = safeNullableNum(
-    params.get('daily_session_id') ??
+  const dailySessionId = safeNullableNum(
+    params.get('session') ??
+      params.get('daily_session_id') ??
       params.get('session_id') ??
       params.get('sid') ??
       params.get('s')
   );
-  let token = safeStr(params.get('token') ?? params.get('t') ?? '');
-
-  // Support optional JSON or URL-encoded QR payload in `?qr=` or `?payload=`
-  const rawPayload = safeStr(params.get('qr') ?? params.get('payload') ?? '');
-  if (rawPayload && (!dailySessionId || !token)) {
-    try {
-      const parsedJson = JSON.parse(rawPayload) as Record<string, unknown>;
-      if (parsedJson && typeof parsedJson === 'object') {
-        dailySessionId =
-          dailySessionId ??
-          safeNullableNum(
-            parsedJson.daily_session_id ?? parsedJson.session_id ?? parsedJson.sid
-          );
-        token = token || safeStr(parsedJson.token ?? parsedJson.t ?? '');
-      }
-    } catch {
-      // Not JSON — try parsing as query-like string
-      const nestedParams = new URLSearchParams(
-        rawPayload.includes('?') ? rawPayload.split('?')[1] : rawPayload
-      );
-      dailySessionId =
-        dailySessionId ??
-        safeNullableNum(
-          nestedParams.get('daily_session_id') ??
-            nestedParams.get('session_id') ??
-            nestedParams.get('sid')
-        );
-      token = token || safeStr(nestedParams.get('token') ?? nestedParams.get('t') ?? '');
-    }
-  }
-
-  // Support compact `daily_session_id:token` format if daily_session_id was not passed separately
-  if (!dailySessionId && token.includes(':')) {
-    const [prefix, ...rest] = token.split(':');
-    const maybeId = safeNullableNum(prefix);
-    const maybeToken = rest.join(':').trim();
-    if (maybeId !== null && maybeId > 0 && maybeToken) {
-      dailySessionId = maybeId;
-      token = maybeToken;
-    }
-  }
+  const token = safeStr(params.get('token') ?? params.get('t') ?? '');
 
   // Build scrubbed URL preserving pathname, any unrelated query params, and hash
   const cleanedParams = new URLSearchParams(params.toString());
@@ -804,7 +789,10 @@ export function extractAndScrubCheckinParams(
     }
   }
 
-  const normalizedId = dailySessionId !== null && dailySessionId > 0 ? dailySessionId : null;
+  const normalizedId =
+    dailySessionId !== null && Number.isInteger(dailySessionId) && dailySessionId > 0
+      ? dailySessionId
+      : null;
   const normalizedToken = token.length > 0 ? token : null;
 
   return {
@@ -838,10 +826,10 @@ export function classifyCheckinResponse(status: number, rawData: unknown): Check
   if (status === 201 || !explicitlyAlready) {
     return {
       kind: 'success',
-      title: 'ورود شما ثبت شد',
+      title: 'ورود ثبت شد ✓',
       message: checkedInAt
-        ? `حضور شما در جلسه‌ی امروز ساعت ${formatIranTime(checkedInAt)} با موفقیت ثبت شد.`
-        : 'حضور شما در جلسه‌ی امروز با موفقیت ثبت شد.',
+        ? `حضور شما در این جلسه ساعت ${formatIranTime(checkedInAt)} با موفقیت ثبت شد.`
+        : 'حضور شما در این جلسه با موفقیت ثبت شد.',
       checked_in_at: checkedInAt,
       method,
     };
@@ -849,10 +837,10 @@ export function classifyCheckinResponse(status: number, rawData: unknown): Check
 
   return {
     kind: 'already_checked_in',
-    title: 'ورود شما قبلاً ثبت شده است',
+    title: 'قبلاً ثبت شده',
     message: checkedInAt
-      ? `ورود امروز شما پیش‌تر در ساعت ${formatIranTime(checkedInAt)} ثبت شده است.`
-      : 'ورود امروز شما پیش‌تر ثبت شده است و نیاز به اسکن مجدد نیست.',
+      ? `ورود شما پیش‌تر در ساعت ${formatIranTime(checkedInAt)} ثبت شده است.`
+      : 'ورود شما برای این جلسه پیش‌تر ثبت شده است و نیاز به ثبت مجدد نیست.',
     checked_in_at: checkedInAt,
     method,
   };
@@ -865,22 +853,44 @@ export function classifyCheckinError(err: unknown): CheckinOutcome {
     const lowerCode = (err.code || '').toLowerCase();
     const lowerMsg = rawMsg.toLowerCase();
 
-    const looksExpired =
-      err.status === 422 ||
-      lowerCode.includes('expired') ||
-      lowerCode.includes('invalid_token') ||
-      lowerMsg.includes('expired') ||
-      lowerMsg.includes('منقضی') ||
-      lowerMsg.includes('نامعتبر');
+    const isNotFoundOrForbidden =
+      err.status === 403 ||
+      err.status === 404 ||
+      lowerCode === 'forbidden' ||
+      lowerCode === 'not_found' ||
+      lowerCode.includes('not_owned') ||
+      lowerCode.includes('not_assigned') ||
+      lowerMsg.includes('not belong') ||
+      lowerMsg.includes('متعلق به شما') ||
+      lowerMsg.includes('مال شما نیست') ||
+      lowerMsg.includes('یافت نشد');
 
-    if (looksExpired) {
+    if (isNotFoundOrForbidden) {
       return {
-        kind: 'expired',
-        title: 'QR منقضی شد، دوباره اسکن کنید',
+        kind: 'not_found_or_forbidden',
+        title: 'جلسه یافت نشد یا متعلق به شما نیست',
         message:
-          'کد QR ورود هر ۳۰ ثانیه تغییر می‌کند و اعتبار این کد به پایان رسیده است. لطفاً کد جدید روی صفحه‌ی مدیر داخلی را دوباره اسکن کنید.',
+          rawMsg || 'این جلسه در سیستم یافت نشد یا به حساب مدرس شما اختصاص داده نشده است.',
         checked_in_at: null,
         method: null,
+      };
+    }
+
+    const isDuplicateConflict =
+      err.status === 409 &&
+      (lowerCode.includes('already') ||
+        lowerMsg.includes('already') ||
+        lowerMsg.includes('قبلاً') ||
+        lowerMsg.includes('قبلا') ||
+        lowerMsg.includes('تکراری'));
+
+    if (isDuplicateConflict) {
+      return {
+        kind: 'already_checked_in',
+        title: 'قبلاً ثبت شده',
+        message: rawMsg || 'ورود شما برای این جلسه قبلاً ثبت شده است.',
+        checked_in_at: null,
+        method: 'qr',
       };
     }
 
@@ -894,11 +904,45 @@ export function classifyCheckinError(err: unknown): CheckinOutcome {
       };
     }
 
+    const mentionsExpired = lowerCode.includes('expired') || lowerMsg.includes('expired') || lowerMsg.includes('منقضی');
+    const mentionsInvalidOnly =
+      !mentionsExpired &&
+      (lowerCode.includes('invalid_token') ||
+        lowerCode.includes('invalid_qr') ||
+        lowerMsg.includes('invalid token') ||
+        lowerMsg.includes('توکن نامعتبر') ||
+        lowerMsg.includes('کد نامعتبر'));
+
+    if (mentionsInvalidOnly) {
+      return {
+        kind: 'invalid_token',
+        title: 'کد نامعتبر است',
+        message:
+          rawMsg ||
+          'کد ورود معتبر نیست. لطفاً کد QR روی صفحه‌ی مدیر داخلی را مجدداً با دوربین گوشی اسکن کنید.',
+        checked_in_at: null,
+        method: null,
+      };
+    }
+
+    const looksExpired = err.status === 422 || mentionsExpired || lowerMsg.includes('نامعتبر');
+
+    if (looksExpired) {
+      return {
+        kind: 'expired',
+        title: 'کد منقضی شده',
+        message:
+          'اعتبار این کد QR به پایان رسیده است. لطفاً کد QR جدید روی صفحه‌ی مدیر داخلی را دوباره با دوربین گوشی اسکن کنید.',
+        checked_in_at: null,
+        method: null,
+      };
+    }
+
     if (err.status === 0 || err.code === 'NETWORK_ERROR') {
       return {
         kind: 'error',
         title: 'اتصال اینترنت قطع است',
-        message: 'ارتباط با سرور برقرار نشد. پس از اتصال به اینترنت، QR را دوباره اسکن کنید.',
+        message: 'ارتباط با سرور برقرار نشد. پس از اتصال به اینترنت، دوباره تلاش کنید.',
         checked_in_at: null,
         method: null,
       };
@@ -907,7 +951,7 @@ export function classifyCheckinError(err: unknown): CheckinOutcome {
     return {
       kind: 'error',
       title: 'خطا در ثبت ورود',
-      message: rawMsg || 'ثبت ورود با خطا مواجه شد. لطفاً دوباره QR را اسکن کنید.',
+      message: rawMsg || 'ثبت ورود با خطا مواجه شد. لطفاً دوباره کد QR را اسکن کنید.',
       checked_in_at: null,
       method: null,
     };
@@ -923,6 +967,74 @@ export function classifyCheckinError(err: unknown): CheckinOutcome {
     checked_in_at: null,
     method: null,
   };
+}
+
+/**
+ * Builds a structured check-in audit log entry without ever including the raw QR token.
+ */
+export function buildCheckinAuditEntry(
+  outcome: CheckinOutcome,
+  dailySessionId: number | null,
+  httpStatus: number | null,
+  now: Date = new Date()
+): CheckinAuditLogEntry {
+  let reason: CheckinLogReason;
+  switch (outcome.kind) {
+    case 'success':
+      reason = 'checked_in';
+      break;
+    case 'already_checked_in':
+      reason = 'already_checked_in';
+      break;
+    case 'expired':
+      reason = 'expired';
+      break;
+    case 'invalid_token':
+      reason = 'invalid_token';
+      break;
+    case 'not_found_or_forbidden':
+      reason = 'not_found_or_forbidden';
+      break;
+    case 'session_closed':
+      reason = 'session_closed';
+      break;
+    case 'invalid_params':
+      reason = 'invalid_params';
+      break;
+    case 'error':
+      reason = httpStatus === 0 ? 'network_error' : 'server_error';
+      break;
+  }
+
+  const succeeded = outcome.kind === 'success' || outcome.kind === 'already_checked_in';
+
+  return {
+    event: succeeded ? 'teacher_checkin_succeeded' : 'teacher_checkin_rejected',
+    reason,
+    daily_session_id: dailySessionId,
+    http_status: httpStatus,
+    timestamp: now.toISOString(),
+  };
+}
+
+/**
+ * Logs every successful check-in and every rejected attempt with its reason.
+ * Never logs the raw QR token or user credentials.
+ */
+export function logCheckinAttempt(
+  entry: CheckinAuditLogEntry,
+  sink?: (level: 'info' | 'warn', payload: CheckinAuditLogEntry) => void
+): void {
+  const level: 'info' | 'warn' = entry.event === 'teacher_checkin_succeeded' ? 'info' : 'warn';
+  if (sink) {
+    sink(level, entry);
+    return;
+  }
+  if (level === 'info') {
+    console.info('[teacher-checkin]', entry);
+  } else {
+    console.warn('[teacher-checkin]', entry);
+  }
 }
 
 /**
