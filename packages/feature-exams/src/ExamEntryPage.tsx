@@ -20,6 +20,7 @@ import {
   X,
   RotateCcw,
   FileSpreadsheet,
+  TriangleAlert,
 } from 'lucide-react';
 import { useFeatureApi } from '@famo/feature-core';
 import {
@@ -55,6 +56,11 @@ import {
   type ExamEntryFocusField,
   type SessionSubmittedExam,
 } from './lib/exam-entry-helpers';
+import {
+  checkShelfSessionCompleteness,
+  executeAssignAndLoadShelf,
+  type ShelfFlowState,
+} from './lib/shelf-connect-flow';
 import { validateExamEntryForm, type SubjectRowErrors } from '@famo/feature-core';
 import type {
   CurriculumNode,
@@ -143,8 +149,9 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const [existingSessions, setExistingSessions] = useState<ExamSession[]>([]);
   const [activeSession, setActiveSession] = useState<ExamSession | null>(null);
   const [connectingShelfId, setConnectingShelfId] = useState<number | null>(null);
+  const [shelfFlowStates, setShelfFlowStates] = useState<Record<number, ShelfFlowState>>({});
   const [recalculating, setRecalculating] = useState(false);
-  const [pinningShelfId, setPinningShelfId] = useState<number | null>(null);
+  const [unassigningShelfId, setUnassigningShelfId] = useState<number | null>(null);
   const [topicsDirty, setTopicsDirty] = useState(false);
 
   // Left Sidebar state (desktop sticky + collapsible, mobile drawer)
@@ -182,6 +189,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   >({});
   const printCacheRef = useRef<Record<string, PrintReportPayload>>({});
   const curriculumPathsRef = useRef<Record<number, CurriculumNode[]>>({});
+  const connectingShelfRef = useRef<number | null>(null);
 
   const months = getJalaliMonths();
   const maxDaysInMonth = jalaliMonthDays(jMonth, jYear);
@@ -284,6 +292,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
   // Check if exam sessions already exist for (selectedStudent, gregorianDate)
   useEffect(() => {
+    setShelfFlowStates({});
     if (!selectedStudent || !gregorianDate) {
       setExistingSessions([]);
       return;
@@ -354,7 +363,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   }, []);
 
   const applySessionToForm = useCallback(
-    (session: ExamSession, toastMessage?: string) => {
+    (session: ExamSession, toastMessage?: string, warningMessage?: string) => {
       setActiveSession(session);
       setTopicsDirty(false);
       setRowErrors({});
@@ -365,51 +374,144 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         const drafts = sessionTopicsToSubjectDrafts(session.topics, session.results);
         setRows(drafts);
         focusNumericField(0, 'correct');
-        if (toastMessage) showToast(toastMessage, 'success');
+        if (warningMessage) {
+          showToast(warningMessage, 'warning');
+        } else if (toastMessage) {
+          showToast(toastMessage, 'success');
+        }
       } else {
         setRows([createEmptyRow()]);
         showToast(
-          'شلف به جلسه متصل شد اما مبحث پیشنهادی از سوالات شلف استخراج نشد؛ می‌توانید دروس را دستی اضافه یا ویرایش کنید.',
-          'info'
+          warningMessage ||
+            'شلف منتسب و متصل شد اما سوال یا مبحث قابل استخراجی در دیتابیس یافت نشد؛ می‌توانید همگام‌سازی را بررسی کنید یا دروس را دستی وارد کنید.',
+          'warning'
         );
       }
     },
     [focusNumericField, showToast]
   );
 
-  const handleConnectShelf = async (shelf: LernitoShelf) => {
-    if (!selectedStudent || connectingShelfId !== null) return;
-    setConnectingShelfId(shelf.id);
-    try {
-      const res = await API.createExamSession({
-        student_id: selectedStudent.id,
-        shelf_id: shelf.id,
-        exam_date: gregorianDate,
-      });
-      const session: ExamSession = {
-        ...res.data,
-        shelf_title: res.data.shelf_title || shelf.title,
-      };
-      applySessionToForm(
-        session,
-        `شلف «${session.shelf_title || shelf.title}» متصل شد و ${toPersianDigits(session.topics.length)} ردیف درس پر شد.`
-      );
-      setExistingSessions((prev) => {
-        if (prev.some((s) => s.id === session.id)) {
-          return prev.map((s) => (s.id === session.id ? session : s));
+  const markShelfAssignedLocally = useCallback((shelfId: number) => {
+    setShelves((prev) => {
+      const updated = prev.map((s) => (s.id === shelfId ? { ...s, is_assigned: true } : s));
+      return [...updated.filter((s) => s.is_assigned), ...updated.filter((s) => !s.is_assigned)];
+    });
+  }, []);
+
+  const runAssignAndLoadShelf = useCallback(
+    async (shelf: LernitoShelf, options?: { skipAssign?: boolean }) => {
+      if (!selectedStudent || connectingShelfRef.current !== null) return;
+      connectingShelfRef.current = shelf.id;
+      setConnectingShelfId(shelf.id);
+
+      try {
+        const result = await executeAssignAndLoadShelf({
+          studentId: selectedStudent.id,
+          shelf,
+          examDate: gregorianDate,
+          api: API,
+          skipAssign: options?.skipAssign,
+          onStageChange: (stage) => {
+            if (stage === 'loading_questions' && !shelf.is_assigned) {
+              markShelfAssignedLocally(shelf.id);
+            }
+            setShelfFlowStates((prev) => ({
+              ...prev,
+              [shelf.id]: {
+                stage,
+                assigned: stage === 'loading_questions' || Boolean(shelf.is_assigned),
+              },
+            }));
+          },
+        });
+
+        if (result.assigned) {
+          markShelfAssignedLocally(shelf.id);
         }
-        return [session, ...prev];
-      });
-    } catch (err) {
-      showToast((err as Error)?.message || 'خطا در اتصال شلف به آزمون', 'error');
-    } finally {
-      setConnectingShelfId(null);
-    }
-  };
+
+        if (result.stage === 'assign_failed') {
+          setShelfFlowStates((prev) => ({
+            ...prev,
+            [shelf.id]: {
+              stage: 'assign_failed',
+              assigned: false,
+              errorMessage: result.errorMessage,
+            },
+          }));
+          showToast(result.errorMessage || 'خطا در انتساب شلف به دانش‌آموز', 'error');
+          return;
+        }
+
+        if (result.stage === 'assigned_load_failed') {
+          setShelfFlowStates((prev) => ({
+            ...prev,
+            [shelf.id]: {
+              stage: 'assigned_load_failed',
+              assigned: true,
+              errorMessage: result.errorMessage,
+            },
+          }));
+          showToast(
+            `شلف «${shelf.title}» منتسب شد اما سوالات بارگذاری نشد؛ می‌توانید دوباره تلاش کنید.`,
+            'warning'
+          );
+          return;
+        }
+
+        if (result.session) {
+          const session = result.session;
+          setShelfFlowStates((prev) => ({
+            ...prev,
+            [shelf.id]: {
+              stage: result.stage,
+              assigned: true,
+              sessionId: session.id,
+              warningMessage: result.warningMessage,
+            },
+          }));
+          setExistingSessions((prev) => {
+            if (prev.some((s) => s.id === session.id)) {
+              return prev.map((s) => (s.id === session.id ? session : s));
+            }
+            return [session, ...prev];
+          });
+
+          if (result.stage === 'connected_incomplete') {
+            applySessionToForm(session, undefined, result.warningMessage);
+          } else {
+            applySessionToForm(
+              session,
+              `شلف «${session.shelf_title || shelf.title}» منتسب و متصل شد و ${toPersianDigits(session.topics.length)} ردیف درس پر شد.`
+            );
+          }
+        }
+      } finally {
+        connectingShelfRef.current = null;
+        setConnectingShelfId(null);
+      }
+    },
+    [API, applySessionToForm, gregorianDate, markShelfAssignedLocally, selectedStudent, showToast]
+  );
+
+  const handleAssignAndLoadShelf = useCallback(
+    (shelf: LernitoShelf) => {
+      void runAssignAndLoadShelf(shelf, { skipAssign: false });
+    },
+    [runAssignAndLoadShelf]
+  );
+
+  const handleRetryLoadShelf = useCallback(
+    (shelf: LernitoShelf) => {
+      void runAssignAndLoadShelf(shelf, { skipAssign: true });
+    },
+    [runAssignAndLoadShelf]
+  );
 
   const handleLoadExistingSession = async (session: ExamSession) => {
-    if (connectingShelfId !== null) return;
-    setConnectingShelfId(session.shelf_id || session.id);
+    if (connectingShelfRef.current !== null) return;
+    const lockId = session.shelf_id || session.id;
+    connectingShelfRef.current = lockId;
+    setConnectingShelfId(lockId);
     try {
       const res = await API.getExamSession(session.id);
       const fullSession: ExamSession = {
@@ -417,13 +519,31 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         ...res.data,
         shelf_title: res.data.shelf_title || session.shelf_title,
       };
+      const matchedShelf = shelves.find((s) => s.id === fullSession.shelf_id);
+      const completeness = checkShelfSessionCompleteness(
+        { question_count: matchedShelf?.question_count ?? fullSession.question_count ?? 0 },
+        fullSession
+      );
+      if (fullSession.shelf_id) {
+        setShelfFlowStates((prev) => ({
+          ...prev,
+          [fullSession.shelf_id]: {
+            stage: completeness.incomplete ? 'connected_incomplete' : 'connected',
+            assigned: Boolean(matchedShelf?.is_assigned),
+            sessionId: fullSession.id,
+            warningMessage: completeness.warningMessage,
+          },
+        }));
+      }
       applySessionToForm(
         fullSession,
-        `جلسه متصل به «${fullSession.shelf_title || `شلف #${fullSession.shelf_id}`}» بارگذاری شد.`
+        `جلسه متصل به «${fullSession.shelf_title || `شلف #${fullSession.shelf_id}`}» بارگذاری شد.`,
+        completeness.warningMessage
       );
     } catch (err) {
       showToast((err as Error)?.message || 'خطا در بارگذاری جلسه آزمون', 'error');
     } finally {
+      connectingShelfRef.current = null;
       setConnectingShelfId(null);
     }
   };
@@ -461,31 +581,26 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     }
   };
 
-  const handleTogglePinShelf = async (shelf: LernitoShelf, e: React.MouseEvent) => {
+  const handleUnassignShelf = async (shelf: LernitoShelf, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!selectedStudent || pinningShelfId !== null) return;
-    setPinningShelfId(shelf.id);
+    if (!selectedStudent || unassigningShelfId !== null) return;
+    setUnassigningShelfId(shelf.id);
     try {
-      if (shelf.is_assigned) {
-        await API.unassignStudentShelf(selectedStudent.id, shelf.id);
-        setShelves((prev) =>
-          prev.map((s) => (s.id === shelf.id ? { ...s, is_assigned: false } : s))
-        );
-        showToast(`انتساب شلف «${shelf.title}» از دانش‌آموز برداشته شد`, 'info');
-      } else {
-        await API.assignStudentShelf(selectedStudent.id, shelf.id);
-        setShelves((prev) => {
-          const updated = prev.map((s) =>
-            s.id === shelf.id ? { ...s, is_assigned: true } : s
-          );
-          return [...updated.filter((s) => s.is_assigned), ...updated.filter((s) => !s.is_assigned)];
-        });
-        showToast(`شلف «${shelf.title}» به دانش‌آموز منتسب شد`, 'success');
-      }
+      await API.unassignStudentShelf(selectedStudent.id, shelf.id);
+      setShelves((prev) =>
+        prev.map((s) => (s.id === shelf.id ? { ...s, is_assigned: false } : s))
+      );
+      setShelfFlowStates((prev) => {
+        if (!prev[shelf.id]) return prev;
+        const next = { ...prev };
+        delete next[shelf.id];
+        return next;
+      });
+      showToast(`انتساب شلف «${shelf.title}» از دانش‌آموز برداشته شد`, 'info');
     } catch (err) {
-      showToast((err as Error)?.message || 'خطا در تغییر انتساب شلف', 'error');
+      showToast((err as Error)?.message || 'خطا در حذف انتساب شلف', 'error');
     } finally {
-      setPinningShelfId(null);
+      setUnassigningShelfId(null);
     }
   };
 
@@ -649,6 +764,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setShelves([]);
     setExistingSessions([]);
     setActiveSession(null);
+    setShelfFlowStates({});
     setTopicsDirty(false);
     setRows([createEmptyRow()]);
     setDraggingRowId(null);
@@ -1186,52 +1302,83 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                 </div>
 
                 {/* Active Connected Shelf Session Bar (Compact, only when connected) */}
-                {activeSession && (
-                  <div
-                    data-testid="active-exam-session-banner"
-                    className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                        <Sparkles className="w-4 h-4" aria-hidden="true" />
+                {activeSession && (() => {
+                  const activeFlow = shelfFlowStates[activeSession.shelf_id];
+                  const isIncomplete =
+                    activeFlow?.stage === 'connected_incomplete' ||
+                    (activeSession.topics?.length ?? 0) === 0;
+                  return (
+                    <div
+                      data-testid="active-exam-session-banner"
+                      className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 ${
+                        isIncomplete
+                          ? 'border-amber-200 bg-amber-50/70'
+                          : 'border-emerald-200 bg-emerald-50/60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className={`w-8 h-8 rounded-lg text-white flex items-center justify-center shrink-0 ${
+                            isIncomplete ? 'bg-amber-600' : 'bg-emerald-600'
+                          }`}
+                        >
+                          {isIncomplete ? (
+                            <TriangleAlert className="w-4 h-4" aria-hidden="true" />
+                          ) : (
+                            <Sparkles className="w-4 h-4" aria-hidden="true" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div
+                            className={`text-xs sm:text-sm font-bold truncate ${
+                              isIncomplete ? 'text-amber-950' : 'text-emerald-950'
+                            }`}
+                          >
+                            {isIncomplete ? 'شلف متصل (سوالات/مباحث ناقص): ' : 'شلف منتسب و متصل: '}
+                            {activeSession.shelf_title || `شلف #${activeSession.shelf_id}`}
+                          </div>
+                          <div
+                            className={`text-[11px] tabular-nums ${
+                              isIncomplete ? 'text-amber-800/90' : 'text-emerald-800/90'
+                            }`}
+                          >
+                            جلسه #{toPersianDigits(activeSession.id)} ·{' '}
+                            {toPersianDigits(rows.length)} ردیف درس ·{' '}
+                            {toPersianDigits(totalSuggestedQuestions)} سوال
+                          </div>
+                        </div>
                       </div>
-                      <div className="min-w-0">
-                        <div className="text-xs sm:text-sm font-bold text-emerald-950 truncate">
-                          شلف متصل: {activeSession.shelf_title || `شلف #${activeSession.shelf_id}`}
-                        </div>
-                        <div className="text-[11px] text-emerald-800/90 tabular-nums">
-                          جلسه #{toPersianDigits(activeSession.id)} ·{' '}
-                          {toPersianDigits(rows.length)} ردیف درس ·{' '}
-                          {toPersianDigits(totalSuggestedQuestions)} سوال
-                        </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ActionButton
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          loading={recalculating}
+                          loadingText="بازمحاسبه..."
+                          onClick={handleRecalculateSession}
+                          icon={<RefreshCw className="w-3.5 h-3.5" />}
+                          className={`px-2.5 py-1.5 text-xs bg-white ${
+                            isIncomplete
+                              ? 'border-amber-200 text-amber-900 hover:bg-amber-100/50'
+                              : 'border-emerald-200 text-emerald-900 hover:bg-emerald-100/50'
+                          }`}
+                        >
+                          <span>بازمحاسبه شلف</span>
+                        </ActionButton>
+                        <ActionButton
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleDisconnectSession}
+                          icon={<Unlink className="w-3.5 h-3.5" />}
+                          className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <span>قطع اتصال</span>
+                        </ActionButton>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <ActionButton
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        loading={recalculating}
-                        loadingText="بازمحاسبه..."
-                        onClick={handleRecalculateSession}
-                        icon={<RefreshCw className="w-3.5 h-3.5" />}
-                        className="px-2.5 py-1.5 text-xs bg-white border-emerald-200 text-emerald-900 hover:bg-emerald-100/50"
-                      >
-                        <span>بازمحاسبه شلف</span>
-                      </ActionButton>
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleDisconnectSession}
-                        icon={<Unlink className="w-3.5 h-3.5" />}
-                        className="px-2.5 py-1.5 text-xs text-slate-600 hover:text-red-700 hover:bg-red-50"
-                      >
-                        <span>قطع اتصال</span>
-                      </ActionButton>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
             </div>
 
@@ -1803,10 +1950,12 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             existingSessions={existingSessions}
             activeSession={activeSession}
             connectingShelfId={connectingShelfId}
-            pinningShelfId={pinningShelfId}
-            onConnectShelf={handleConnectShelf}
+            shelfFlowStates={shelfFlowStates}
+            unassigningShelfId={unassigningShelfId}
+            onAssignAndLoadShelf={handleAssignAndLoadShelf}
+            onRetryLoadShelf={handleRetryLoadShelf}
             onLoadExistingSession={handleLoadExistingSession}
-            onTogglePinShelf={handleTogglePinShelf}
+            onUnassignShelf={handleUnassignShelf}
             recentSubmissions={recentSubmissions}
             printingKey={printingKey}
             onPrintSubmission={handlePrintSubmission}

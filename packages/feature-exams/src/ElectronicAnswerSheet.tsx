@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileSpreadsheet,
   TriangleAlert,
@@ -7,10 +7,23 @@ import {
   Send,
   RotateCcw,
   Loader2,
+  Keyboard,
 } from 'lucide-react';
 import { ActionButton, Badge, toPersianDigits } from '@famo/ui';
-import { useFeatureApi, type ExamAnswerSheetPreview, type ExamAnswerSheetSaveResult } from '@famo/feature-core';
+import {
+  useFeatureApi,
+  type ExamAnswerSheetPreview,
+  type ExamAnswerSheetQuestion,
+  type ExamAnswerSheetSaveResult,
+} from '@famo/feature-core';
 import type { ToastType } from '@famo/feature-core';
+import {
+  ANSWER_SHEET_BLOCK_SIZE,
+  ANSWER_SHEET_SUBGROUP_SIZE,
+  chunkQuestionsIntoBlocks,
+  getChoiceLabel,
+  parseAnswerSheetKey,
+} from './lib/answer-sheet-layout';
 
 export interface ElectronicAnswerSheetProps {
   sessionId: number;
@@ -21,8 +34,6 @@ export interface ElectronicAnswerSheetProps {
   onApplied: () => void;
   showToast: (message: string, type?: ToastType) => void;
 }
-
-const CHOICE_LABELS = ['۱', '۲', '۳', '۴', '۵'];
 
 const WARNING_TITLES: Record<string, string> = {
   KEY_MISSING: 'کلید پاسخ این سوال همگام‌سازی نشده است',
@@ -53,6 +64,8 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   const [report, setReport] = useState<ExamAnswerSheetSaveResult | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
+  const rowRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -82,6 +95,11 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
 
   const questions = useMemo(() => preview?.questions ?? [], [preview]);
 
+  const questionBlocks = useMemo(
+    () => chunkQuestionsIntoBlocks(questions, ANSWER_SHEET_BLOCK_SIZE),
+    [questions]
+  );
+
   const stats = useMemo(() => {
     let answered = 0;
     let gradeable = 0;
@@ -104,6 +122,57 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
     }
     return list;
   }, [stats]);
+
+  const focusQuestionRow = useCallback((targetFlatIndex: number) => {
+    const el = rowRefs.current[targetFlatIndex];
+    if (el) {
+      el.focus();
+    }
+  }, []);
+
+  const toggleChoice = useCallback((position: number, idx: number) => {
+    setEntries((prev) => {
+      const next = { ...prev };
+      if (next[position] === idx) {
+        delete next[position]; // toggle off
+      } else {
+        next[position] = idx;
+      }
+      return next;
+    });
+  }, []);
+
+  const handleRowKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>, q: ExamAnswerSheetQuestion, flatIndex: number) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const action = parseAnswerSheetKey(
+        e.key,
+        Math.max(q.choice_count, 0),
+        flatIndex,
+        questions.length,
+        ANSWER_SHEET_BLOCK_SIZE
+      );
+      if (!action) return;
+
+      e.preventDefault();
+      if (action.type === 'select') {
+        setEntries((prev) => ({ ...prev, [q.position]: action.choiceIndex }));
+        if (flatIndex + 1 < questions.length) {
+          focusQuestionRow(flatIndex + 1);
+        }
+      } else if (action.type === 'clear') {
+        setEntries((prev) => {
+          if (prev[q.position] === undefined) return prev;
+          const next = { ...prev };
+          delete next[q.position];
+          return next;
+        });
+      } else if (action.type === 'move') {
+        focusQuestionRow(action.targetIndex);
+      }
+    },
+    [questions.length, focusQuestionRow]
+  );
 
   const submit = useCallback(
     async (mode: 'draft' | 'apply') => {
@@ -204,78 +273,138 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
         </div>
       )}
 
-      {/* Question grid */}
+      {/* Question grid: optical bubble-sheet blocks of 10 (4/row desktop, 2/row tablet, 1/row mobile) */}
       {stats.total === 0 ? (
         <p className="text-xs text-slate-400 py-4 text-center">سوالی برای این جلسه ثبت نشده است.</p>
       ) : (
-        <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-          <table className="w-full text-xs min-w-[520px]" data-testid="answer-sheet-grid">
-            <thead>
-              <tr className="text-slate-500 border-b border-slate-200">
-                <th className="text-right py-2 font-medium w-16">شماره</th>
-                <th className="text-right py-2 font-medium">گزینه دانش‌آموز</th>
-                <th className="text-right py-2 font-medium">کلید</th>
-                <th className="text-right py-2 font-medium">وضعیت</th>
-              </tr>
-            </thead>
-            <tbody>
-              {questions.map((q) => {
-                const choice = entries[q.position];
-                return (
-                  <tr key={q.position} className="border-b border-slate-100 last:border-0">
-                    <td className="py-1.5 font-bold text-slate-700 tabular-nums">
-                      {toPersianDigits(String(q.position))}
-                    </td>
-                    <td className="py-1.5">
-                      <div className="flex gap-1" role="radiogroup" aria-label={`سوال ${q.position}`}>
-                        {Array.from({ length: Math.max(q.choice_count, 0) }, (_, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            role="radio"
-                            aria-checked={choice === idx}
-                            onClick={() =>
-                              setEntries((prev) => {
-                                const next = { ...prev };
-                                if (next[q.position] === idx) {
-                                  delete next[q.position]; // toggle off
-                                } else {
-                                  next[q.position] = idx;
-                                }
-                                return next;
-                              })
-                            }
-                            className={`w-7 h-7 rounded-lg border text-xs font-medium transition-colors ${
-                              choice === idx
-                                ? 'bg-[#445D84] text-white border-[#445D84]'
-                                : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
-                            }`}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
+            <span className="inline-flex items-center gap-1.5">
+              <Keyboard className="w-3.5 h-3.5 text-[#445D84] shrink-0" aria-hidden="true" />
+              <span>
+                با کیبورد روی هر سوال: عدد <kbd className="bg-slate-100 border border-slate-200 px-1 rounded font-mono text-[10px]">۱–۴</kbd> انتخاب و رفتن به بعد،{' '}
+                <kbd className="bg-slate-100 border border-slate-200 px-1 rounded font-mono text-[10px]">Backspace</kbd> پاک کردن، فلش‌ها جابه‌جایی
+              </span>
+            </span>
+            <span className="text-[11px] text-slate-400 tabular-nums">
+              {toPersianDigits(String(questionBlocks.length))} بلوک · {toPersianDigits(String(stats.total))} سوال
+            </span>
+          </div>
+
+          <div
+            data-testid="answer-sheet-grid"
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5"
+          >
+            {questionBlocks.map((block) => {
+              const blockAnswered = block.items.reduce(
+                (acc, item) => acc + (entries[item.question.position] !== undefined ? 1 : 0),
+                0
+              );
+
+              return (
+                <section
+                  key={block.blockIndex}
+                  data-testid={`answer-sheet-block-${block.blockIndex}`}
+                  aria-label={`بلوک سوال ${block.startNumber} تا ${block.endNumber}`}
+                  className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/50 p-2 flex flex-col"
+                >
+                  <header className="flex items-center justify-between gap-1 pb-1.5 mb-1 border-b border-slate-200/80 text-[11px] tabular-nums">
+                    <span className="font-bold text-slate-700">
+                      {toPersianDigits(String(block.startNumber))} تا {toPersianDigits(String(block.endNumber))}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {toPersianDigits(String(blockAnswered))}/{toPersianDigits(String(block.items.length))}
+                    </span>
+                  </header>
+
+                  <div className="flex flex-col gap-1">
+                    {block.items.map(({ question: q, flatIndex, indexInBlock }) => {
+                      const choice = entries[q.position];
+                      const warningTitle = !q.gradeable
+                        ? WARNING_TITLES[q.warning_code ?? ''] ?? 'بدون کلید'
+                        : undefined;
+                      const showMidDivider = indexInBlock === ANSWER_SHEET_SUBGROUP_SIZE;
+
+                      return (
+                        <div
+                          key={q.position}
+                          ref={(el) => {
+                            rowRefs.current[flatIndex] = el;
+                          }}
+                          tabIndex={0}
+                          data-testid={`answer-sheet-row-${q.position}`}
+                          onKeyDown={(e) => handleRowKeyDown(e, q, flatIndex)}
+                          className={`flex items-center gap-1 px-1 py-0.5 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#445D84]/35 focus:bg-white ${
+                            showMidDivider ? 'mt-1.5 pt-2 border-t border-dashed border-slate-200' : ''
+                          } ${
+                            !q.gradeable
+                              ? 'bg-amber-50/70'
+                              : choice !== undefined
+                                ? 'bg-white'
+                                : 'hover:bg-white/70'
+                          }`}
+                        >
+                          <span className="w-5 shrink-0 text-[11px] font-bold text-slate-700 tabular-nums text-left select-none">
+                            {toPersianDigits(String(q.position))}
+                          </span>
+
+                          <div
+                            className="flex-1 min-w-0 flex items-center gap-1"
+                            role="radiogroup"
+                            aria-label={`سوال ${q.position}`}
                           >
-                            {CHOICE_LABELS[idx] ?? idx + 1}
-                          </button>
-                        ))}
-                        {q.choice_count === 0 && (
-                          <span className="text-slate-400 text-xs py-1">—</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-1.5 text-slate-600 tabular-nums">
-                      {q.gradeable ? CHOICE_LABELS[q.correct ?? 0] ?? ((q.correct ?? 0) + 1) : '—'}
-                    </td>
-                    <td className="py-1.5">
-                      {q.gradeable ? (
-                        <Badge variant="success" size="sm">کلید دارد</Badge>
-                      ) : (
-                        <Badge variant="warning" size="sm">
-                          {WARNING_TITLES[q.warning_code ?? ''] ?? 'بدون کلید'}
-                        </Badge>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                            {q.choice_count > 0 ? (
+                              Array.from({ length: q.choice_count }, (_, idx) => {
+                                const selected = choice === idx;
+                                return (
+                                  <button
+                                    key={idx}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selected}
+                                    aria-label={`سوال ${q.position} گزینه ${idx + 1}`}
+                                    onClick={() => toggleChoice(q.position, idx)}
+                                    className={`flex-1 min-w-0 h-7 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center tabular-nums ${
+                                      selected
+                                        ? 'bg-[#445D84] text-white border-[#445D84]'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:border-[#445D84]/60 hover:text-[#445D84]'
+                                    }`}
+                                  >
+                                    {getChoiceLabel(idx)}
+                                  </button>
+                                );
+                              })
+                            ) : (
+                              <span className="text-slate-400 text-[11px] px-1 truncate">—</span>
+                            )}
+                          </div>
+
+                          <span
+                            className="w-4 shrink-0 flex items-center justify-center"
+                            title={
+                              warningTitle ??
+                              `کلید پاسخ: گزینه ${getChoiceLabel(q.correct ?? 0)}`
+                            }
+                          >
+                            {!q.gradeable ? (
+                              <TriangleAlert
+                                className="w-3.5 h-3.5 text-amber-600"
+                                aria-label={warningTitle}
+                              />
+                            ) : (
+                              <span className="text-[10px] text-slate-400 tabular-nums select-none">
+                                {getChoiceLabel(q.correct ?? 0)}
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
 

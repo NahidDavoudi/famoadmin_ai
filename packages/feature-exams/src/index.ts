@@ -15,7 +15,10 @@ export {
   StudentExamTrendChart,
   PrintableStudentTrendChart,
 } from './components/Charts';
+export { ElectronicAnswerSheet, type ElectronicAnswerSheetProps } from './ElectronicAnswerSheet';
 export * from './lib/exam-curriculum';
 export * from './lib/exam-entry-helpers';
 export * from './lib/weekly-ranking';
 export * from './lib/report-topic-summary';
+export * from './lib/answer-sheet-layout';
+export * from './lib/shelf-connect-flow';

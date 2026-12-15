@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Bookmark,
-  BookmarkCheck,
+  AlertCircle,
+  BookmarkX,
   CheckCircle2,
   Clock,
   History,
@@ -11,7 +11,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Printer,
+  RefreshCw,
   Search,
+  TriangleAlert,
   X,
 } from 'lucide-react';
 import type { ExamSession, LernitoShelf, Student } from '@famo/feature-core';
@@ -20,6 +22,7 @@ import {
   filterShelvesByMode,
   type SessionSubmittedExam,
 } from '../lib/exam-entry-helpers';
+import type { ShelfFlowState } from '../lib/shelf-connect-flow';
 import { formatGregorianToJalali, toPersianDigits } from '@famo/ui';
 import { ActionButton } from '@famo/ui';
 
@@ -34,10 +37,12 @@ export interface ExamEntrySidebarProps {
   existingSessions: ExamSession[];
   activeSession: ExamSession | null;
   connectingShelfId: number | null;
-  pinningShelfId: number | null;
-  onConnectShelf: (shelf: LernitoShelf) => void;
+  shelfFlowStates: Record<number, ShelfFlowState>;
+  unassigningShelfId: number | null;
+  onAssignAndLoadShelf: (shelf: LernitoShelf) => void;
+  onRetryLoadShelf: (shelf: LernitoShelf) => void;
   onLoadExistingSession: (session: ExamSession) => void;
-  onTogglePinShelf: (shelf: LernitoShelf, e: React.MouseEvent) => void;
+  onUnassignShelf: (shelf: LernitoShelf, e: React.MouseEvent) => void;
   recentSubmissions: SessionSubmittedExam[];
   printingKey: string | null;
   onPrintSubmission: (item: SessionSubmittedExam) => void;
@@ -58,10 +63,12 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
   existingSessions,
   activeSession,
   connectingShelfId,
-  pinningShelfId,
-  onConnectShelf,
+  shelfFlowStates,
+  unassigningShelfId,
+  onAssignAndLoadShelf,
+  onRetryLoadShelf,
   onLoadExistingSession,
-  onTogglePinShelf,
+  onUnassignShelf,
   recentSubmissions,
   printingKey,
   onPrintSubmission,
@@ -295,24 +302,52 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                   </div>
                 ) : visibleShelves.length === 0 ? (
                   <div className="p-5 text-center text-xs text-slate-500 leading-5">
-                    شلفی مطابق جستجو یافت نشد. می‌توانید دروس را به‌صورت دستی در فرم وارد کنید.
+                    {shelfQuery.trim()
+                      ? 'شلفی مطابق جستجو یافت نشد. می‌توانید دروس را به‌صورت دستی در فرم وارد کنید.'
+                      : 'شلف فعالی برای نمایش وجود ندارد. می‌توانید دروس را به‌صورت دستی در فرم وارد کنید.'}
                   </div>
                 ) : (
                   visibleShelves.map((shelf) => {
+                    const flow = shelfFlowStates[shelf.id];
                     const isConnected = activeSession?.shelf_id === shelf.id;
-                    const isConnecting = connectingShelfId === shelf.id;
+                    const isBusy = connectingShelfId === shelf.id;
+                    const isAssigned = Boolean(shelf.is_assigned) || Boolean(flow?.assigned);
+                    const isPartialFailure = flow?.stage === 'assigned_load_failed' && !isConnected;
+                    const isAssignFailed = flow?.stage === 'assign_failed' && !isConnected;
+                    const isConnectedIncomplete =
+                      isConnected && flow?.stage === 'connected_incomplete';
+                    const hasNoSyncedQuestions = (shelf.question_count ?? 0) === 0;
                     const createdLabel = formatShelfJalaliDateTime(shelf.lernito_created_at);
+
+                    const loadingText =
+                      flow?.stage === 'assigning'
+                        ? 'در حال انتساب...'
+                        : 'در حال بارگذاری سوالات...';
+
+                    const primaryButtonLabel = isPartialFailure
+                      ? 'تلاش مجدد بارگذاری'
+                      : isConnected
+                        ? isConnectedIncomplete
+                          ? 'بارگذاری مجدد سوالات'
+                          : 'منتسب و متصل · بارگذاری مجدد'
+                        : isAssigned
+                          ? 'بارگذاری سوالات'
+                          : 'انتساب و بارگذاری سوالات';
 
                     return (
                       <div
                         key={shelf.id}
                         data-testid={`lernito-shelf-card-${shelf.id}`}
                         className={`p-3 transition-colors ${
-                          isConnected
-                            ? 'bg-emerald-50/50'
-                            : shelf.is_assigned
-                              ? 'bg-[#445D84]/[0.025] hover:bg-slate-50'
-                              : 'bg-white hover:bg-slate-50/80'
+                          isConnectedIncomplete
+                            ? 'bg-amber-50/50'
+                            : isConnected
+                              ? 'bg-emerald-50/50'
+                              : isPartialFailure
+                                ? 'bg-amber-50/40'
+                                : isAssigned
+                                  ? 'bg-[#445D84]/[0.025] hover:bg-slate-50'
+                                  : 'bg-white hover:bg-slate-50/80'
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -331,7 +366,11 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                             </div>
 
                             <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
-                              <span className="font-medium text-slate-600">
+                              <span
+                                className={`font-medium ${
+                                  hasNoSyncedQuestions ? 'text-amber-700' : 'text-slate-600'
+                                }`}
+                              >
                                 {toPersianDigits(shelf.question_count)} سوال
                               </span>
                               {shelf.account && (
@@ -340,12 +379,25 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                                   <span>{shelf.account}</span>
                                 </>
                               )}
-                              {shelf.is_assigned && (
+                              {isConnected ? (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span
+                                    className={`font-semibold ${
+                                      isConnectedIncomplete ? 'text-amber-700' : 'text-emerald-700'
+                                    }`}
+                                  >
+                                    {isConnectedIncomplete
+                                      ? 'منتسب و متصل (ناقص)'
+                                      : 'منتسب و متصل'}
+                                  </span>
+                                </>
+                              ) : isAssigned ? (
                                 <>
                                   <span aria-hidden="true">·</span>
                                   <span className="font-semibold text-[#445D84]">منتسب</span>
                                 </>
-                              )}
+                              ) : null}
                             </div>
 
                             {createdLabel && (
@@ -356,57 +408,102 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            disabled={pinningShelfId === shelf.id}
-                            onClick={(e) => onTogglePinShelf(shelf, e)}
-                            title={
-                              shelf.is_assigned
-                                ? 'حذف انتساب این شلف از دانش‌آموز'
-                                : 'انتساب این شلف به دانش‌آموز'
-                            }
-                            aria-label={
-                              shelf.is_assigned
-                                ? `حذف انتساب شلف ${shelf.title}`
-                                : `انتساب شلف ${shelf.title} به دانش‌آموز`
-                            }
-                            className={`p-1.5 rounded-lg shrink-0 transition-colors cursor-pointer ${
-                              shelf.is_assigned
-                                ? 'text-[#445D84] bg-[#445D84]/10 hover:bg-red-50 hover:text-red-600'
-                                : 'text-slate-400 hover:text-[#445D84] hover:bg-slate-100'
-                            }`}
-                          >
-                            {shelf.is_assigned ? (
-                              <BookmarkCheck className="w-3.5 h-3.5" />
-                            ) : (
-                              <Bookmark className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                          {/* Only allow removing assignment on an assigned & non-active shelf; never a separate assign-only button */}
+                          {isAssigned && !isConnected && (
+                            <button
+                              type="button"
+                              disabled={unassigningShelfId === shelf.id || isBusy}
+                              onClick={(e) => onUnassignShelf(shelf, e)}
+                              title="حذف انتساب این شلف از دانش‌آموز"
+                              aria-label={`حذف انتساب شلف ${shelf.title}`}
+                              className="p-1.5 rounded-lg shrink-0 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {unassigningShelfId === shelf.id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <BookmarkX className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          )}
                         </div>
+
+                        {/* Partial failure banner: assigned succeeded, question load failed */}
+                        {isPartialFailure && (
+                          <div
+                            data-testid={`shelf-partial-failure-${shelf.id}`}
+                            className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 space-y-0.5"
+                          >
+                            <div className="font-bold flex items-center gap-1.5">
+                              <TriangleAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+                              <span>منتسب شده، سوالات بارگذاری نشده</span>
+                            </div>
+                            {flow.errorMessage && (
+                              <p className="text-amber-800/90 leading-4">{flow.errorMessage}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Assign failure banner */}
+                        {isAssignFailed && flow?.errorMessage && (
+                          <div
+                            data-testid={`shelf-assign-failure-${shelf.id}`}
+                            className="mt-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] text-red-800 flex items-start gap-1.5"
+                          >
+                            <AlertCircle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span className="leading-4">{flow.errorMessage}</span>
+                          </div>
+                        )}
+
+                        {/* Incomplete synced questions warning */}
+                        {isConnectedIncomplete && flow?.warningMessage && (
+                          <div
+                            data-testid={`shelf-incomplete-warning-${shelf.id}`}
+                            className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-900 flex items-start gap-1.5"
+                          >
+                            <TriangleAlert className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
+                            <span className="leading-4">{flow.warningMessage}</span>
+                          </div>
+                        )}
 
                         <div className="mt-2.5 flex items-center justify-between gap-2">
                           <ActionButton
                             type="button"
                             size="sm"
-                            variant={isConnected ? 'secondary' : 'primary'}
-                            loading={isConnecting}
-                            loadingText="در حال اتصال..."
-                            disabled={connectingShelfId !== null && !isConnecting}
+                            variant={
+                              isPartialFailure
+                                ? 'primary'
+                                : isConnected
+                                  ? 'secondary'
+                                  : 'primary'
+                            }
+                            loading={isBusy}
+                            loadingText={loadingText}
+                            disabled={connectingShelfId !== null && !isBusy}
                             onClick={() => {
-                              onConnectShelf(shelf);
+                              if (isPartialFailure) {
+                                onRetryLoadShelf(shelf);
+                              } else {
+                                onAssignAndLoadShelf(shelf);
+                              }
                               if (isMobileDrawer) onCloseMobile();
                             }}
                             icon={
-                              isConnected ? (
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                              isPartialFailure ? (
+                                <RefreshCw className="w-3.5 h-3.5" />
+                              ) : isConnected ? (
+                                isConnectedIncomplete ? (
+                                  <TriangleAlert className="w-3.5 h-3.5 text-amber-600" />
+                                ) : (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                )
                               ) : (
                                 <Link2 className="w-3.5 h-3.5" />
                               )
                             }
-                            aria-label={`اتصال شلف ${shelf.title} و پرکردن خودکار`}
+                            aria-label={`${primaryButtonLabel} برای شلف ${shelf.title}`}
                             className="w-full py-1.5 text-xs justify-center"
                           >
-                            <span>{isConnected ? 'متصل · بارگذاری مجدد' : 'اتصال و پرکردن فرم'}</span>
+                            <span>{primaryButtonLabel}</span>
                           </ActionButton>
                         </div>
                       </div>
