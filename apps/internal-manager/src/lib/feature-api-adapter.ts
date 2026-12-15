@@ -626,4 +626,24 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     const res = await apiClient.tutoring.listClassrooms();
     return toEnvelope(res, res.data);
   },
+
+  async getInstructors() {
+    const res = await apiClient.instructors.list();
+    return toEnvelope(res, res.data);
+  },
+
+  async createSessionClassroom(payload) {
+    const res = await apiClient.tutoring.createClassroom(payload);
+    return toEnvelope(res, res.data);
+  },
+
+  async updateSessionClassroom(id, payload) {
+    const res = await apiClient.tutoring.updateClassroom(id, payload);
+    return toEnvelope(res, res.data);
+  },
+
+  async deleteSessionClassroom(id) {
+    const res = await apiClient.tutoring.deleteClassroom(id);
+    return toEnvelope(res, res.data);
+  },
 };

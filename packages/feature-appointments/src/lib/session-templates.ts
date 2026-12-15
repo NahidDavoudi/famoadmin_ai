@@ -52,6 +52,9 @@ export interface SessionTemplateRecord {
 export interface SessionClassroomOption {
   id: number;
   name: string;
+  field: string | null;
+  instructor_id: number | null;
+  teacher_name: string | null;
   sort_order: number;
   is_active: boolean;
 }
@@ -139,12 +142,30 @@ export function normalizeSessionClassroomsList(raw: unknown): SessionClassroomOp
   const list = extractArrayFromPayload(raw, ['items', 'classrooms']);
   return list
     .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-    .map((item, idx) => ({
-      id: Number(item.id) || 0,
-      name: safeTrim(item.name ?? item.class_name ?? item.classroom_name ?? ''),
-      sort_order: Number(item.sort_order ?? idx + 1) || 0,
-      is_active: item.is_active === undefined ? true : normalizeFlag(item.is_active),
-    }))
+    .map((item, idx) => {
+      const rawInstructorId = item.instructor_id ?? item.teacher_id;
+      const parsedInstructorId =
+        rawInstructorId !== undefined && rawInstructorId !== null && rawInstructorId !== ''
+          ? Number(rawInstructorId)
+          : null;
+      const instructorId =
+        parsedInstructorId !== null && Number.isInteger(parsedInstructorId) && parsedInstructorId > 0
+          ? parsedInstructorId
+          : null;
+      const fieldStr = safeTrim(item.field ?? '');
+      const teacherNameStr = safeTrim(
+        item.teacher_name ?? item.instructor_name ?? ''
+      );
+      return {
+        id: Number(item.id ?? item.classroom_id) || 0,
+        name: safeTrim(item.name ?? item.class_name ?? item.classroom_name ?? ''),
+        field: fieldStr || null,
+        instructor_id: instructorId,
+        teacher_name: teacherNameStr || null,
+        sort_order: Number(item.sort_order ?? idx + 1) || 0,
+        is_active: item.is_active === undefined ? true : normalizeFlag(item.is_active),
+      };
+    })
     .filter((item) => item.id > 0 && item.name.length > 0)
     .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
 }

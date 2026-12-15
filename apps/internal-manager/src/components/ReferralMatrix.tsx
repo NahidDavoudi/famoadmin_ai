@@ -11,6 +11,7 @@ import {
   Plus,
   Search,
   Trash2,
+  UserCog,
   UserMinus,
   UserPlus,
   X,
@@ -40,6 +41,7 @@ export interface ReferralMatrixProps {
   onCancelReferral: (referralId: number, cellKey: string) => Promise<void>;
   onRemoveStudent: (studentId: number) => Promise<void>;
   onRemoveClassroom: (classroomId: number, field: string) => Promise<void>;
+  onEditClassroomTeacher?: (classroom: SessionClassroom) => void;
   onOpenAddStudent: () => void;
   onOpenAddClassroom: () => void;
   showInlineManagementButtons?: boolean;
@@ -74,6 +76,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
   onCancelReferral,
   onRemoveStudent,
   onRemoveClassroom,
+  onEditClassroomTeacher,
   onOpenAddStudent,
   onOpenAddClassroom,
   showInlineManagementButtons = true,
@@ -330,29 +333,58 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                   <th
                     key={`${col.field}-${col.classroom_id}`}
                     scope="col"
-                    className="px-3 py-3 text-center min-w-[144px] border-l border-slate-200/70 last:border-l-0"
+                    className="px-3 py-3 text-center min-w-[164px] border-l border-slate-200/70 last:border-l-0"
                   >
                     <div className="flex items-start justify-between gap-1">
                       <div className="flex-1 text-center min-w-0">
                         <div className="text-xs font-extrabold text-slate-800 truncate">
                           {col.name}
                         </div>
-                        {col.teacher_name && (
-                          <div className="text-[11px] font-normal text-slate-500 truncate mt-0.5">
-                            {col.teacher_name}
-                          </div>
-                        )}
+                        <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+                          {col.teacher_name ? (
+                            <span className="text-[11px] font-medium text-slate-600 truncate max-w-[115px]">
+                              {col.teacher_name}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-normal text-slate-400">
+                              بدون مدرس
+                            </span>
+                          )}
+                          {col.is_guest_teacher && (
+                            <Badge variant="warning" size="sm">
+                              مهمان
+                            </Badge>
+                          )}
+                          {col.teacher_mode === 'official_substitute' && (
+                            <Badge variant="info" size="sm">
+                              جایگزین
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                       {!isSessionClosed && (
-                        <button
-                          type="button"
-                          onClick={() => setRemoveClassroomTarget(col)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
-                          title={`حذف ستون ${col.name} از جلسه‌ی امروز`}
-                          aria-label={`حذف ستون ${col.name} از جلسه‌ی امروز`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          {onEditClassroomTeacher && (
+                            <button
+                              type="button"
+                              onClick={() => onEditClassroomTeacher(col)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-[#445D84] hover:bg-[#445D84]/10 cursor-pointer shrink-0"
+                              title={`تعیین یا تغییر مدرس جلسه برای ${col.name}`}
+                              aria-label={`تغییر مدرس جلسه برای ${col.name}`}
+                            >
+                              <UserCog className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setRemoveClassroomTarget(col)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                            title={`حذف ستون ${col.name} از جلسه‌ی امروز`}
+                            aria-label={`حذف ستون ${col.name} از جلسه‌ی امروز`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       )}
                     </div>
                   </th>

@@ -34,13 +34,24 @@ export interface SessionStudent {
   report_card_ready: boolean;
 }
 
+export type SessionTeacherMode = 'default' | 'official_substitute' | 'guest';
+
 export interface SessionClassroom {
   classroom_id: number;
   name: string;
   field: string;
   sort_order: number;
+  /** Effective official instructor id (`override_instructor_id ?? default_instructor_id`, or `null` when guest/unassigned). */
   instructor_id: number | null;
+  /** Effective display teacher name (guest name, substitute name, or default teacher name). */
   teacher_name: string | null;
+  default_instructor_id: number | null;
+  default_teacher_name: string | null;
+  override_instructor_id: number | null;
+  override_teacher_name: string | null;
+  guest_teacher_name: string | null;
+  is_guest_teacher: boolean;
+  teacher_mode: SessionTeacherMode;
 }
 
 export interface SessionReferral {
@@ -57,8 +68,12 @@ export interface SessionReferral {
 
 export interface SessionCheckin {
   id: number;
-  instructor_id: number;
+  key: string;
+  instructor_id: number | null;
   instructor_name: string;
+  is_guest: boolean;
+  guest_teacher_name: string | null;
+  classroom_id: number | null;
   method: CheckinMethod;
   checked_in_at: string | null;
   recorded_by_name: string | null;
@@ -71,8 +86,10 @@ export interface DailySessionBoardState {
   classrooms: SessionClassroom[];
   /** Keyed by referral `id` for deterministic incremental `since` merging. */
   referralsById: Record<number, SessionReferral>;
-  /** Keyed by `instructor_id` for deterministic incremental `since` merging. */
+  /** Keyed by `instructor_id` for official teacher check-ins. */
   checkinsByInstructorId: Record<number, SessionCheckin>;
+  /** Keyed by synthetic guest key for manual guest teacher check-ins. */
+  guestCheckinsByKey: Record<string, SessionCheckin>;
   server_time: string | null;
 }
 
@@ -122,8 +139,12 @@ export interface CheckinQrData {
 }
 
 export interface TeacherRosterItem {
-  instructor_id: number;
+  key: string;
+  instructor_id: number | null;
   name: string;
+  is_guest: boolean;
+  is_substitute: boolean;
+  classroom_id: number | null;
   classroom_names: string[];
   checkin: SessionCheckin | null;
 }
@@ -323,14 +344,56 @@ export function normalizeSessionStudent(raw: Record<string, unknown>): SessionSt
   };
 }
 
+export function buildGuestCheckinKey(
+  classroomId: number | null | undefined,
+  guestName: string
+): string {
+  const normalizedName = guestName.trim().toLowerCase().replace(/\s+/g, ' ');
+  return `guest:${classroomId && classroomId > 0 ? classroomId : 0}:${normalizedName}`;
+}
+
+function parseOptionalId(raw: unknown): number | null {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 export function normalizeSessionClassroom(raw: Record<string, unknown>): SessionClassroom | null {
   const classroomId = Number(raw.classroom_id ?? raw.id ?? 0);
   if (!Number.isInteger(classroomId) || classroomId <= 0) return null;
-  const instructorIdRaw = raw.instructor_id ?? raw.teacher_id;
-  const instructorId =
-    instructorIdRaw !== undefined && instructorIdRaw !== null && String(instructorIdRaw) !== ''
-      ? Number(instructorIdRaw) || null
-      : null;
+
+  const defaultInstructorId = parseOptionalId(
+    raw.default_instructor_id ?? raw.instructor_id ?? raw.teacher_id
+  );
+  const overrideInstructorId = parseOptionalId(
+    raw.override_instructor_id ?? raw.override_teacher_id
+  );
+  const guestTeacherName = safeStr(raw.guest_teacher_name ?? raw.guest_name ?? '') || null;
+  const isGuestTeacher =
+    toBool(raw.is_guest_teacher ?? raw.is_guest ?? false) ||
+    (overrideInstructorId === null && Boolean(guestTeacherName));
+
+  const defaultTeacherName =
+    safeStr(raw.default_teacher_name ?? raw.teacher_name ?? raw.instructor_name ?? '') || null;
+  const overrideTeacherName =
+    safeStr(raw.override_teacher_name ?? raw.override_instructor_name ?? '') || null;
+
+  let teacherMode: SessionTeacherMode = 'default';
+  let effectiveInstructorId: number | null = defaultInstructorId;
+  let effectiveTeacherName: string | null = defaultTeacherName;
+
+  if (isGuestTeacher && guestTeacherName) {
+    teacherMode = 'guest';
+    effectiveInstructorId = null;
+    effectiveTeacherName = guestTeacherName;
+  } else if (overrideInstructorId !== null) {
+    teacherMode = 'official_substitute';
+    effectiveInstructorId = overrideInstructorId;
+    effectiveTeacherName =
+      overrideTeacherName ||
+      safeStr(raw.effective_teacher_name ?? raw.teacher_name ?? '') ||
+      null;
+  }
 
   return {
     classroom_id: classroomId,
@@ -338,8 +401,15 @@ export function normalizeSessionClassroom(raw: Record<string, unknown>): Session
       safeStr(raw.classroom_name ?? raw.name ?? raw.class_name) || `کلاس #${classroomId}`,
     field: safeStr(raw.field || 'عمومی') || 'عمومی',
     sort_order: Number(raw.sort_order ?? 0) || 0,
-    instructor_id: instructorId,
-    teacher_name: safeStr(raw.teacher_name ?? raw.instructor_name ?? '') || null,
+    instructor_id: effectiveInstructorId,
+    teacher_name: effectiveTeacherName,
+    default_instructor_id: defaultInstructorId,
+    default_teacher_name: defaultTeacherName,
+    override_instructor_id: teacherMode === 'official_substitute' ? overrideInstructorId : null,
+    override_teacher_name: teacherMode === 'official_substitute' ? overrideTeacherName : null,
+    guest_teacher_name: teacherMode === 'guest' ? guestTeacherName : null,
+    is_guest_teacher: teacherMode === 'guest',
+    teacher_mode: teacherMode,
   };
 }
 
@@ -396,22 +466,39 @@ export function normalizeSessionCheckin(raw: Record<string, unknown>): SessionCh
         ? (raw.recorded_by as Record<string, unknown>)
         : null;
 
-  const instructorId = Number(raw.instructor_id ?? instructorObj?.id ?? 0);
-  if (!Number.isInteger(instructorId) || instructorId <= 0) return null;
+  const instructorId = parseOptionalId(raw.instructor_id ?? instructorObj?.id);
+  const guestName = safeStr(raw.guest_teacher_name ?? raw.guest_name ?? '') || null;
+  const isGuest =
+    toBool(raw.is_guest ?? raw.is_guest_teacher ?? false) ||
+    (instructorId === null && Boolean(guestName));
+  const classroomId = parseOptionalId(raw.classroom_id);
 
-  const methodRaw = safeStr(raw.method ?? raw.checkin_method ?? 'qr').toLowerCase();
-  const method: CheckinMethod = methodRaw === 'manual' ? 'manual' : 'qr';
+  if (!isGuest && instructorId === null) return null;
 
-  return {
-    id: Number(raw.id ?? instructorId) || instructorId,
-    instructor_id: instructorId,
-    instructor_name:
-      safeStr(
+  const methodRaw = safeStr(raw.method ?? raw.checkin_method ?? (isGuest ? 'manual' : 'qr')).toLowerCase();
+  const method: CheckinMethod = isGuest || methodRaw === 'manual' ? 'manual' : 'qr';
+
+  const resolvedName = isGuest
+    ? guestName || safeStr(raw.teacher_name ?? raw.instructor_name ?? '') || 'مدرس مهمان'
+    : safeStr(
         raw.instructor_name ??
           raw.teacher_name ??
           instructorObj?.name ??
           instructorObj?.full_name
-      ) || `مدرس #${instructorId}`,
+      ) || `مدرس #${instructorId}`;
+
+  const key = isGuest
+    ? buildGuestCheckinKey(classroomId, resolvedName)
+    : `official:${instructorId}`;
+
+  return {
+    id: Number(raw.id ?? instructorId ?? 0) || 0,
+    key,
+    instructor_id: isGuest ? null : instructorId,
+    instructor_name: resolvedName,
+    is_guest: isGuest,
+    guest_teacher_name: isGuest ? resolvedName : null,
+    classroom_id: classroomId,
     method,
     checked_in_at: safeStr(raw.checked_in_at ?? raw.created_at ?? '') || null,
     recorded_by_name:
@@ -457,10 +544,16 @@ export function normalizeFullBoardResponse(
   }
 
   const checkinsByInstructorId: Record<number, SessionCheckin> = {};
+  const guestCheckinsByKey: Record<string, SessionCheckin> = {};
   for (const rawCheckin of extractArray(obj.checkins, ['items', 'checkins'])) {
     if (rawCheckin && typeof rawCheckin === 'object') {
       const checkin = normalizeSessionCheckin(rawCheckin as Record<string, unknown>);
-      if (checkin) checkinsByInstructorId[checkin.instructor_id] = checkin;
+      if (!checkin) continue;
+      if (checkin.is_guest) {
+        guestCheckinsByKey[checkin.key] = checkin;
+      } else if (checkin.instructor_id !== null) {
+        checkinsByInstructorId[checkin.instructor_id] = checkin;
+      }
     }
   }
 
@@ -470,6 +563,7 @@ export function normalizeFullBoardResponse(
     classrooms,
     referralsById,
     checkinsByInstructorId,
+    guestCheckinsByKey,
     server_time: safeStr(obj.server_time ?? '') || null,
   };
 }
@@ -518,15 +612,21 @@ export function mergeBoardIncrementalUpdate(
     }
   }
 
-  // Merge check-ins by instructor_id (never wipe unchanged check-ins!)
+  // Merge check-ins (official by instructor_id, guest by synthetic key — never wipe unchanged!)
   const nextCheckinsByInstructorId: Record<number, SessionCheckin> = {
     ...prev.checkinsByInstructorId,
+  };
+  const nextGuestCheckinsByKey: Record<string, SessionCheckin> = {
+    ...(prev.guestCheckinsByKey || {}),
   };
   const deltaCheckins = extractArray(obj.checkins, ['items', 'checkins']);
   for (const rawCheckin of deltaCheckins) {
     if (rawCheckin && typeof rawCheckin === 'object') {
       const checkin = normalizeSessionCheckin(rawCheckin as Record<string, unknown>);
-      if (checkin) {
+      if (!checkin) continue;
+      if (checkin.is_guest) {
+        nextGuestCheckinsByKey[checkin.key] = checkin;
+      } else if (checkin.instructor_id !== null) {
         nextCheckinsByInstructorId[checkin.instructor_id] = checkin;
       }
     }
@@ -540,6 +640,7 @@ export function mergeBoardIncrementalUpdate(
     classrooms: nextClassrooms,
     referralsById: nextReferralsById,
     checkinsByInstructorId: nextCheckinsByInstructorId,
+    guestCheckinsByKey: nextGuestCheckinsByKey,
     server_time: nextServerTime,
   };
 }
@@ -681,59 +782,132 @@ export function computeCloseSessionSummary(
 }
 
 /**
- * Builds today's unique teacher roster by combining classroom instructors, existing check-ins,
+ * Builds today's unique teacher roster by combining effective classroom instructors
+ * (default official, official substitute, or guest), existing check-ins (official & guest),
  * and optional catalog instructors for display names.
  */
 export function buildTeacherRoster(
   classrooms: readonly SessionClassroom[],
   checkinsByInstructorId: Record<number, SessionCheckin>,
-  catalogInstructors: readonly CatalogInstructor[] = []
+  catalogInstructors: readonly CatalogInstructor[] = [],
+  guestCheckinsByKey: Record<string, SessionCheckin> = {}
 ): TeacherRosterItem[] {
   const catalogById = new Map<number, CatalogInstructor>();
   for (const inst of catalogInstructors) {
     catalogById.set(inst.id, inst);
   }
 
-  const map = new Map<number, TeacherRosterItem>();
+  const map = new Map<string, TeacherRosterItem>();
 
   for (const cls of classrooms) {
-    if (!cls.instructor_id) continue;
-    const existing = map.get(cls.instructor_id);
+    if (cls.is_guest_teacher && cls.guest_teacher_name) {
+      const guestKey = buildGuestCheckinKey(cls.classroom_id, cls.guest_teacher_name);
+      const fallbackGuestKey = buildGuestCheckinKey(null, cls.guest_teacher_name);
+      const matchedCheckin =
+        guestCheckinsByKey[guestKey] || guestCheckinsByKey[fallbackGuestKey] || null;
+      const existing = map.get(guestKey);
+      if (existing) {
+        if (!existing.classroom_names.includes(cls.name)) {
+          existing.classroom_names.push(cls.name);
+        }
+      } else {
+        map.set(guestKey, {
+          key: guestKey,
+          instructor_id: null,
+          name: cls.guest_teacher_name,
+          is_guest: true,
+          is_substitute: false,
+          classroom_id: cls.classroom_id,
+          classroom_names: [cls.name],
+          checkin: matchedCheckin,
+        });
+      }
+      continue;
+    }
+
+    const effectiveId = cls.instructor_id;
+    if (!effectiveId) continue;
+
+    const officialKey = `official:${effectiveId}`;
+    const existing = map.get(officialKey);
     if (existing) {
       if (!existing.classroom_names.includes(cls.name)) {
         existing.classroom_names.push(cls.name);
       }
+      if (cls.teacher_mode === 'official_substitute') {
+        existing.is_substitute = true;
+      }
     } else {
-      map.set(cls.instructor_id, {
-        instructor_id: cls.instructor_id,
+      map.set(officialKey, {
+        key: officialKey,
+        instructor_id: effectiveId,
         name:
           cls.teacher_name ||
-          catalogById.get(cls.instructor_id)?.name ||
-          `مدرس #${toPersianDigits(cls.instructor_id)}`,
+          catalogById.get(effectiveId)?.name ||
+          `مدرس #${toPersianDigits(effectiveId)}`,
+        is_guest: false,
+        is_substitute: cls.teacher_mode === 'official_substitute',
+        classroom_id: cls.classroom_id,
         classroom_names: [cls.name],
-        checkin: checkinsByInstructorId[cls.instructor_id] || null,
+        checkin: checkinsByInstructorId[effectiveId] || null,
       });
     }
   }
 
-  // Include any instructor who checked in even if they don't currently have a classroom column
+  // Include any official instructor who checked in even without a classroom column
   for (const checkin of Object.values(checkinsByInstructorId)) {
-    const existing = map.get(checkin.instructor_id);
+    if (checkin.instructor_id === null) continue;
+    const officialKey = `official:${checkin.instructor_id}`;
+    const existing = map.get(officialKey);
     if (existing) {
       existing.checkin = checkin;
       if (!existing.name || existing.name.startsWith('مدرس #')) {
         existing.name = checkin.instructor_name;
       }
     } else {
-      map.set(checkin.instructor_id, {
+      map.set(officialKey, {
+        key: officialKey,
         instructor_id: checkin.instructor_id,
         name:
           checkin.instructor_name ||
           catalogById.get(checkin.instructor_id)?.name ||
           `مدرس #${toPersianDigits(checkin.instructor_id)}`,
+        is_guest: false,
+        is_substitute: false,
+        classroom_id: checkin.classroom_id,
         classroom_names: [],
         checkin,
       });
+    }
+  }
+
+  // Include any guest check-in not already attached to a classroom row
+  for (const guestCheckin of Object.values(guestCheckinsByKey)) {
+    const existing = map.get(guestCheckin.key);
+    if (existing) {
+      existing.checkin = guestCheckin;
+    } else {
+      // Check if an existing guest row has the same normalized name (without classroom_id)
+      const byName = Array.from(map.values()).find(
+        (item) =>
+          item.is_guest &&
+          item.name.trim().toLowerCase() === guestCheckin.instructor_name.trim().toLowerCase() &&
+          (!guestCheckin.classroom_id || item.classroom_id === guestCheckin.classroom_id)
+      );
+      if (byName) {
+        byName.checkin = guestCheckin;
+      } else {
+        map.set(guestCheckin.key, {
+          key: guestCheckin.key,
+          instructor_id: null,
+          name: guestCheckin.instructor_name,
+          is_guest: true,
+          is_substitute: false,
+          classroom_id: guestCheckin.classroom_id,
+          classroom_names: [],
+          checkin: guestCheckin,
+        });
+      }
     }
   }
 

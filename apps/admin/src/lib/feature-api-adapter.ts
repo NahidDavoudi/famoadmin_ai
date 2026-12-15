@@ -117,4 +117,20 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
     const res = await famoApiClient.tutoring.listClassrooms();
     return { success: true, data: res.data };
   },
+  async getInstructors() {
+    const res = await famoApiClient.instructors.list();
+    return { success: true, data: res.data };
+  },
+  async createSessionClassroom(payload) {
+    const res = await famoApiClient.tutoring.createClassroom(payload);
+    return { success: true, data: res.data };
+  },
+  async updateSessionClassroom(id, payload) {
+    const res = await famoApiClient.tutoring.updateClassroom(id, payload);
+    return { success: true, data: res.data };
+  },
+  async deleteSessionClassroom(id) {
+    const res = await famoApiClient.tutoring.deleteClassroom(id);
+    return { success: true, data: res.data };
+  },
 };

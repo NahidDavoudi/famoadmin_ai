@@ -126,7 +126,17 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
       priority: 'primary',
       cellClassName: 'font-semibold text-slate-800 whitespace-normal break-words',
       cell: (row) => (
-        <div className="font-semibold text-slate-800">{row.instructor_name}</div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-semibold text-slate-800">{row.instructor_name}</span>
+          {row.is_guest && (
+            <Badge variant="warning" size="sm">
+              مهمان
+            </Badge>
+          )}
+          {row.classroom_name && (
+            <span className="text-[11px] text-slate-500">({row.classroom_name})</span>
+          )}
+        </div>
       ),
     },
     {
@@ -328,8 +338,15 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-extrabold text-slate-900">
-                        {row.instructor_name}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-extrabold text-slate-900">
+                          {row.instructor_name}
+                        </span>
+                        {row.is_guest && (
+                          <Badge variant="warning" size="sm">
+                            مهمان
+                          </Badge>
+                        )}
                       </div>
                       <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
                         {dateLabel}

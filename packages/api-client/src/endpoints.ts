@@ -3,6 +3,9 @@ import type {
   ApiResult,
   CanonicalAppointmentStatus,
   CanonicalAuthProfileUpdate,
+  CanonicalDailySessionClassroomAdd,
+  CanonicalDailySessionClassroomTeacherUpdate,
+  CanonicalManualTeacherCheckin,
   CanonicalQuery,
   CanonicalSessionTemplateUpdate,
   CanonicalSubscriptionCreate,
@@ -1029,11 +1032,22 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
         ),
       addClassroom: (
         id: number,
-        body: OpBody<'addDailySessionClassroom'>,
+        body: CanonicalDailySessionClassroomAdd,
         options?: RequestOptions,
       ) =>
         post<OpData<'addDailySessionClassroom'>>(
           `/api/v1/daily-sessions/${encodeId(id)}/classrooms`,
+          body,
+          options,
+        ),
+      updateClassroomTeacher: (
+        id: number,
+        classroomId: number,
+        body: CanonicalDailySessionClassroomTeacherUpdate,
+        options?: RequestOptions,
+      ) =>
+        patch<unknown>(
+          `/api/v1/daily-sessions/${encodeId(id)}/classrooms/${encodeId(classroomId)}`,
           body,
           options,
         ),
@@ -1072,7 +1086,7 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
         ),
       manualCheckin: (
         id: number,
-        body: OpBody<'manualTeacherCheckin'>,
+        body: CanonicalManualTeacherCheckin,
         options?: RequestOptions,
       ) =>
         post<OpData<'manualTeacherCheckin'>>(

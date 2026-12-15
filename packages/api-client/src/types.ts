@@ -143,18 +143,65 @@ export type CanonicalSubscriptionStatusUpdate = Omit<
  */
 export interface CanonicalTutoringClassroomCreate {
   name: string;
-  teacher_name?: string;
-  field?: string;
-  instructor_id?: number;
+  teacher_name?: string | null;
+  field?: string | null;
+  instructor_id?: number | null;
   sort_order?: number;
+  is_active?: boolean;
 }
 
 export interface CanonicalTutoringClassroomUpdate {
   name?: string;
-  teacher_name?: string;
+  teacher_name?: string | null;
+  field?: string | null;
+  instructor_id?: number | null;
+  sort_order?: number;
+  is_active?: boolean;
+}
+
+/**
+ * Canonical payload for adding a classroom column to a daily session (with optional teacher override).
+ */
+export interface CanonicalDailySessionClassroomAdd {
+  classroom_id: number;
   field?: string;
   sort_order?: number;
+  override_instructor_id?: number | null;
+  guest_teacher_name?: string | null;
+  is_guest_teacher?: boolean;
 }
+
+/**
+ * Canonical payload for updating the per-session teacher override on a daily session classroom.
+ * Mutually exclusive states:
+ * 1) Default teacher: `{ override_instructor_id: null, guest_teacher_name: null, is_guest_teacher: false }`
+ * 2) Official substitute: `{ override_instructor_id: <id>, guest_teacher_name: null, is_guest_teacher: false }`
+ * 3) Guest teacher: `{ override_instructor_id: null, guest_teacher_name: <name>, is_guest_teacher: true }`
+ */
+export interface CanonicalDailySessionClassroomTeacherUpdate {
+  override_instructor_id?: number | null;
+  guest_teacher_name?: string | null;
+  is_guest_teacher?: boolean;
+}
+
+/**
+ * Canonical manual teacher check-in payload supporting both official teachers and guest teachers.
+ */
+export type CanonicalManualTeacherCheckin =
+  | {
+      instructor_id: number;
+      reason?: string;
+      is_guest?: false;
+      guest_teacher_name?: null;
+      classroom_id?: number;
+    }
+  | {
+      is_guest: true;
+      guest_teacher_name: string;
+      classroom_id?: number;
+      reason?: string;
+      instructor_id?: null;
+    };
 
 /**
  * Canonical classroom column item for session templates (Phase C).

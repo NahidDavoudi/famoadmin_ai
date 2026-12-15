@@ -3556,20 +3556,26 @@ class FamoApiClient {
   async createTutoringClassroom(payload: {
     name: string;
     class_name?: string;
-    field?: string;
-    teacher_name?: string;
-    instructor_id?: number;
+    field?: string | null;
+    teacher_name?: string | null;
+    instructor_id?: number | null;
     sort_order?: number;
+    is_active?: boolean;
   }): Promise<ApiEnvelope<TutoringClassroom>> {
     const name = safeTrim(payload.name || payload.class_name);
     const body: Record<string, unknown> = {
       name,
       class_name: name,
     };
-    if (safeTrim(payload.field)) body.field = safeTrim(payload.field);
-    if (safeTrim(payload.teacher_name)) body.teacher_name = safeTrim(payload.teacher_name);
-    if (payload.instructor_id) body.instructor_id = Number(payload.instructor_id);
+    if (payload.field !== undefined) body.field = safeTrim(payload.field) || null;
+    if (payload.teacher_name !== undefined) {
+      body.teacher_name = safeTrim(payload.teacher_name) || null;
+    }
+    if (payload.instructor_id !== undefined) {
+      body.instructor_id = payload.instructor_id === null ? null : Number(payload.instructor_id);
+    }
     if (payload.sort_order !== undefined) body.sort_order = Number(payload.sort_order);
+    if (payload.is_active !== undefined) body.is_active = Boolean(payload.is_active);
 
     return this.requestJson<TutoringClassroom>(
       '/tutoring/classrooms',
@@ -3582,6 +3588,46 @@ class FamoApiClient {
   }
 
   /**
+   * PATCH /api/v1/tutoring/classrooms/{id}
+   */
+  async updateTutoringClassroom(
+    id: number,
+    payload: {
+      name?: string;
+      field?: string | null;
+      teacher_name?: string | null;
+      instructor_id?: number | null;
+      sort_order?: number;
+      is_active?: boolean;
+    }
+  ): Promise<ApiEnvelope<TutoringClassroom>> {
+    const body: Record<string, unknown> = {};
+    if (payload.name !== undefined) {
+      const trimmed = safeTrim(payload.name);
+      body.name = trimmed;
+      body.class_name = trimmed;
+    }
+    if (payload.field !== undefined) body.field = safeTrim(payload.field) || null;
+    if (payload.teacher_name !== undefined) {
+      body.teacher_name = safeTrim(payload.teacher_name) || null;
+    }
+    if (payload.instructor_id !== undefined) {
+      body.instructor_id = payload.instructor_id === null ? null : Number(payload.instructor_id);
+    }
+    if (payload.sort_order !== undefined) body.sort_order = Number(payload.sort_order);
+    if (payload.is_active !== undefined) body.is_active = Boolean(payload.is_active);
+
+    return this.requestJson<TutoringClassroom>(
+      `/tutoring/classrooms/${id}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      },
+      'خطا در ویرایش کلاس رفع اشکال در سرور'
+    );
+  }
+
+  /**
    * DELETE /api/v1/tutoring/classrooms/{id}
    */
   async deleteTutoringClassroom(id: number): Promise<ApiEnvelope<unknown>> {
@@ -3590,7 +3636,7 @@ class FamoApiClient {
       {
         method: 'DELETE',
       },
-      'خطا در حذف ستون کلاس رفع اشکال از سرور'
+      'خطا در حذف یا غیرفعال‌سازی کلاس رفع اشکال از سرور'
     );
   }
 

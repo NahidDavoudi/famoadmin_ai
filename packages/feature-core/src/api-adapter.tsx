@@ -341,6 +341,27 @@ export interface FeatureApiAdapter {
     }
   ): Promise<ApiEnvelope<unknown>>;
   getSessionClassrooms(): Promise<ApiEnvelope<unknown>>;
+  getInstructors(): Promise<ApiEnvelope<unknown>>;
+  createSessionClassroom(payload: {
+    name: string;
+    field?: string | null;
+    instructor_id?: number | null;
+    teacher_name?: string | null;
+    sort_order?: number;
+    is_active?: boolean;
+  }): Promise<ApiEnvelope<unknown>>;
+  updateSessionClassroom(
+    id: number,
+    payload: {
+      name?: string;
+      field?: string | null;
+      instructor_id?: number | null;
+      teacher_name?: string | null;
+      sort_order?: number;
+      is_active?: boolean;
+    }
+  ): Promise<ApiEnvelope<unknown>>;
+  deleteSessionClassroom(id: number): Promise<ApiEnvelope<unknown>>;
 }
 
 const FeatureApiContext = createContext<FeatureApiAdapter | null>(null);

@@ -5,16 +5,29 @@ import {
   ChevronDown,
   ChevronUp,
   DoorOpen,
+  Edit3,
   Plus,
+  Power,
   RefreshCw,
   Save,
   Search,
   Trash2,
+  UserCheck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { AccessDeniedCard, ActionButton, Badge, toPersianDigits } from '@famo/ui';
+import {
+  AccessDeniedCard,
+  ActionButton,
+  Badge,
+  ConfirmModal,
+  DataTable,
+  PageTabs,
+  toPersianDigits,
+  type Column,
+  type PageTabItem,
+} from '@famo/ui';
 import {
   canManageSessionTemplates,
   useFeatureApi,
@@ -39,6 +52,15 @@ import {
   type SessionTemplateRecord,
   type SessionTemplateWeekday,
 } from './lib/session-templates';
+import {
+  normalizeOfficialInstructorsList,
+  resolveEffectiveSessionTeacher,
+  type OfficialInstructorOption,
+} from './lib/classroom-teacher';
+import {
+  ClassroomFormModal,
+  type ClassroomFormSubmitPayload,
+} from './components/ClassroomFormModal';
 
 export interface SessionTemplatesPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -80,7 +102,9 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
 }) => {
   const API = useFeatureApi();
   const canManage = authLoaded && canManageSessionTemplates(userRole);
+  const canEditClassrooms = authLoaded && userRole === 'admin';
 
+  const [activeSubTab, setActiveSubTab] = useState<'templates' | 'classrooms'>('templates');
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -100,6 +124,19 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
 
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [allClassrooms, setAllClassrooms] = useState<SessionClassroomOption[]>([]);
+  const [officialInstructors, setOfficialInstructors] = useState<OfficialInstructorOption[]>([]);
+  const [instructorsLoading, setInstructorsLoading] = useState(false);
+
+  // Classroom management sub-tab state
+  const [classroomSearch, setClassroomSearch] = useState('');
+  const [classroomStatusFilter, setClassroomStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [classroomModalOpen, setClassroomModalOpen] = useState(false);
+  const [classroomModalMode, setClassroomModalMode] = useState<'create' | 'edit'>('create');
+  const [editingClassroom, setEditingClassroom] = useState<SessionClassroomOption | null>(null);
+  const [isSavingClassroom, setIsSavingClassroom] = useState(false);
+  const [confirmToggleClassroom, setConfirmToggleClassroom] =
+    useState<SessionClassroomOption | null>(null);
+  const [isTogglingClassroom, setIsTogglingClassroom] = useState(false);
 
   // Student picker & bulk-add filters
   const [studentSearch, setStudentSearch] = useState('');
@@ -111,26 +148,35 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
   const [newColField, setNewColField] = useState<string>('تجربی');
   const [newColClassroomId, setNewColClassroomId] = useState<string>('');
 
+  const refreshClassroomsOnly = useCallback(async () => {
+    const classroomsRes = await API.getSessionClassrooms();
+    setAllClassrooms(normalizeSessionClassroomsList(classroomsRes.data));
+  }, [API]);
+
   const loadAll = useCallback(async () => {
     if (!canManage) {
       setLoading(false);
       return;
     }
     setLoading(true);
+    setInstructorsLoading(true);
     setForbidden(false);
     try {
-      const [templatesRes, studentsRes, classroomsRes] = await Promise.all([
+      const [templatesRes, studentsRes, classroomsRes, instructorsRes] = await Promise.all([
         API.getSessionTemplates(),
         API.getStudentsList(),
         API.getSessionClassrooms(),
+        API.getInstructors().catch(() => ({ success: false, data: [] })),
       ]);
 
       const rawTemplates = normalizeSessionTemplatesList(templatesRes.data);
       const students = normalizeTemplateStudentsList(studentsRes.data);
       const classrooms = normalizeSessionClassroomsList(classroomsRes.data);
+      const instructors = normalizeOfficialInstructorsList(instructorsRes.data);
 
       setAllStudents(students);
       setAllClassrooms(classrooms);
+      setOfficialInstructors(instructors);
 
       // Hydrate Thursday (4) and Friday (5) template details when present
       const resolvedMap: Record<SessionTemplateWeekday, SessionTemplateRecord | null> = {
@@ -189,6 +235,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
       }
     } finally {
       setLoading(false);
+      setInstructorsLoading(false);
     }
   }, [API, canManage, showToast]);
 
@@ -223,10 +270,28 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
     return map;
   }, [allClassrooms]);
 
+  const instructorsById = useMemo(() => {
+    const map = new Map<number, OfficialInstructorOption>();
+    for (const inst of officialInstructors) map.set(inst.id, inst);
+    return map;
+  }, [officialInstructors]);
+
   const activeClassrooms = useMemo(
     () => allClassrooms.filter((c) => c.is_active),
     [allClassrooms]
   );
+
+  const filteredManagedClassrooms = useMemo(() => {
+    const q = classroomSearch.trim().toLowerCase();
+    return allClassrooms.filter((cls) => {
+      if (classroomStatusFilter === 'active' && !cls.is_active) return false;
+      if (classroomStatusFilter === 'inactive' && cls.is_active) return false;
+      if (!q) return true;
+      const teacher = resolveEffectiveSessionTeacher(cls, instructorsById);
+      const hay = `${cls.name} ${cls.field ?? ''} ${teacher.display_name ?? ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [allClassrooms, classroomSearch, classroomStatusFilter, instructorsById]);
 
   const selectedIdSet = useMemo(
     () => new Set<number>(activeDraft.student_ids),
@@ -486,6 +551,178 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
     }
   };
 
+  const openCreateClassroomModal = () => {
+    setClassroomModalMode('create');
+    setEditingClassroom(null);
+    setClassroomModalOpen(true);
+  };
+
+  const openEditClassroomModal = (cls: SessionClassroomOption) => {
+    setClassroomModalMode('edit');
+    setEditingClassroom(cls);
+    setClassroomModalOpen(true);
+  };
+
+  const handleSaveClassroom = async (payload: ClassroomFormSubmitPayload) => {
+    setIsSavingClassroom(true);
+    try {
+      if (classroomModalMode === 'edit' && editingClassroom) {
+        await API.updateSessionClassroom(editingClassroom.id, payload);
+        showToast(`کلاس «${payload.name}» با موفقیت ویرایش شد`, 'success');
+      } else {
+        await API.createSessionClassroom({
+          ...payload,
+          sort_order: allClassrooms.length + 1,
+        });
+        showToast(`کلاس «${payload.name}» با موفقیت ایجاد شد`, 'success');
+      }
+      setClassroomModalOpen(false);
+      setEditingClassroom(null);
+      await refreshClassroomsOnly();
+    } catch (err) {
+      if (isForbiddenError(err)) {
+        showToast('دسترسی به مدیریت کلاس‌ها ندارید', 'error');
+      } else {
+        showToast((err as Error).message || 'خطا در ذخیره اطلاعات کلاس', 'error');
+      }
+    } finally {
+      setIsSavingClassroom(false);
+    }
+  };
+
+  const handleConfirmToggleClassroom = async () => {
+    if (!confirmToggleClassroom) return;
+    setIsTogglingClassroom(true);
+    const target = confirmToggleClassroom;
+    const nextActive = !target.is_active;
+    try {
+      if (!nextActive) {
+        try {
+          await API.updateSessionClassroom(target.id, { is_active: false });
+        } catch {
+          await API.deleteSessionClassroom(target.id);
+        }
+        showToast(`کلاس «${target.name}» غیرفعال شد`, 'success');
+      } else {
+        await API.updateSessionClassroom(target.id, { is_active: true });
+        showToast(`کلاس «${target.name}» دوباره فعال شد`, 'success');
+      }
+      setConfirmToggleClassroom(null);
+      await refreshClassroomsOnly();
+    } catch (err) {
+      showToast((err as Error).message || 'خطا در تغییر وضعیت کلاس', 'error');
+    } finally {
+      setIsTogglingClassroom(false);
+    }
+  };
+
+  const subTabs: PageTabItem<'templates' | 'classrooms'>[] = useMemo(
+    () => [
+      {
+        id: 'templates',
+        label: 'لیست شاگردان و الگوها',
+      },
+      {
+        id: 'classrooms',
+        label: 'کلاس‌ها',
+        badgeCount: allClassrooms.length,
+      },
+    ],
+    [allClassrooms.length]
+  );
+
+  const classroomColumns: Column<SessionClassroomOption>[] = useMemo(
+    () => [
+      {
+        key: 'name',
+        header: 'نام کلاس',
+        cell: (cls) => (
+          <div className="font-bold text-slate-800">{cls.name}</div>
+        ),
+      },
+      {
+        key: 'field',
+        header: 'رشته',
+        cell: (cls) =>
+          cls.field ? (
+            <Badge variant="info" size="sm">
+              {cls.field}
+            </Badge>
+          ) : (
+            <span className="text-xs text-slate-400">عمومی / همه رشته‌ها</span>
+          ),
+      },
+      {
+        key: 'teacher',
+        header: 'مدرس پیش‌فرض',
+        cell: (cls) => {
+          const teacher = resolveEffectiveSessionTeacher(cls, instructorsById);
+          if (!teacher.display_name) {
+            return <span className="text-xs text-slate-400">بدون مدرس</span>;
+          }
+          if (teacher.is_legacy_unlinked) {
+            return (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-slate-700">{teacher.display_name}</span>
+                <Badge variant="warning" size="sm">
+                  متصل‌نشده
+                </Badge>
+              </div>
+            );
+          }
+          return (
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+              <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#445D84]" aria-hidden="true" />
+              <span>{teacher.display_name}</span>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'status',
+        header: 'وضعیت',
+        cell: (cls) => (
+          <Badge variant={cls.is_active ? 'success' : 'neutral'} size="sm">
+            {cls.is_active ? 'فعال' : 'غیرفعال'}
+          </Badge>
+        ),
+      },
+      ...(canEditClassrooms
+        ? [
+            {
+              key: 'actions',
+              header: 'عملیات',
+              headerClassName: 'text-left',
+              cellClassName: 'text-left',
+              cell: (cls: SessionClassroomOption) => (
+                <div className="flex items-center justify-end gap-1.5">
+                  <ActionButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openEditClassroomModal(cls)}
+                    icon={<Edit3 className="h-3.5 w-3.5" aria-hidden="true" />}
+                  >
+                    ویرایش
+                  </ActionButton>
+                  <ActionButton
+                    type="button"
+                    variant={cls.is_active ? 'danger' : 'secondary'}
+                    size="sm"
+                    onClick={() => setConfirmToggleClassroom(cls)}
+                    icon={<Power className="h-3.5 w-3.5" aria-hidden="true" />}
+                  >
+                    {cls.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
+                  </ActionButton>
+                </div>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [instructorsById, canEditClassrooms]
+  );
+
   return (
     <div id="page-session-templates" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -495,7 +732,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
             <span>الگوهای حضور</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            تعریف فهرست دانش‌آموزان پیش‌فرض و ستون کلاس‌های رفع اشکال برای جلسه‌های پنجشنبه و جمعه
+            مدیریت فهرست دانش‌آموزان پیش‌فرض (پنجشنبه و جمعه)، ستون‌ها و کلاس‌های رفع اشکال
           </p>
         </div>
 
@@ -510,19 +747,95 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
           >
             بروزرسانی
           </ActionButton>
-          <ActionButton
-            type="button"
-            onClick={handleSaveTemplate}
-            loading={saving}
-            loadingText="در حال ذخیره..."
-            disabled={loading}
-            icon={<Save className="w-4 h-4" aria-hidden="true" />}
-            className="flex-1 sm:flex-initial px-5 py-2.5"
-          >
-            {activeDraft.id ? 'ذخیره الگو' : 'ایجاد و ذخیره الگو'}
-          </ActionButton>
+          {activeSubTab === 'templates' ? (
+            <ActionButton
+              type="button"
+              onClick={handleSaveTemplate}
+              loading={saving}
+              loadingText="در حال ذخیره..."
+              disabled={loading}
+              icon={<Save className="w-4 h-4" aria-hidden="true" />}
+              className="flex-1 sm:flex-initial px-5 py-2.5"
+            >
+              {activeDraft.id ? 'ذخیره الگو' : 'ایجاد و ذخیره الگو'}
+            </ActionButton>
+          ) : (
+            canEditClassrooms && (
+              <ActionButton
+                type="button"
+                onClick={openCreateClassroomModal}
+                disabled={loading}
+                icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+                className="flex-1 sm:flex-initial px-5 py-2.5"
+              >
+                افزودن کلاس جدید
+              </ActionButton>
+            )
+          )}
         </div>
       </div>
+
+      {/* Sub-navigation: Students/Templates vs Classrooms Management */}
+      <PageTabs<'templates' | 'classrooms'>
+        tabs={subTabs}
+        active={activeSubTab}
+        onChange={setActiveSubTab}
+        ariaLabel="زیربخش‌های الگوهای حضور"
+      />
+
+      {activeSubTab === 'classrooms' ? (
+        <section className="space-y-4">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={classroomSearch}
+                onChange={(e) => setClassroomSearch(e.target.value)}
+                placeholder="جست‌وجوی نام کلاس، رشته یا مدرس پیش‌فرض..."
+                className="w-full rounded-xl border-2 border-slate-200 py-2 pr-9 pl-3 text-xs sm:text-sm focus:border-[#445D84] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="فیلتر وضعیت کلاس"
+                value={classroomStatusFilter}
+                onChange={(e) =>
+                  setClassroomStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
+                }
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-[#445D84] focus:outline-none"
+              >
+                <option value="all">همه وضعیت‌ها</option>
+                <option value="active">فقط فعال</option>
+                <option value="inactive">فقط غیرفعال</option>
+              </select>
+            </div>
+          </div>
+
+          <DataTable
+            columns={classroomColumns}
+            data={filteredManagedClassrooms}
+            rowKey={(cls) => cls.id}
+            loading={loading}
+            emptyTitle={
+              classroomSearch.trim() || classroomStatusFilter !== 'all'
+                ? 'کلاسی مطابق فیلترهای انتخاب‌شده یافت نشد.'
+                : 'هنوز کلاسی تعریف نشده است.'
+            }
+            emptySubtitle={
+              classroomSearch.trim() || classroomStatusFilter !== 'all'
+                ? 'عبارت جست‌وجو یا فیلتر وضعیت را تغییر دهید.'
+                : 'برای شروع روی «افزودن کلاس جدید» کلیک کنید.'
+            }
+            emptyIcon={<DoorOpen className="h-10 w-10 text-slate-300" />}
+          />
+        </section>
+      ) : (
+        <>
 
       {/* Prominent Warning Banner */}
       <div
@@ -895,10 +1208,14 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
 
                       <div className="divide-y divide-slate-100">
                         {items.map((item, idx) => {
+                          const classroomMeta = classroomsById.get(item.classroom_id);
                           const resolvedName =
-                            classroomsById.get(item.classroom_id)?.name ||
+                            classroomMeta?.name ||
                             item.classroom_name ||
                             `کلاس #${toPersianDigits(item.classroom_id)}`;
+                          const resolvedTeacher = classroomMeta
+                            ? resolveEffectiveSessionTeacher(classroomMeta, instructorsById)
+                            : null;
                           return (
                             <div
                               key={`${field}-${item.classroom_id}`}
@@ -908,9 +1225,16 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                                 <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
                                   {toPersianDigits(idx + 1)}
                                 </span>
-                                <span className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
-                                  {resolvedName}
-                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
+                                    {resolvedName}
+                                  </div>
+                                  {resolvedTeacher?.display_name && (
+                                    <div className="text-[11px] text-slate-500 truncate">
+                                      مدرس پیش‌فرض: {resolvedTeacher.display_name}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
 
                               <div className="flex items-center gap-1 shrink-0">
@@ -962,6 +1286,45 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
           </div>
         </>
       )}
+        </>
+      )}
+
+      {/* Shared Classroom Create/Edit Modal */}
+      <ClassroomFormModal
+        isOpen={classroomModalOpen}
+        onClose={() => {
+          if (!isSavingClassroom) {
+            setClassroomModalOpen(false);
+            setEditingClassroom(null);
+          }
+        }}
+        mode={classroomModalMode}
+        initialClassroom={editingClassroom}
+        instructors={officialInstructors}
+        instructorsLoading={instructorsLoading}
+        isSubmitting={isSavingClassroom}
+        onSubmit={handleSaveClassroom}
+      />
+
+      {/* Confirm Deactivate / Reactivate Classroom */}
+      <ConfirmModal
+        isOpen={Boolean(confirmToggleClassroom)}
+        onCancel={() => {
+          if (!isTogglingClassroom) setConfirmToggleClassroom(null);
+        }}
+        onConfirm={handleConfirmToggleClassroom}
+        title={
+          confirmToggleClassroom?.is_active ? 'غیرفعال‌سازی کلاس' : 'فعال‌سازی مجدد کلاس'
+        }
+        message={
+          confirmToggleClassroom?.is_active
+            ? `آیا از غیرفعال‌سازی کلاس «${confirmToggleClassroom.name}» اطمینان دارید؟ سابقه جلسات قبلی حفظ می‌شود.`
+            : `آیا می‌خواهید کلاس «${confirmToggleClassroom?.name ?? ''}» دوباره فعال شود؟`
+        }
+        confirmText={confirmToggleClassroom?.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
+        variant={confirmToggleClassroom?.is_active ? 'danger' : 'primary'}
+        loading={isTogglingClassroom}
+      />
     </div>
   );
 };

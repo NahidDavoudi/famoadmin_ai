@@ -306,3 +306,98 @@ describe('Template default selection, QR parser, and close-session counts', () =
     );
   });
 });
+
+describe('Per-session teacher overrides & guest teacher manual check-in', () => {
+  it('resolves official substitute override and guest teacher in board and roster', () => {
+    const board = normalizeFullBoardResponse({
+      session: { id: 99, session_date: '2026-04-16', status: 'open' },
+      students: [],
+      classrooms: [
+        // Default official teacher (id 7) overridden by official substitute (id 9)
+        {
+          classroom_id: 21,
+          name: 'فیزیک',
+          field: 'تجربی',
+          sort_order: 1,
+          default_instructor_id: 7,
+          default_teacher_name: 'استاد کریمی',
+          override_instructor_id: 9,
+          override_teacher_name: 'استاد نادری',
+          is_guest_teacher: false,
+        },
+        // Guest teacher override (no official account)
+        {
+          classroom_id: 22,
+          name: 'شیمی',
+          field: 'تجربی',
+          sort_order: 2,
+          default_instructor_id: 8,
+          default_teacher_name: 'استاد محمدی',
+          override_instructor_id: null,
+          guest_teacher_name: 'دکتر مهمان',
+          is_guest_teacher: true,
+        },
+      ],
+      referrals: [],
+      checkins: [
+        // Official substitute checked in via QR
+        {
+          id: 701,
+          instructor_id: 9,
+          instructor_name: 'استاد نادری',
+          method: 'qr',
+          checked_in_at: '2026-04-16T08:10:00Z',
+        },
+        // Guest teacher manually checked in by internal manager
+        {
+          id: 702,
+          instructor_id: null,
+          is_guest: true,
+          guest_teacher_name: 'دکتر مهمان',
+          classroom_id: 22,
+          method: 'manual',
+          checked_in_at: '2026-04-16T08:15:00Z',
+          recorded_by_name: 'مدیر داخلی سارا',
+          reason: 'جایگزین مهمان جلسه امروز',
+        },
+      ],
+      server_time: '2026-04-16T08:16:00Z',
+    })!;
+
+    const physics = board.classrooms.find((c) => c.classroom_id === 21)!;
+    assert.equal(physics.teacher_mode, 'official_substitute');
+    assert.equal(physics.instructor_id, 9);
+    assert.equal(physics.teacher_name, 'استاد نادری');
+    assert.equal(physics.is_guest_teacher, false);
+
+    const chemistry = board.classrooms.find((c) => c.classroom_id === 22)!;
+    assert.equal(chemistry.teacher_mode, 'guest');
+    assert.equal(chemistry.instructor_id, null);
+    assert.equal(chemistry.teacher_name, 'دکتر مهمان');
+    assert.equal(chemistry.is_guest_teacher, true);
+
+    const roster = buildTeacherRoster(
+      board.classrooms,
+      board.checkinsByInstructorId,
+      [],
+      board.guestCheckinsByKey
+    );
+
+    // Official substitute is connected to their QR check-in (not default instructor 7)
+    const subRow = roster.find((r) => r.instructor_id === 9);
+    assert.ok(subRow);
+    assert.equal(subRow.is_substitute, true);
+    assert.equal(subRow.is_guest, false);
+    assert.equal(subRow.checkin?.method, 'qr');
+    assert.equal(roster.find((r) => r.instructor_id === 7), undefined);
+
+    // Guest teacher appears with is_guest = true and manual check-in recorded by internal manager
+    const guestRow = roster.find((r) => r.is_guest);
+    assert.ok(guestRow);
+    assert.equal(guestRow.instructor_id, null);
+    assert.equal(guestRow.name, 'دکتر مهمان');
+    assert.equal(guestRow.checkin?.method, 'manual');
+    assert.equal(guestRow.checkin?.recorded_by_name, 'مدیر داخلی سارا');
+  });
+});
+

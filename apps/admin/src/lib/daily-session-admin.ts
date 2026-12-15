@@ -52,6 +52,8 @@ export interface TeacherCheckinRecord {
   id: number;
   instructor_id: number | null;
   instructor_name: string;
+  is_guest: boolean;
+  classroom_name: string | null;
   daily_session_id: number | null;
   session_date: string | null;
   method: TeacherCheckinMethod;
@@ -156,14 +158,21 @@ export function normalizeTeacherCheckin(raw: Record<string, unknown>): TeacherCh
         ? Number(instructorObj.id)
         : null;
 
+  const guestName = safeTrim(raw.guest_teacher_name ?? raw.guest_name ?? '');
+  const isGuest =
+    normalizeBoolean(raw.is_guest ?? raw.is_guest_teacher ?? false) ||
+    (instructorId === null && guestName.length > 0);
+
   const instructorName =
+    (isGuest && guestName) ||
     safeTrim(
       raw.instructor_name ??
         raw.teacher_name ??
         instructorObj?.name ??
         instructorObj?.full_name ??
         ''
-    ) || (instructorId ? `استاد #${toPersianDigits(instructorId)}` : 'نامشخص');
+    ) ||
+    (instructorId ? `استاد #${toPersianDigits(instructorId)}` : 'نامشخص');
 
   const recordedById =
     typeof raw.recorded_by === 'number' || typeof raw.recorded_by === 'string'
@@ -193,6 +202,8 @@ export function normalizeTeacherCheckin(raw: Record<string, unknown>): TeacherCh
     id: Number(raw.id) || 0,
     instructor_id: Number.isFinite(instructorId as number) ? instructorId : null,
     instructor_name: instructorName,
+    is_guest: isGuest,
+    classroom_name: safeTrim(raw.classroom_name ?? '') || null,
     daily_session_id:
       raw.daily_session_id !== undefined && raw.daily_session_id !== null
         ? Number(raw.daily_session_id) || null

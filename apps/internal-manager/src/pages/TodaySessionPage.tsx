@@ -12,6 +12,11 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { ActionButton, Badge, getFieldClass, toPersianDigits, type ToastType } from '@famo/ui';
+import {
+  SessionTeacherOverrideModal,
+  type OfficialInstructorOption,
+  type SessionTeacherOverridePayload,
+} from '@famo/feature-appointments';
 import { apiClient } from '../auth';
 import {
   buildTeacherRoster,
@@ -33,10 +38,14 @@ import {
   type CatalogInstructor,
   type CatalogStudent,
   type DailySessionBoardState,
+  type SessionClassroom,
   type SessionTemplateOption,
 } from '../lib/daily-session';
 import { CheckinQrCard } from '../components/CheckinQrCard';
-import { TeacherStatusPanel } from '../components/TeacherStatusPanel';
+import {
+  TeacherStatusPanel,
+  type ManualCheckinRequest,
+} from '../components/TeacherStatusPanel';
 import { ReferralMatrix } from '../components/ReferralMatrix';
 import {
   AddSessionClassroomModal,
@@ -136,6 +145,8 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
 
   const [addStudentModalOpen, setAddStudentModalOpen] = useState(false);
   const [addClassroomModalOpen, setAddClassroomModalOpen] = useState(false);
+  const [editingTeacherClassroom, setEditingTeacherClassroom] =
+    useState<SessionClassroom | null>(null);
 
   const pollInFlightRef = useRef(false);
 
@@ -437,17 +448,30 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
   );
 
   const handleManualCheckin = useCallback(
-    async (instructorId: number, reason?: string) => {
+    async (payload: ManualCheckinRequest) => {
       const current = boardRef.current;
       if (!current || manualCheckinSubmitting) return;
       setManualCheckinSubmitting(true);
       try {
-        await apiClient.dailySessions.manualCheckin(current.session.id, {
-          instructor_id: instructorId,
-          ...(reason ? { reason } : {}),
-        });
+        await apiClient.dailySessions.manualCheckin(
+          current.session.id,
+          payload.is_guest
+            ? {
+                is_guest: true,
+                guest_teacher_name: payload.guest_teacher_name ?? '',
+                ...(payload.classroom_id ? { classroom_id: payload.classroom_id } : {}),
+                ...(payload.reason ? { reason: payload.reason } : {}),
+              }
+            : {
+                instructor_id: payload.instructor_id ?? 0,
+                ...(payload.reason ? { reason: payload.reason } : {}),
+              }
+        );
         await fetchFullBoard(current.session.id, { silent: true });
-        showToast('ورود دستی مدرس ثبت شد', 'success');
+        showToast(
+          payload.is_guest ? 'ورود دستی مدرس مهمان ثبت شد' : 'ورود دستی مدرس ثبت شد',
+          'success'
+        );
       } catch (err) {
         const resolved = resolveMutationError(err, 'خطا در ثبت ورود دستی مدرس');
         if (resolved.isNetworkError) setIsOffline(true);
@@ -460,6 +484,28 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
       }
     },
     [manualCheckinSubmitting, fetchFullBoard, showToast]
+  );
+
+  const handleUpdateClassroomTeacher = useCallback(
+    async (payload: SessionTeacherOverridePayload) => {
+      const target = editingTeacherClassroom;
+      if (!target) return;
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.updateClassroomTeacher(
+            sessionId,
+            target.classroom_id,
+            payload
+          );
+          setEditingTeacherClassroom(null);
+        },
+        {
+          successMessage: 'مدرس این جلسه با موفقیت به‌روزرسانی شد',
+          errorFallback: 'خطا در تغییر مدرس این جلسه',
+        }
+      );
+    },
+    [editingTeacherClassroom, runBoardMutation]
   );
 
   const handleAddStudent = useCallback(
@@ -555,9 +601,22 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     return buildTeacherRoster(
       board.classrooms,
       board.checkinsByInstructorId,
-      catalogInstructors
+      catalogInstructors,
+      board.guestCheckinsByKey
     );
   }, [board, catalogInstructors]);
+
+  const officialInstructorOptions = useMemo<OfficialInstructorOption[]>(
+    () =>
+      catalogInstructors.map((inst) => ({
+        id: inst.id,
+        name: inst.name,
+        title: inst.title,
+        phone: inst.phone,
+        is_active: true,
+      })),
+    [catalogInstructors]
+  );
 
   const closeSummary = useMemo(() => {
     if (!board) {
@@ -788,6 +847,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
             onCancelReferral={handleCancelReferral}
             onRemoveStudent={handleRemoveStudent}
             onRemoveClassroom={handleRemoveClassroom}
+            onEditClassroomTeacher={(col) => setEditingTeacherClassroom(col)}
             onOpenAddStudent={() => setAddStudentModalOpen(true)}
             onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
             showInlineManagementButtons={false}
@@ -894,6 +954,29 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
         submitting={mutating}
         onClose={() => setAddClassroomModalOpen(false)}
         onAddClassroom={handleAddClassroom}
+      />
+
+      {/* Per-session Teacher Override Modal (Default / Official Substitute / Guest) */}
+      <SessionTeacherOverrideModal
+        isOpen={Boolean(editingTeacherClassroom)}
+        onClose={() => {
+          if (!mutating) setEditingTeacherClassroom(null);
+        }}
+        classroomName={editingTeacherClassroom?.name ?? ''}
+        defaultTeacherName={
+          editingTeacherClassroom?.default_teacher_name ||
+          (editingTeacherClassroom?.default_instructor_id
+            ? catalogInstructors.find(
+                (i) => i.id === editingTeacherClassroom.default_instructor_id
+              )?.name ?? null
+            : null)
+        }
+        initialMode={editingTeacherClassroom?.teacher_mode ?? 'default'}
+        initialOverrideInstructorId={editingTeacherClassroom?.override_instructor_id ?? null}
+        initialGuestTeacherName={editingTeacherClassroom?.guest_teacher_name ?? null}
+        instructors={officialInstructorOptions}
+        isSubmitting={mutating}
+        onSubmit={handleUpdateClassroomTeacher}
       />
 
       {/* Section 2e: Close Session Confirmation Modal */}

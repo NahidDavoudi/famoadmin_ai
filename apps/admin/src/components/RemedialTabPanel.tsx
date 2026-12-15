@@ -23,10 +23,11 @@ import {
 } from '../lib/jalali';
 import { ActionButton, JalaliDatePicker, FieldError } from '@famo/ui';
 import {
-  hasErrors,
-  validateRemedialClassForm,
-  type FieldErrors,
-} from '../lib/form-validation';
+  ClassroomFormModal,
+  normalizeOfficialInstructorsList,
+  type ClassroomFormSubmitPayload,
+  type OfficialInstructorOption,
+} from '@famo/feature-appointments';
 import type {
   AcademicField,
   AppointmentSmsPreviewItem,
@@ -79,12 +80,29 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
   const [isUpdatingTeacherStatus, setIsUpdatingTeacherStatus] =
     useState<boolean>(false);
   const [isAddClassModalOpen, setIsAddClassModalOpen] = useState<boolean>(false);
-  const [newClassForm, setNewClassForm] = useState({
-    class_name: '',
-    teacher_name: '',
-  });
-  const [newClassErrors, setNewClassErrors] =
-    useState<FieldErrors<'class_name'>>({});
+  const [isSavingClass, setIsSavingClass] = useState<boolean>(false);
+  const [officialInstructors, setOfficialInstructors] = useState<OfficialInstructorOption[]>([]);
+  const [instructorsLoading, setInstructorsLoading] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    setInstructorsLoading(true);
+    API.getInstructors()
+      .then((res) => {
+        if (!active) return;
+        setOfficialInstructors(normalizeOfficialInstructorsList(res.data));
+      })
+      .catch(() => {
+        if (!active) return;
+        setOfficialInstructors([]);
+      })
+      .finally(() => {
+        if (active) setInstructorsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Add Guest Student Modal State (POST /api/v1/attendance/guests)
   const [isAddGuestModalOpen, setIsAddGuestModalOpen] = useState<boolean>(false);
@@ -498,36 +516,29 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
     }
   };
 
-  const handleAddRemedialClass = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const errors = validateRemedialClassForm({
-      class_name: newClassForm.class_name,
-    });
-    setNewClassErrors(errors);
-    if (hasErrors(errors)) return;
-
-    const className = newClassForm.class_name.trim();
-    const teacherName = newClassForm.teacher_name.trim() || undefined;
-
+  const handleAddRemedialClass = async (payload: ClassroomFormSubmitPayload) => {
+    setIsSavingClass(true);
     try {
+      const resolvedField = (payload.field as AcademicField) || remedialFieldTab;
       const res = await API.createTutoringClassroom({
-        name: className,
-        class_name: className,
-        field: remedialFieldTab,
-        teacher_name: teacherName,
+        name: payload.name,
+        class_name: payload.name,
+        field: resolvedField,
+        instructor_id: payload.instructor_id,
+        teacher_name: payload.teacher_name,
       });
 
       const createdId = Number(res.data?.id || Date.now());
       const newCol: RemedialClassColumn = {
         id: createdId,
-        field: remedialFieldTab,
-        class_name: res.data?.name || className,
-        teacher_name: teacherName,
+        field: resolvedField,
+        class_name: res.data?.name || payload.name,
+        teacher_name: payload.teacher_name ?? undefined,
+        instructor_id: payload.instructor_id ?? undefined,
         attendees: [],
         student_states: {},
       };
       setRemedialClasses((prev) => [...prev, newCol]);
-      setNewClassForm({ class_name: '', teacher_name: '' });
       setIsAddClassModalOpen(false);
       await fetchRemedialAndAttendanceData(remedialDate);
       showToast(
@@ -539,6 +550,8 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
         (err as Error)?.message || 'خطا در ثبت کلاس رفع اشکال در سرور',
         'error'
       );
+    } finally {
+      setIsSavingClass(false);
     }
   };
 
@@ -713,10 +726,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
               <ActionButton
                 variant="primary"
                 size="sm"
-                onClick={() => {
-                  setNewClassErrors({});
-                  setIsAddClassModalOpen(true);
-                }}
+                onClick={() => setIsAddClassModalOpen(true)}
                 icon={<Plus className="w-4 h-4" />}
               >
                 افزودن ستون کلاس جدید
@@ -1431,85 +1441,19 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
           )}
         </div>
 
-      {/* Add Remedial Class Modal */}
-      {isAddClassModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="افزودن ستون کلاس رفع اشکال"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsAddClassModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-800">
-                افزودن کلاس رفع اشکال ({remedialFieldTab})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsAddClassModalOpen(false)}
-                className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center bg-slate-100 text-slate-500 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form
-              noValidate
-              onSubmit={handleAddRemedialClass}
-              className="p-5 space-y-4"
-            >
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  نام کلاس / درس *
-                </label>
-                <input
-                  type="text"
-                  value={newClassForm.class_name}
-                  onChange={(e) => {
-                    setNewClassForm((prev) => ({
-                      ...prev,
-                      class_name: e.target.value,
-                    }));
-                    if (newClassErrors.class_name) {
-                      setNewClassErrors({});
-                    }
-                  }}
-                  placeholder="مثال: رفع اشکال زیست‌شناسی"
-                  className={MOBILE_INPUT_CLASS(Boolean(newClassErrors.class_name))}
-                />
-                <FieldError message={newClassErrors.class_name} />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  نام استاد (اختیاری)
-                </label>
-                <input
-                  type="text"
-                  value={newClassForm.teacher_name}
-                  onChange={(e) =>
-                    setNewClassForm((prev) => ({
-                      ...prev,
-                      teacher_name: e.target.value,
-                    }))
-                  }
-                  placeholder="مثال: دکتر علوی"
-                  className={MOBILE_INPUT_CLASS(false)}
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="w-full min-h-[48px] h-12 rounded-xl bg-[#445D84] hover:bg-[#344868] text-white font-bold text-base cursor-pointer"
-              >
-                ثبت ستون کلاس
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Shared Add Remedial Class Modal */}
+      <ClassroomFormModal
+        isOpen={isAddClassModalOpen}
+        onClose={() => {
+          if (!isSavingClass) setIsAddClassModalOpen(false);
+        }}
+        mode="create"
+        defaultField={remedialFieldTab}
+        instructors={officialInstructors}
+        instructorsLoading={instructorsLoading}
+        isSubmitting={isSavingClass}
+        onSubmit={handleAddRemedialClass}
+      />
 
       {/* Add Guest Student Modal (POST /api/v1/attendance/guests) */}
       {isAddGuestModalOpen && (
