@@ -21,6 +21,9 @@ import type {
   ExamListItem,
   ExamSession,
   ExamSessionTopicUpdateItem,
+  ExamAnswerSheetPreview,
+  ExamAnswerSheetSaveRequest,
+  ExamAnswerSheetSaveResult,
   ExamShareLinkCreateRequest,
   ExamShareLinkItem,
   ExamShareLinkResponse,
@@ -270,6 +273,20 @@ export interface FeatureApiAdapter {
     topics: ExamSessionTopicUpdateItem[]
   ): Promise<ApiEnvelope<ExamSession>>;
   recalculateExamSessionTopics(id: number): Promise<ApiEnvelope<ExamSession>>;
+  getExamAnswerSheetPreview(
+    sessionId: number,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<ExamAnswerSheetPreview>>;
+  saveExamAnswerSheet(
+    sessionId: number,
+    payload: ExamAnswerSheetSaveRequest,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<ExamAnswerSheetSaveResult>>;
+  applyExamAnswerSheet(
+    sessionId: number,
+    payload: ExamAnswerSheetSaveRequest,
+    signal?: AbortSignal
+  ): Promise<ApiEnvelope<ExamAnswerSheetSaveResult>>;
   autocompleteCurriculum(
     params?: CurriculumAutocompleteQuery,
     signal?: AbortSignal

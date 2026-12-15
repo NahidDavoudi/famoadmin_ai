@@ -482,6 +482,35 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     return toEnvelope(res, normalizeExamSession(asRecord(res.data)) as ExamSession);
   },
 
+  async getExamAnswerSheetPreview(sessionId, signal) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/exam-sessions/${encodeURIComponent(String(sessionId))}/answer-sheet`,
+      signal,
+    });
+    return toEnvelope(res, asRecord(res.data) as never);
+  },
+
+  async saveExamAnswerSheet(sessionId, payload, signal) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'PUT',
+      path: `/api/v1/exam-sessions/${encodeURIComponent(String(sessionId))}/answer-sheet`,
+      body: payload as never,
+      signal,
+    });
+    return toEnvelope(res, asRecord(res.data) as never);
+  },
+
+  async applyExamAnswerSheet(sessionId, payload, signal) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-sessions/${encodeURIComponent(String(sessionId))}/answer-sheet/apply`,
+      body: payload as never,
+      signal,
+    });
+    return toEnvelope(res, asRecord(res.data) as never);
+  },
+
   async updateExamSessionTopics(id, topics) {
     const res = await apiClient.examSessions.updateTopics(id, { topics } as never);
     return toEnvelope(res, normalizeExamSession(asRecord(res.data)) as ExamSession);

@@ -78,6 +78,65 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
   getExamSession: (id) => API.getExamSession(id),
   updateExamSessionTopics: (id, topics) => API.updateExamSessionTopics(id, topics),
   recalculateExamSessionTopics: (id) => API.recalculateExamSessionTopics(id),
+  getExamAnswerSheetPreview: async (sessionId, signal) => {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/exam-sessions/${encodeURIComponent(String(sessionId))}/answer-sheet`,
+      signal,
+    });
+    return {
+      success: true,
+      data: res.data as never,
+      pagination: res.pagination
+        ? {
+            total: res.pagination.total,
+            page: res.pagination.page,
+            per_page: res.pagination.per_page,
+            total_pages: res.pagination.total_pages,
+          }
+        : undefined,
+    };
+  },
+  saveExamAnswerSheet: async (sessionId, payload, signal) => {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'PUT',
+      path: `/api/v1/exam-sessions/${encodeURIComponent(String(sessionId))}/answer-sheet`,
+      body: payload as never,
+      signal,
+    });
+    return {
+      success: true,
+      data: res.data as never,
+      pagination: res.pagination
+        ? {
+            total: res.pagination.total,
+            page: res.pagination.page,
+            per_page: res.pagination.per_page,
+            total_pages: res.pagination.total_pages,
+          }
+        : undefined,
+    };
+  },
+  applyExamAnswerSheet: async (sessionId, payload, signal) => {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-sessions/${encodeURIComponent(String(sessionId))}/answer-sheet/apply`,
+      body: payload as never,
+      signal,
+    });
+    return {
+      success: true,
+      data: res.data as never,
+      pagination: res.pagination
+        ? {
+            total: res.pagination.total,
+            page: res.pagination.page,
+            per_page: res.pagination.per_page,
+            total_pages: res.pagination.total_pages,
+          }
+        : undefined,
+    };
+  },
   autocompleteCurriculum: (params, signal) => API.autocompleteCurriculum(params, signal),
   getCurriculumNodePath: (id) => API.getCurriculumNodePath(id),
   getFiles: () => API.getFiles(),
