@@ -841,18 +841,89 @@ export function resolveMutationError(
   };
 }
 
+export const DEFAULT_TEACHER_PANEL_URL = 'https://teacher.famoacademy.ir';
+
+function parseSafeHttpUrl(raw: string): URL | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds the full teacher check-in URL encoded inside the rotating QR code, e.g.
+ * `https://teacher.famoacademy.ir/checkin?session=2&token=...`.
+ * Validates that the base URL uses http(s) and falls back to the production teacher domain.
+ */
+export function buildTeacherCheckinUrl(
+  teacherBaseUrl: string | undefined | null,
+  dailySessionId: number,
+  token: string
+): string {
+  const base =
+    parseSafeHttpUrl(teacherBaseUrl || '') ??
+    new URL(DEFAULT_TEACHER_PANEL_URL);
+  const cleanPath = base.pathname.replace(/\/+$/, '');
+  const checkinPath = cleanPath.toLowerCase().endsWith('/checkin')
+    ? cleanPath
+    : `${cleanPath}/checkin`;
+  const target = new URL(`${base.origin}${checkinPath}`);
+  target.searchParams.set('session', String(dailySessionId));
+  target.searchParams.set('token', token);
+  return target.toString();
+}
+
 export function normalizeCheckinQrResponse(
   raw: unknown,
-  sessionId: number
+  sessionId: number,
+  teacherBaseUrl: string = DEFAULT_TEACHER_PANEL_URL
 ): CheckinQrData | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
-  const token = safeStr(obj.token ?? obj.qr_token ?? '');
-  const dailySessionId = Number(obj.daily_session_id ?? sessionId) || sessionId;
-  const explicitPayload = safeStr(obj.qr_payload ?? obj.qr_data ?? obj.payload ?? obj.url ?? '');
+  let token = safeStr(obj.token ?? obj.qr_token ?? '');
+  let dailySessionId = Number(obj.daily_session_id ?? obj.session_id ?? sessionId) || sessionId;
+
+  const explicitUrl = safeStr(obj.checkin_url ?? obj.qr_url ?? obj.url ?? '');
+  const rawPayload = safeStr(obj.qr_payload ?? obj.qr_data ?? obj.payload ?? '');
+
+  // If the API packed raw JSON like {"daily_session_id":2,"token":"..."} into qr_payload,
+  // extract its fields so we can emit a real scannable check-in URL instead of raw JSON.
+  if (rawPayload && rawPayload.startsWith('{') && (!token || dailySessionId <= 0)) {
+    try {
+      const parsedJson = JSON.parse(rawPayload) as Record<string, unknown>;
+      if (parsedJson && typeof parsedJson === 'object') {
+        const jsonId = Number(parsedJson.daily_session_id ?? parsedJson.session_id ?? parsedJson.session);
+        if (Number.isFinite(jsonId) && jsonId > 0) {
+          dailySessionId = jsonId;
+        }
+        const jsonToken = safeStr(parsedJson.token ?? parsedJson.qr_token ?? '');
+        if (jsonToken) {
+          token = jsonToken;
+        }
+      }
+    } catch {
+      // ignore malformed JSON payload
+    }
+  }
+
+  // Prefer an already-valid http(s) URL from the server; otherwise construct the URL from config.
+  const validServerUrl =
+    parseSafeHttpUrl(explicitUrl)?.toString() ??
+    parseSafeHttpUrl(rawPayload)?.toString() ??
+    '';
+
   const qrPayload =
-    explicitPayload ||
-    (token ? JSON.stringify({ daily_session_id: dailySessionId, token }) : '');
+    validServerUrl ||
+    (token && dailySessionId > 0
+      ? buildTeacherCheckinUrl(teacherBaseUrl, dailySessionId, token)
+      : '');
   if (!qrPayload) return null;
 
   let expiresIn = Number(

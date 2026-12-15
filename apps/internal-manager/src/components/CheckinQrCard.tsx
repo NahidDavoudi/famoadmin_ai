@@ -10,7 +10,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { ActionButton, Badge, toPersianDigits } from '@famo/ui';
-import { apiClient } from '../auth';
+import { APP_CONFIG, apiClient } from '../auth';
 import {
   formatDateJalaliPersian,
   normalizeCheckinQrResponse,
@@ -46,7 +46,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
     setError(null);
     try {
       const res = await apiClient.dailySessions.checkinQr(sessionId);
-      const parsed = normalizeCheckinQrResponse(res.data, sessionId);
+      const parsed = normalizeCheckinQrResponse(res.data, sessionId, APP_CONFIG.teacherUrl);
       if (!parsed) {
         setError('پاسخ معتبر برای کد QR از سرور دریافت نشد');
         return;
@@ -271,7 +271,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
           <div className="flex flex-col items-center justify-center gap-5 my-auto">
             {renderQrBody(true)}
             <Badge variant="info" size="md">
-              مدرسین از پنل خود این کد را اسکن کنند
+              مدرسین با دوربین گوشی این کد را اسکن کنند
             </Badge>
           </div>
 

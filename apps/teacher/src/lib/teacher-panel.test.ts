@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { ApiError } from '@famo/api-client';
 import { getLoginRedirectUrl, isAllowedRole } from '../auth';
 import {
+  buildCheckinAuditEntry,
   classifyCheckinError,
   classifyCheckinResponse,
   extractAndScrubCheckinParams,
   getTeacherReferralStatusView,
+  logCheckinAttempt,
   normalizeTeacherReferralsResponse,
   resolveReferralActionError,
+  type CheckinAuditLogEntry,
 } from './teacher-panel';
 
 describe('Teacher Panel role authorization', () => {
@@ -27,12 +30,12 @@ describe('Teacher Panel role authorization', () => {
 });
 
 describe('QR check-in URL parsing & immediate history.replaceState scrubbing', () => {
-  it('extracts daily_session_id and token and immediately scrubs them from the URL', () => {
+  it('extracts session and token from /checkin and /teacher/checkin and immediately scrubs them from the URL', () => {
     const replaceCalls: Array<{ data: unknown; unused: string; url?: string | URL | null }> = [];
     const result = extractAndScrubCheckinParams(
       {
-        pathname: '/checkin',
-        search: '?daily_session_id=42&token=hmac_secret_9f8e7d',
+        pathname: '/teacher/checkin',
+        search: '?session=42&token=hmac_secret_9f8e7d',
         hash: '',
       },
       (data, unused, url) => {
@@ -45,11 +48,11 @@ describe('QR check-in URL parsing & immediate history.replaceState scrubbing', (
     assert.equal(result.daily_session_id, 42);
     assert.equal(result.token, 'hmac_secret_9f8e7d');
     assert.equal(result.scrubbed, true);
-    assert.equal(result.cleanUrl, '/checkin');
+    assert.equal(result.cleanUrl, '/teacher/checkin');
     assert.equal(replaceCalls.length, 1);
-    assert.equal(replaceCalls[0].url, '/checkin');
+    assert.equal(replaceCalls[0].url, '/teacher/checkin');
     assert.equal(String(replaceCalls[0].url).includes('hmac_secret_9f8e7d'), false);
-    assert.equal(String(replaceCalls[0].url).includes('daily_session_id'), false);
+    assert.equal(String(replaceCalls[0].url).includes('session'), false);
   });
 
   it('preserves unrelated query parameters and hash while scrubbing sensitive QR params', () => {
@@ -72,17 +75,16 @@ describe('QR check-in URL parsing & immediate history.replaceState scrubbing', (
     assert.deepEqual(replaceCalls, ['/checkin?source=camera#status']);
   });
 
-  it('supports JSON QR payload query param and scrubs it immediately', () => {
+  it('rejects missing or non-integer session/token while still scrubbing URL params', () => {
     const replaceCalls: Array<string> = [];
-    const encoded = encodeURIComponent(JSON.stringify({ daily_session_id: 9, token: 'tok_json' }));
     const result = extractAndScrubCheckinParams(
-      { pathname: '/checkin', search: `?payload=${encoded}` },
+      { pathname: '/checkin', search: '?session=abc&token=tok_only' },
       (_d, _u, url) => replaceCalls.push(String(url))
     );
 
-    assert.equal(result.valid, true);
-    assert.equal(result.daily_session_id, 9);
-    assert.equal(result.token, 'tok_json');
+    assert.equal(result.hasParams, true);
+    assert.equal(result.valid, false);
+    assert.equal(result.daily_session_id, null);
     assert.equal(result.scrubbed, true);
     assert.deepEqual(replaceCalls, ['/checkin']);
   });
@@ -102,8 +104,8 @@ describe('QR check-in URL parsing & immediate history.replaceState scrubbing', (
     assert.equal(called, false);
   });
 
-  it('preserves full /checkin URL in auth redirect when teacher is unauthenticated', () => {
-    const checkinUrl = 'https://teacher.famoacademy.ir/checkin?daily_session_id=7&token=abc123';
+  it('preserves full /checkin?session=...&token=... URL in auth redirect when teacher is unauthenticated', () => {
+    const checkinUrl = 'https://teacher.famoacademy.ir/checkin?session=7&token=abc123';
     const redirectUrl = getLoginRedirectUrl(checkinUrl);
     assert.ok(redirectUrl.startsWith('https://auth.famoacademy.ir/?redirect='));
     const parsed = new URL(redirectUrl);
@@ -111,27 +113,14 @@ describe('QR check-in URL parsing & immediate history.replaceState scrubbing', (
   });
 });
 
-describe('QR check-in outcome classification (expired QR, success, duplicate, closed)', () => {
-  it('classifies HTTP 422 as expired QR with clear Persian rescan message', () => {
-    const err = new ApiError({
-      status: 422,
-      code: 'VALIDATION_ERROR',
-      message: 'Invalid or expired QR token',
-    });
-
-    const outcome = classifyCheckinError(err);
-    assert.equal(outcome.kind, 'expired');
-    assert.equal(outcome.title, 'QR منقضی شد، دوباره اسکن کنید');
-    assert.ok(outcome.message.includes('۳۰ ثانیه'));
-  });
-
+describe('QR check-in outcome classification & audit logging', () => {
   it('classifies HTTP 201 as fresh check-in success and HTTP 200 as already checked in', () => {
     const fresh = classifyCheckinResponse(201, {
       checked_in_at: '2026-12-13T08:15:00+03:30',
       method: 'qr',
     });
     assert.equal(fresh.kind, 'success');
-    assert.equal(fresh.title, 'ورود شما ثبت شد');
+    assert.equal(fresh.title, 'ورود ثبت شد ✓');
     assert.equal(fresh.method, 'qr');
 
     const duplicate = classifyCheckinResponse(200, {
@@ -140,19 +129,101 @@ describe('QR check-in outcome classification (expired QR, success, duplicate, cl
       method: 'qr',
     });
     assert.equal(duplicate.kind, 'already_checked_in');
-    assert.equal(duplicate.title, 'ورود شما قبلاً ثبت شده است');
+    assert.equal(duplicate.title, 'قبلاً ثبت شده');
   });
 
-  it('classifies HTTP 409 as closed daily session', () => {
-    const err = new ApiError({
-      status: 409,
-      code: 'CONFLICT',
-      message: 'جلسه امروز بسته شده است',
+  it('classifies HTTP 422 expired token and distinct invalid token errors cleanly', () => {
+    const expiredErr = new ApiError({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid or expired QR token',
     });
+    const expiredOutcome = classifyCheckinError(expiredErr);
+    assert.equal(expiredOutcome.kind, 'expired');
+    assert.equal(expiredOutcome.title, 'کد منقضی شده');
 
-    const outcome = classifyCheckinError(err);
-    assert.equal(outcome.kind, 'session_closed');
-    assert.equal(outcome.message, 'جلسه امروز بسته شده است');
+    const invalidErr = new ApiError({
+      status: 422,
+      code: 'INVALID_TOKEN',
+      message: 'توکن نامعتبر است',
+    });
+    const invalidOutcome = classifyCheckinError(invalidErr);
+    assert.equal(invalidOutcome.kind, 'invalid_token');
+    assert.equal(invalidOutcome.title, 'کد نامعتبر است');
+  });
+
+  it('classifies HTTP 403 and 404 as session not found or not belonging to this teacher', () => {
+    const forbidden = classifyCheckinError(
+      new ApiError({ status: 403, code: 'FORBIDDEN', message: 'این جلسه متعلق به شما نیست' })
+    );
+    assert.equal(forbidden.kind, 'not_found_or_forbidden');
+    assert.equal(forbidden.title, 'جلسه یافت نشد یا متعلق به شما نیست');
+
+    const notFound = classifyCheckinError(
+      new ApiError({ status: 404, code: 'NOT_FOUND', message: '' })
+    );
+    assert.equal(notFound.kind, 'not_found_or_forbidden');
+    assert.equal(notFound.title, 'جلسه یافت نشد یا متعلق به شما نیست');
+  });
+
+  it('classifies HTTP 409 as closed daily session or duplicate check-in conflict', () => {
+    const closed = classifyCheckinError(
+      new ApiError({
+        status: 409,
+        code: 'CONFLICT',
+        message: 'جلسه امروز بسته شده است',
+      })
+    );
+    assert.equal(closed.kind, 'session_closed');
+    assert.equal(closed.message, 'جلسه امروز بسته شده است');
+
+    const dupConflict = classifyCheckinError(
+      new ApiError({
+        status: 409,
+        code: 'ALREADY_CHECKED_IN',
+        message: 'ورود شما قبلاً ثبت شده است',
+      })
+    );
+    assert.equal(dupConflict.kind, 'already_checked_in');
+    assert.equal(dupConflict.title, 'قبلاً ثبت شده');
+  });
+
+  it('logs both successful check-ins and rejected attempts with reason and zero raw token leakage', () => {
+    const logs: Array<{ level: 'info' | 'warn'; payload: CheckinAuditLogEntry }> = [];
+    const sink = (level: 'info' | 'warn', payload: CheckinAuditLogEntry) => {
+      logs.push({ level, payload });
+    };
+
+    const okEntry = buildCheckinAuditEntry(
+      classifyCheckinResponse(201, { checked_in_at: '2026-12-13T08:15:00+03:30', method: 'qr' }),
+      12,
+      201
+    );
+    logCheckinAttempt(okEntry, sink);
+
+    const rejectedEntry = buildCheckinAuditEntry(
+      classifyCheckinError(
+        new ApiError({ status: 403, code: 'FORBIDDEN', message: 'جلسه متعلق به مدرس دیگر است' })
+      ),
+      19,
+      403
+    );
+    logCheckinAttempt(rejectedEntry, sink);
+
+    assert.equal(logs.length, 2);
+    assert.equal(logs[0].level, 'info');
+    assert.equal(logs[0].payload.event, 'teacher_checkin_succeeded');
+    assert.equal(logs[0].payload.reason, 'checked_in');
+    assert.equal(logs[0].payload.daily_session_id, 12);
+
+    assert.equal(logs[1].level, 'warn');
+    assert.equal(logs[1].payload.event, 'teacher_checkin_rejected');
+    assert.equal(logs[1].payload.reason, 'not_found_or_forbidden');
+    assert.equal(logs[1].payload.daily_session_id, 19);
+    assert.equal(logs[1].payload.http_status, 403);
+
+    // Ensure no secret/token key exists in serialized audit log entries
+    assert.equal(JSON.stringify(logs).includes('token'), false);
   });
 });
 

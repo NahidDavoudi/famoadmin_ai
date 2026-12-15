@@ -35,6 +35,7 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 ENV API_BASE=/api/v1
 ENV AUTH_URL=https://auth.famoacademy.ir
 ENV MAIN_SITE_URL=https://famoacademy.ir
+ENV TEACHER_URL=https://teacher.famoacademy.ir
 
 EXPOSE 80
 
