@@ -2785,6 +2785,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/lernito/shelves/{id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * محتوای کامل یک شلف (lazy) — در صورت آماده‌بودن از MySQL و در غیر این صورت فقط واکشی سوالات مفقود + کلید همان شلف از لرنیتو
+         * @description بازکردن/چاپ یک شلف: اگر ردیف `lernito_shelf_content` با hash لینک‌های فعلی آماده باشد، هیچ درخواستی به لرنیتو زده نمی‌شود؛ در غیر این صورت فقط سوالات مفقود و پاسخ‌نامه‌ی همان شلف از gateway داخلی گرفته و در MySQL ذخیره می‌شود. نمایش شماره سوال ۱-مبناست (`display_number = position + 1`) در حالی که `position` صفرمبنا باقی می‌ماند.
+         */
+        get: operations["getAdminLernitoShelfContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/lernito/shelves/{id}/content/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** به‌روزرسانی اجباری محتوای یک شلف از لرنیتو (اقدام صریح اپراتور) */
+        post: operations["refreshAdminLernitoShelfContent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/students/{id}/shelves": {
         parameters: {
             query?: never;
@@ -12502,6 +12539,74 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminLernitoShelfContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description شناسه عددی محلی شلف (lernito_shelves.id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description محتوای شلف به همراه وضعیت کش (questions_ready_at / answers_synced_at / خطا) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description آماده‌سازی محتوای این شلف هم‌زمان در جریان است (قفل شلف) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    refreshAdminLernitoShelfContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description شناسه عددی محلی شلف (lernito_shelves.id) */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description محتوای شلف پس از واکشی اجباری به‌روزرسانی شد */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description آماده‌سازی محتوای این شلف هم‌زمان در جریان است (قفل شلف) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["ValidationError"];
         };
     };
     listStudentShelves: {

@@ -821,6 +821,18 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
           asQuery(query),
           options,
         ),
+      lernitoShelfContent: (id: string | number, options?: RequestOptions) =>
+        get<OpData<'getAdminLernitoShelfContent'>>(
+          `/api/v1/admin/lernito/shelves/${encodeId(id)}/content`,
+          undefined,
+          options,
+        ),
+      refreshLernitoShelfContent: (id: string | number, options?: RequestOptions) =>
+        post<OpData<'refreshAdminLernitoShelfContent'>>(
+          `/api/v1/admin/lernito/shelves/${encodeId(id)}/content/refresh`,
+          undefined,
+          options,
+        ),
       listInternalManagers: (options?: RequestOptions) =>
         get<OpData<'listInternalManagers'>>(
           '/api/v1/admin/internal-managers',
