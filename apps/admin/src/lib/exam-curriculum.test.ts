@@ -71,7 +71,7 @@ test('normalizeLernitoShelf normalizes flat and nested student assignment respon
   assert.equal(liveShape.last_synced_at, '2026-11-29 18:21:14');
 
   const formattedCreated = formatShelfJalaliDateTime(liveShape.lernito_created_at);
-  assert.ok(formattedCreated && formattedCreated.includes('آذر') && formattedCreated.includes('۱۵:۳۷'));
+  assert.ok(formattedCreated && formattedCreated.includes('آذر') && formattedCreated.includes('۱۹:۰۷'));
 });
 
 test('normalizeExamSession and sessionTopicsToSubjectDrafts map auto suggestions and existing scores', () => {

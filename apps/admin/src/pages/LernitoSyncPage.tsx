@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, RotateCcw, CloudCog, CircleAlert } from 'lucide-react';
 import { isApiError } from '@famo/api-client';
-import { ActionButton, Badge, toPersianDigits, formatGregorianToJalali } from '@famo/ui';
+import { ActionButton, Badge, toPersianDigits, formatTehranJalaliDateTime } from '@famo/ui';
 import { famoApiClient } from '../lib/api-client';
 import { normalizeLernitoShelf } from '../lib/exam-curriculum';
 import { canAccessAdminOnlySections } from '../lib/admissions-testimonials';
@@ -85,11 +85,11 @@ const PHASE_META: Record<SyncPhase, { label: string; variant: 'neutral' | 'warni
 
 function formatDateTimeJalali(value?: string | null): string {
   if (!value) return '—';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  return `${formatGregorianToJalali(value)} - ${toPersianDigits(
-    `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  )}`;
+  return formatTehranJalaliDateTime(value, {
+    persianDigits: true,
+    separator: ' - ',
+    fallback: '—',
+  });
 }
 
 const POLL_INTERVAL_MS = 4000;

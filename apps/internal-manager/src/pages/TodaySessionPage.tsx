@@ -11,7 +11,14 @@ import {
   CheckCircle2,
   AlertCircle,
 } from 'lucide-react';
-import { ActionButton, Badge, getFieldClass, toPersianDigits, type ToastType } from '@famo/ui';
+import {
+  ActionButton,
+  Badge,
+  getFieldClass,
+  getTehranNowTime,
+  toPersianDigits,
+  type ToastType,
+} from '@famo/ui';
 import {
   SessionTeacherOverrideModal,
   type OfficialInstructorOption,
@@ -100,11 +107,7 @@ function clearCachedTodaySession(): void {
 }
 
 function formatClockNowPersian(): string {
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-  return toPersianDigits(`${hh}:${mm}:${ss}`);
+  return toPersianDigits(getTehranNowTime(true));
 }
 
 export interface TodaySessionPageProps {

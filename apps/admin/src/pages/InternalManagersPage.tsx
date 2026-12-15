@@ -314,7 +314,7 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
       cellClassName: 'hidden lg:table-cell w-32 text-xs text-slate-500 tabular-nums',
       cell: (m) =>
         m.created_at && /^\d{4}-\d{2}-\d{2}/.test(m.created_at)
-          ? toPersianDigits(formatGregorianToJalali(m.created_at.slice(0, 10)))
+          ? toPersianDigits(formatGregorianToJalali(m.created_at))
           : '—',
     },
   ];

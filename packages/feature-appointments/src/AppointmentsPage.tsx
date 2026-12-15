@@ -1933,9 +1933,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                       </span>
                       <span>
                         {log.sent_at
-                          ? toPersianDigits(
-                              formatGregorianToJalali(log.sent_at.slice(0, 10))
-                            )
+                          ? toPersianDigits(formatGregorianToJalali(log.sent_at))
                           : ''}
                       </span>
                     </div>

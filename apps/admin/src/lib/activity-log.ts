@@ -1,4 +1,10 @@
-import { formatGregorianToJalali, getTodayGregorianIso } from './jalali';
+import {
+  formatGregorianToJalali,
+  formatTehranJalaliDateTime,
+  getTodayGregorianIso,
+  parseServerTimestamp,
+  toTehranGregorianIsoDate,
+} from './jalali';
 import { safeTrim, safeNumber } from './exam-math';
 
 export type ActivityLogCategory =
@@ -143,22 +149,11 @@ const MAX_LOCAL_LOGS = 250;
 export function formatActivityJalaliDateTime(isoOrSql: unknown): string {
   const raw = safeTrim(isoOrSql);
   if (!raw) return '-';
-
-  const d = new Date(raw.includes('T') ? raw : raw.replace(' ', 'T'));
-  if (!Number.isNaN(d.getTime())) {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    const hh = String(d.getHours()).padStart(2, '0');
-    const min = String(d.getMinutes()).padStart(2, '0');
-    const jalaliDate = formatGregorianToJalali(`${yyyy}-${mm}-${dd}`);
-    return `${jalaliDate} - ${hh}:${min}`;
-  }
-
-  const datePart = raw.slice(0, 10);
-  const timePart = raw.slice(11, 16);
-  const jalali = formatGregorianToJalali(datePart);
-  return timePart ? `${jalali} - ${timePart}` : jalali;
+  return formatTehranJalaliDateTime(raw, {
+    persianDigits: false,
+    separator: ' - ',
+    fallback: '-',
+  });
 }
 
 /**
@@ -977,7 +972,7 @@ export function computeActivityLogStatsFromItems(logs: ActivityLogItem[]): Activ
   >();
 
   for (const item of logs) {
-    if (safeTrim(item.created_at).startsWith(todayIso)) {
+    if (toTehranGregorianIsoDate(item.created_at) === todayIso) {
       todayLogs++;
     }
 
@@ -1265,7 +1260,7 @@ export function filterActivityLogs(
     if (actor && !item.actor_name.toLowerCase().includes(actor)) return false;
 
     if (fromDate || toDate) {
-      const itemDate = safeTrim(item.created_at).slice(0, 10);
+      const itemDate = toTehranGregorianIsoDate(item.created_at);
       if (fromDate && itemDate && itemDate < fromDate) return false;
       if (toDate && itemDate && itemDate > toDate) return false;
     }
@@ -1292,8 +1287,8 @@ export function mergeActivityLogs(
 ): ActivityLogItem[] {
   const combined = [...serverLogs, ...smsLogsAsActivity, ...clientLogs];
   combined.sort((a, b) => {
-    const tA = new Date(a.created_at).getTime() || safeNumber(a.id);
-    const tB = new Date(b.created_at).getTime() || safeNumber(b.id);
+    const tA = parseServerTimestamp(a.created_at)?.getTime() || safeNumber(a.id);
+    const tB = parseServerTimestamp(b.created_at)?.getTime() || safeNumber(b.id);
     return tB - tA;
   });
   return combined;

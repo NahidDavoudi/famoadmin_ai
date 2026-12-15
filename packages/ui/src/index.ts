@@ -61,11 +61,13 @@ export {
   type AccessDeniedCardProps,
 } from './components/AccessDeniedCard';
 
-// Shared UI Utilities (Jalali, Money Input, Table Sort)
+// Shared UI Utilities (Jalali, Tehran Timezone, Money Input, Table Sort)
 export {
   JALALI_WEEKDAYS,
   formatGregorianToJalali,
   formatJalaliLong,
+  formatTehranJalaliDateTime,
+  formatTehranTime,
   getJalaliMonths,
   getTodayGregorianIso,
   getTodayJalali,
@@ -74,11 +76,31 @@ export {
   jalaliToGregorianIso,
   normalizeIntegerInput,
   parseStrictInteger,
+  splitTehranJalaliDateTime,
   toEnglishDigits,
   toGregorian,
   toJalali,
   toPersianDigits,
+  type FormatTehranJalaliDateTimeOptions,
+  type FormatTehranTimeOptions,
 } from './lib/jalali';
+
+export {
+  TEHRAN_OFFSET_ISO,
+  TEHRAN_OFFSET_MINUTES,
+  TEHRAN_TIMEZONE,
+  extractTehranTimeLatin,
+  getTehranDateTimeParts,
+  getTehranIsoWithOffset,
+  getTehranNowTime,
+  getTehranTodayIso,
+  getTehranWeekday,
+  isDateOnlyString,
+  isTimeOnlyString,
+  parseServerTimestamp,
+  toTehranGregorianIsoDate,
+  type TehranDateTimeParts,
+} from './lib/tehran-time';
 
 export {
   formatMoneyInputDisplay,

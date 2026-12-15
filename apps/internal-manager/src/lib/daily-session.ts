@@ -1,5 +1,12 @@
 import { isApiError } from '@famo/api-client';
-import { formatGregorianToJalali, toPersianDigits } from '@famo/ui';
+import {
+  formatGregorianToJalali,
+  formatTehranTime,
+  getTehranTodayIso,
+  getTehranWeekday,
+  toPersianDigits,
+  toTehranGregorianIsoDate,
+} from '@famo/ui';
 
 export type DailySessionStatus = 'open' | 'closed';
 
@@ -211,49 +218,14 @@ function extractArray(raw: unknown, keys: readonly string[]): unknown[] {
  * Returns today's Gregorian ISO date (`YYYY-MM-DD`) in `Asia/Tehran` timezone.
  */
 export function getIranTodayIso(now: Date = new Date()): string {
-  try {
-    const fmt = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Tehran',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    });
-    const formatted = fmt.format(now);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) {
-      return formatted;
-    }
-  } catch {
-    // Fallback to local ISO date
-  }
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getTehranTodayIso(now);
 }
 
 /**
  * Returns JS weekday (0=Sun..4=Thu, 5=Fri, 6=Sat) in `Asia/Tehran` timezone.
  */
 export function getIranWeekday(now: Date = new Date()): number {
-  try {
-    const short = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Tehran',
-      weekday: 'short',
-    }).format(now);
-    const map: Record<string, number> = {
-      Sun: 0,
-      Mon: 1,
-      Tue: 2,
-      Wed: 3,
-      Thu: 4,
-      Fri: 5,
-      Sat: 6,
-    };
-    if (short in map) return map[short];
-  } catch {
-    // Fallback
-  }
-  return now.getDay();
+  return getTehranWeekday(now);
 }
 
 export function getWeekdayLabelFa(weekday: number): string {
@@ -1210,21 +1182,18 @@ export function normalizeCatalogInstructors(raw: unknown): CatalogInstructor[] {
 export function formatTimePersian(isoOrTime: string | null | undefined): string {
   if (!isoOrTime) return '—';
   const str = safeStr(isoOrTime);
-  const match = str.match(/[T ](\d{2}:\d{2})(?::(\d{2}))?/);
-  if (match) {
-    return toPersianDigits(match[1]);
-  }
-  if (/^\d{2}:\d{2}/.test(str)) {
-    return toPersianDigits(str.slice(0, 5));
-  }
-  return toPersianDigits(str);
+  if (!str) return '—';
+  const formatted = formatTehranTime(str, { persianDigits: true, fallback: '' });
+  return formatted || toPersianDigits(str);
 }
 
 export function formatDateJalaliPersian(isoDate: string | null | undefined): string {
   if (!isoDate) return '—';
-  const clean = safeStr(isoDate).slice(0, 10);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-    return toPersianDigits(formatGregorianToJalali(clean));
+  const str = safeStr(isoDate);
+  if (!str) return '—';
+  const ymd = toTehranGregorianIsoDate(str);
+  if (ymd) {
+    return toPersianDigits(formatGregorianToJalali(ymd));
   }
-  return toPersianDigits(clean);
+  return toPersianDigits(str);
 }

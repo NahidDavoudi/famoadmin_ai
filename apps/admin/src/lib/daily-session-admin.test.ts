@@ -248,6 +248,10 @@ describe('Session Templates & Teacher Check-ins helpers', () => {
 
     const formatted = formatCheckinDateTimeJalali('2026-04-09T08:15:00Z');
     assert.ok(formatted.dateLabel.includes('/'));
-    assert.equal(formatted.timeLabel, '۰۸:۱۵');
+    assert.equal(formatted.timeLabel, '۱۱:۴۵');
+
+    const naiveUtc = formatCheckinDateTimeJalali('2026-12-15 18:07:31');
+    assert.equal(naiveUtc.dateLabel, '۱۴۰۵/۰۹/۲۴');
+    assert.equal(naiveUtc.timeLabel, '۲۱:۳۷');
   });
 });

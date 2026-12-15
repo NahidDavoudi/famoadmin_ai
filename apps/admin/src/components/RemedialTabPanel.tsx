@@ -17,7 +17,10 @@ import {
 } from 'lucide-react';
 import API from '../lib/api';
 import {
+  TEHRAN_OFFSET_ISO,
+  extractTehranTimeLatin,
   formatGregorianToJalali,
+  getTehranNowTime,
   getTodayGregorianIso,
   toPersianDigits,
 } from '../lib/jalali';
@@ -121,9 +124,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
   }, [remedialClasses.length, onClassCountChange]);
 
   const extractHmFromTimestamp = (ts?: string | null): string | undefined => {
-    if (!ts) return undefined;
-    const match = String(ts).match(/(d{2}:d{2})/);
-    return match ? match[1] : undefined;
+    return extractTehranTimeLatin(ts) || undefined;
   };
 
   // Sync live tutoring board (/api/v1/tutoring/board) & daily attendance (/api/v1/attendance)
@@ -209,12 +210,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
     []
   );
 
-  const getCurrentTimeHm = () => {
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    return `${hh}:${mm}`;
-  };
+  const getCurrentTimeHm = () => getTehranNowTime(false);
 
   const updateRemedialAttendance = async (
     classId: number,
@@ -225,7 +221,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
     if (updatingCellKey === cellKey) return;
 
     const nowHm = getCurrentTimeHm();
-    const nowIso = `${remedialDate} ${nowHm}:00`;
+    const nowIso = `${remedialDate}T${nowHm}:00${TEHRAN_OFFSET_ISO}`;
     const targetClass = remedialClasses.find((c) => c.id === classId);
     const targetStudent = items.find((s) => s.student_id === studentId);
     const current = targetClass

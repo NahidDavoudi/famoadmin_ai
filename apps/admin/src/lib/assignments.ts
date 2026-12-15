@@ -8,26 +8,18 @@ import type {
   SupportAssignment,
 } from '../types';
 import { safeNumber, safeTrim } from './exam-math';
-import { formatGregorianToJalali } from './jalali';
+import { formatGregorianToJalali, toTehranGregorianIsoDate } from './jalali';
 
 /**
- * Formats an ISO or SQL datetime string into a Jalali date (`1403/08/15`) or `'—'`.
+ * Formats an ISO or SQL datetime string into a Jalali date (`1403/08/15`) in Asia/Tehran or `'—'`.
  */
 export function formatAssignmentJalaliDate(isoOrSql: unknown): string {
   const raw = safeTrim(isoOrSql);
   if (!raw) return '—';
-  const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (match) {
-    return formatGregorianToJalali(match[1]);
-  }
-  const d = new Date(raw);
-  if (!Number.isNaN(d.getTime())) {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return formatGregorianToJalali(`${yyyy}-${mm}-${dd}`);
-  }
-  return '—';
+  const ymd = toTehranGregorianIsoDate(raw);
+  if (!ymd) return '—';
+  const formatted = formatGregorianToJalali(ymd);
+  return formatted && formatted !== '-' ? formatted : '—';
 }
 
 /**

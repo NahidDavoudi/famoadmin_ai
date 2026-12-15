@@ -1,3 +1,11 @@
+import {
+  extractTehranTimeLatin,
+  getTehranDateTimeParts,
+  getTehranTodayIso,
+  isDateOnlyString,
+  toTehranGregorianIsoDate,
+} from './tehran-time';
+
 const JALALI_MONTHS = [
   'فروردین',
   'اردیبهشت',
@@ -96,9 +104,22 @@ export function jalaliMonthDays(jm: number, jy: number): number {
   return isJalaliLeap(jy) ? 30 : 29;
 }
 
+function resolveGregorianYmdForJalali(dateStr: string): string {
+  const trimmed = dateStr.trim();
+  if (!trimmed) return '';
+  if (isDateOnlyString(trimmed)) {
+    return trimmed;
+  }
+  const tehranIso = toTehranGregorianIsoDate(trimmed);
+  if (tehranIso) {
+    return tehranIso;
+  }
+  return trimmed.split(' ')[0].split('T')[0];
+}
+
 export function formatGregorianToJalali(dateStr?: string | null): string {
   if (!dateStr) return '-';
-  const clean = dateStr.split(' ')[0].split('T')[0];
+  const clean = resolveGregorianYmdForJalali(dateStr);
   const parts = clean.split('-');
   if (parts.length !== 3) return dateStr;
   const [gy, gm, gd] = parts.map(Number);
@@ -109,7 +130,7 @@ export function formatGregorianToJalali(dateStr?: string | null): string {
 
 export function formatJalaliLong(dateStr?: string | null): string {
   if (!dateStr) return '-';
-  const clean = dateStr.split(' ')[0].split('T')[0];
+  const clean = resolveGregorianYmdForJalali(dateStr);
   const parts = clean.split('-');
   if (parts.length !== 3) return dateStr;
   const [gy, gm, gd] = parts.map(Number);
@@ -118,9 +139,9 @@ export function formatJalaliLong(dateStr?: string | null): string {
   return `${jd} ${JALALI_MONTHS[jm - 1]} ${jy}`;
 }
 
-export function getTodayJalali(): [number, number, number] {
-  const now = new Date();
-  return toJalali(now.getFullYear(), now.getMonth() + 1, now.getDate());
+export function getTodayJalali(now: Date = new Date()): [number, number, number] {
+  const { year, month, day } = getTehranDateTimeParts(now);
+  return toJalali(year, month, day);
 }
 
 export function getJalaliMonths(): string[] {
@@ -142,11 +163,102 @@ export const JALALI_WEEKDAYS = [
   'جمعه',
 ] as const;
 
-export function getTodayGregorianIso(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-    now.getDate()
-  ).padStart(2, '0')}`;
+export function getTodayGregorianIso(now: Date = new Date()): string {
+  return getTehranTodayIso(now);
+}
+
+export interface FormatTehranTimeOptions {
+  persianDigits?: boolean;
+  includeSeconds?: boolean;
+  fallback?: string;
+}
+
+/**
+ * Formats a server timestamp (UTC naive or ISO with offset) or pure `HH:mm` time string
+ * into `Asia/Tehran` clock time (`HH:mm` or `HH:mm:ss`).
+ */
+export function formatTehranTime(
+  raw: string | Date | number | null | undefined,
+  options: FormatTehranTimeOptions = {}
+): string {
+  const { persianDigits = true, includeSeconds = false, fallback = '—' } = options;
+  const latin = extractTehranTimeLatin(raw, includeSeconds);
+  if (!latin) return fallback;
+  return persianDigits ? toPersianDigits(latin) : latin;
+}
+
+export interface FormatTehranJalaliDateTimeOptions {
+  persianDigits?: boolean;
+  longDate?: boolean;
+  separator?: string;
+  includeSeconds?: boolean;
+  fallback?: string;
+}
+
+/**
+ * Formats a server timestamp or date into Jalali date (+ Tehran clock time if present).
+ */
+export function formatTehranJalaliDateTime(
+  raw: string | Date | number | null | undefined,
+  options: FormatTehranJalaliDateTimeOptions = {}
+): string {
+  const {
+    persianDigits = false,
+    longDate = false,
+    separator = ' - ',
+    includeSeconds = false,
+    fallback = '-',
+  } = options;
+
+  if (raw === null || raw === undefined) return fallback;
+  if (typeof raw === 'string' && !raw.trim()) return fallback;
+
+  const tehranDateIso = toTehranGregorianIsoDate(raw);
+  if (!tehranDateIso) return fallback;
+
+  const dateLabel = longDate
+    ? formatJalaliLong(tehranDateIso)
+    : formatGregorianToJalali(tehranDateIso);
+  if (!dateLabel || dateLabel === '-') return fallback;
+
+  const timeLatin = extractTehranTimeLatin(raw, includeSeconds);
+  const combined = timeLatin ? `${dateLabel}${separator}${timeLatin}` : dateLabel;
+  return persianDigits ? toPersianDigits(combined) : combined;
+}
+
+/**
+ * Splits a server timestamp or date into separate Jalali `dateLabel` and Tehran `timeLabel`
+ * (Persian digits by default).
+ */
+export function splitTehranJalaliDateTime(
+  raw: string | Date | number | null | undefined,
+  options: { persianDigits?: boolean; fallback?: string } = {}
+): { dateLabel: string; timeLabel: string } {
+  const { persianDigits = true, fallback = '—' } = options;
+  if (raw === null || raw === undefined) {
+    return { dateLabel: fallback, timeLabel: fallback };
+  }
+  if (typeof raw === 'string' && !raw.trim()) {
+    return { dateLabel: fallback, timeLabel: fallback };
+  }
+
+  const tehranDateIso = toTehranGregorianIsoDate(raw);
+  const rawDateLabel = tehranDateIso ? formatGregorianToJalali(tehranDateIso) : '';
+  const dateLabel =
+    rawDateLabel && rawDateLabel !== '-'
+      ? persianDigits
+        ? toPersianDigits(rawDateLabel)
+        : rawDateLabel
+      : fallback;
+
+  const timeLatin = extractTehranTimeLatin(raw, false);
+  const timeLabel = timeLatin
+    ? persianDigits
+      ? toPersianDigits(timeLatin)
+      : timeLatin
+    : fallback;
+
+  return { dateLabel, timeLabel };
 }
 
 export function toPersianDigits(val: string | number | null | undefined): string {

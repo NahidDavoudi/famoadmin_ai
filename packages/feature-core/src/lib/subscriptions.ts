@@ -1,6 +1,6 @@
 import type { Subscription, SubscriptionStatus } from '../types';
 import { safeNumber, safeTrim } from './exam-math';
-import { formatGregorianToJalali, toEnglishDigits } from '@famo/ui';
+import { formatGregorianToJalali, toEnglishDigits, toTehranGregorianIsoDate } from '@famo/ui';
 import { parseMoneyInput } from './money';
 
 export const SUBSCRIPTION_STATUS_LABELS: Record<SubscriptionStatus, string> = {
@@ -193,21 +193,13 @@ export function normalizeSubscription(raw: Record<string, unknown>): Subscriptio
 }
 
 /**
- * Extracts `YYYY-MM-DD` from an ISO or SQL datetime string for `<input type="date">`.
+ * Extracts `YYYY-MM-DD` (in Asia/Tehran for timestamps; unchanged for pure DATE strings)
+ * from an ISO or SQL datetime string for `<input type="date">`.
  */
 export function formatSubscriptionDateInput(isoOrSql: unknown): string {
   const raw = safeTrim(isoOrSql);
   if (!raw) return '';
-  const match = raw.match(/^(\d{4}-\d{2}-\d{2})/);
-  if (match) return match[1];
-  const d = new Date(raw);
-  if (!Number.isNaN(d.getTime())) {
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
-  }
-  return '';
+  return toTehranGregorianIsoDate(raw);
 }
 
 /**

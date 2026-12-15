@@ -4,7 +4,7 @@ import API from '../lib/api';
 import { validateReportDateFilter, type FieldErrors } from '../lib/form-validation';
 import type { ReportDayStat, ToastType } from '../types';
 import { DailyReportsAreaChart } from '../components/Charts';
-import { ActionButton, FieldError, getFieldClass, JalaliDatePicker } from '@famo/ui';
+import { ActionButton, FieldError, getFieldClass, getTodayGregorianIso, JalaliDatePicker } from '@famo/ui';
 
 interface ReportsPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -15,10 +15,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
   const [dateFrom, setDateFrom] = useState(() => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getTodayGregorianIso();
     return `${today.slice(0, 8)}01`;
   });
-  const [dateTo, setDateTo] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dateTo, setDateTo] = useState(() => getTodayGregorianIso());
   const [errors, setErrors] = useState<FieldErrors<'dateFrom' | 'dateTo'>>({});
 
   const loadReports = useCallback(async () => {

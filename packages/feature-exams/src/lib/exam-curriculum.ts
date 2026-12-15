@@ -16,7 +16,7 @@ import {
   safeTrim,
   type SubjectDraft,
 } from '@famo/feature-core';
-import { formatJalaliLong, toPersianDigits } from '@famo/ui';
+import { formatTehranJalaliDateTime, toPersianDigits } from '@famo/ui';
 
 /**
  * Extracts an array from heterogeneous API response envelopes
@@ -130,17 +130,19 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
 }
 
 /**
- * Formats a Lernito SQL/ISO datetime string (e.g. "2026-11-27 15:37:59")
- * into a concise Persian Jalali date + time label (e.g. "۶ آذر ۱۴۰۵ · ۱۵:۳۷").
+ * Formats a Lernito SQL/ISO datetime string (e.g. "2026-11-27 15:37:59" UTC)
+ * into a concise Persian Jalali date + Tehran time label (e.g. "۶ آذر ۱۴۰۵ · ۱۹:۰۷").
  */
 export function formatShelfJalaliDateTime(dateStr?: string | null): string | null {
   const clean = safeTrim(dateStr);
   if (!clean) return null;
-  const jalaliDate = formatJalaliLong(clean);
-  if (!jalaliDate || jalaliDate === '-') return null;
-  const timeMatch = clean.match(/[ T](\d{2}:\d{2})/);
-  const timePart = timeMatch ? ` · ${timeMatch[1]}` : '';
-  return toPersianDigits(`${jalaliDate}${timePart}`);
+  const formatted = formatTehranJalaliDateTime(clean, {
+    persianDigits: true,
+    longDate: true,
+    separator: ' · ',
+    fallback: '',
+  });
+  return formatted || null;
 }
 
 /**

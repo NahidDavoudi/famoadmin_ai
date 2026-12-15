@@ -1,5 +1,10 @@
 import { isApiError } from '@famo/api-client';
-import { formatGregorianToJalali, toPersianDigits } from '@famo/ui';
+import {
+  formatGregorianToJalali,
+  formatTehranTime,
+  getTehranTodayIso,
+  toPersianDigits,
+} from '@famo/ui';
 
 export type ReferralStatus =
   | 'referred'
@@ -206,51 +211,21 @@ function extractArray(value: unknown, nestedKeys: string[] = ['items', 'data']):
 
 /** Returns today's date in Iran timezone (`Asia/Tehran`) as YYYY-MM-DD. */
 export function getIranTodayIso(now: Date = new Date()): string {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Tehran',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(now);
-    const y = parts.find((p) => p.type === 'year')?.value;
-    const m = parts.find((p) => p.type === 'month')?.value;
-    const d = parts.find((p) => p.type === 'day')?.value;
-    if (y && m && d) return `${y}-${m}-${d}`;
-  } catch {
-    // fallback below
-  }
-  return now.toISOString().slice(0, 10);
+  return getTehranTodayIso(now);
 }
 
-/** Formats an ISO timestamp as HH:mm in Iran time using Persian digits. */
+/** Formats an ISO or naive UTC SQL timestamp as HH:mm in Iran time (`Asia/Tehran`) using Persian digits. */
 export function formatIranTime(iso?: string | null): string {
   if (!iso) return '—';
   const trimmed = iso.trim();
   if (!trimmed) return '—';
-  const parsed = new Date(trimmed.includes('T') ? trimmed : trimmed.replace(' ', 'T'));
-  if (Number.isNaN(parsed.getTime())) {
-    const match = trimmed.match(/(\d{2}:\d{2})/);
-    return match ? toPersianDigits(match[1]) : toPersianDigits(trimmed);
-  }
-  try {
-    const formatted = new Intl.DateTimeFormat('fa-IR', {
-      timeZone: 'Asia/Tehran',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(parsed);
-    return toPersianDigits(formatted);
-  } catch {
-    return toPersianDigits(
-      `${String(parsed.getHours()).padStart(2, '0')}:${String(parsed.getMinutes()).padStart(2, '0')}`
-    );
-  }
+  const formatted = formatTehranTime(trimmed, { persianDigits: true, fallback: '' });
+  return formatted || toPersianDigits(trimmed);
 }
 
 export function formatJalaliDateLabel(isoDate?: string | null): string {
   if (!isoDate) return '';
-  return toPersianDigits(formatGregorianToJalali(isoDate.slice(0, 10)));
+  return toPersianDigits(formatGregorianToJalali(isoDate));
 }
 
 export function formatGradeLabel(grade: number | null): string {

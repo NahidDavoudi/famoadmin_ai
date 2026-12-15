@@ -1,4 +1,4 @@
-import { formatGregorianToJalali, toPersianDigits } from '@famo/ui';
+import { splitTehranJalaliDateTime, toPersianDigits } from '@famo/ui';
 import {
   SESSION_TEMPLATE_EDIT_WARNING,
   SESSION_TEMPLATE_WEEKDAYS,
@@ -231,14 +231,12 @@ export function formatCheckinDateTimeJalali(rawIso: string | null | undefined): 
 } {
   if (!rawIso) return { dateLabel: '—', timeLabel: '—' };
   const str = String(rawIso).trim();
-  const datePart = str.slice(0, 10);
-  const dateLabel = /^\d{4}-\d{2}-\d{2}$/.test(datePart)
-    ? toPersianDigits(formatGregorianToJalali(datePart))
-    : toPersianDigits(str);
-
-  const timeMatch = str.match(/[T ](\d{2}:\d{2})/);
-  const timeLabel = timeMatch ? toPersianDigits(timeMatch[1]) : '—';
-  return { dateLabel, timeLabel };
+  if (!str) return { dateLabel: '—', timeLabel: '—' };
+  const result = splitTehranJalaliDateTime(str, { persianDigits: true, fallback: '—' });
+  return {
+    dateLabel: result.dateLabel !== '—' ? result.dateLabel : toPersianDigits(str),
+    timeLabel: result.timeLabel,
+  };
 }
 
 function extractArrayFromPayload(raw: unknown, keys: readonly string[]): unknown[] {

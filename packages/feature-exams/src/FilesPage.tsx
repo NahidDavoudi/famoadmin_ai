@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Upload, FileText, Download, Trash2 } from 'lucide-react';
 import { useFeatureApi, canUploadExamFiles, canDeleteExamFiles } from '@famo/feature-core';
-import { formatGregorianToJalali } from '@famo/ui';
+import { formatGregorianToJalali, getTodayGregorianIso } from '@famo/ui';
 import { validateFileUploadForm, type FieldErrors } from '@famo/feature-core';
 import type { ExamFile, Student, ToastType } from '@famo/feature-core';
 import { ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, type Column, JalaliDatePicker } from '@famo/ui';
@@ -22,7 +22,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
   const [deleteTarget, setDeleteTarget] = useState<ExamFile | null>(null);
 
   const [studentId, setStudentId] = useState<string>('');
-  const [examDate, setExamDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [examDate, setExamDate] = useState<string>(() => getTodayGregorianIso());
   const [description, setDescription] = useState<string>('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<FieldErrors<'studentId' | 'examDate' | 'file'>>({});
