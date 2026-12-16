@@ -384,6 +384,8 @@ export interface ExamSessionTopicUpdateItem {
   auto_count?: number;
   final_count: number;
   is_manual?: boolean;
+  /** Absorbed lesson buckets, kept so merged rows survive a reload. */
+  merged_sources?: ExamSessionTopicMergedSource[];
 }
 
 export interface ExamSession {
@@ -418,6 +420,23 @@ export interface ExamAnswerSheetQuestion {
   warning_code: string | null;
 }
 
+/**
+ * One graded `(lesson, chapter)` bucket produced by the server-side answer-sheet
+ * grading. Used to pre-fill the manual results form so rows can be merged
+ * before the final submission.
+ */
+export interface ExamAnswerSheetGradedSubject {
+  subject: string;
+  chapter: string | null;
+  total_q: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  subject_id: number | null;
+  exam_session_topic_id: number | null;
+  topic_ids: number[];
+}
+
 /** Stored raw sheet (persisted even after manual submission, for audit). */
 export interface ExamAnswerSheet {
   exam_session_id: number;
@@ -442,7 +461,7 @@ export interface ExamAnswerSheet {
       lesson?: string | null;
       chapter?: string | null;
     }>;
-    subjects?: Array<Record<string, unknown>>;
+    subjects?: ExamAnswerSheetGradedSubject[];
     flags?: Array<Record<string, unknown>>;
   } | null;
   warnings: Array<{ code: string; position: number; question_id: string }> | null;
@@ -486,7 +505,7 @@ export interface ExamAnswerSheetSaveResult {
       lesson?: string | null;
       chapter?: string | null;
     }>;
-    subjects?: Array<Record<string, unknown>>;
+    subjects?: ExamAnswerSheetGradedSubject[];
     flags?: Array<Record<string, unknown>>;
   };
   warnings: Array<{ code: string; position: number; question_id: string }>;
