@@ -21,7 +21,7 @@ export interface SubjectDraft {
   exam_session_topic_id?: number | null;
   auto_count?: number | null;
   is_manual?: boolean;
-  origin?: 'shelf' | 'manual';
+  origin?: 'shelf' | 'manual' | 'answer_sheet';
   merged_sources?: ExamSessionTopicMergedSource[];
   subject: string;
   chapter: string;

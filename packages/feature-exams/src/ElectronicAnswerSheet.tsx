@@ -24,14 +24,18 @@ import {
   getChoiceLabel,
   parseAnswerSheetKey,
 } from './lib/answer-sheet-layout';
+import type { AnswerSheetTransferPayload } from './lib/answer-sheet-results';
 
 export interface ElectronicAnswerSheetProps {
   sessionId: number;
   shelfLabel: string;
   /** Called when the admin falls back to the manual form. */
   onBackToManual: () => void;
-  /** Called after results were successfully applied via the sheet. */
-  onApplied: () => void;
+  /**
+   * Called after the sheet was saved as a draft and its graded buckets are
+   * ready to pre-fill the manual form (for row merging before final submit).
+   */
+  onTransferToForm: (payload: AnswerSheetTransferPayload) => void;
   showToast: (message: string, type?: ToastType) => void;
 }
 
@@ -45,13 +49,17 @@ const WARNING_TITLES: Record<string, string> = {
 
 /**
  * Electronic answer sheet (beta): raw question-number + choice entry, graded
- * server-side against the shelf key snapshot. The manual form stays untouched.
+ * server-side against the shelf key snapshot.
+ *
+ * The sheet no longer commits results directly. It saves the raw answers as a
+ * draft and hands the graded buckets to the manual form, where the admin can
+ * merge split rows (e.g. two «مطالعات اجتماعی» buckets) before submitting.
  */
 export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   sessionId,
   shelfLabel,
   onBackToManual,
-  onApplied,
+  onTransferToForm,
   showToast,
 }) => {
   const API = useFeatureApi();
@@ -60,7 +68,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Record<number, number>>({});
-  const [saving, setSaving] = useState<'draft' | 'apply' | null>(null);
+  const [saving, setSaving] = useState<'draft' | 'transfer' | null>(null);
   const [report, setReport] = useState<ExamAnswerSheetSaveResult | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -175,7 +183,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   );
 
   const submit = useCallback(
-    async (mode: 'draft' | 'apply') => {
+    async (mode: 'draft' | 'transfer') => {
       const answers = Object.entries(entries).map(([position, choice]) => ({
         position: Number(position),
         choice,
@@ -186,26 +194,64 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
       }
       setSaving(mode);
       try {
-        const res =
-          mode === 'apply'
-            ? await API.applyExamAnswerSheet(sessionId, { answers })
-            : await API.saveExamAnswerSheet(sessionId, { answers });
-        setReport(res.data);
-        if (mode === 'apply') {
-          showToast(`نتایج برای ${toPersianDigits(String(res.data.result?.subjects_written ?? 0))} درس ثبت شد`, 'success');
-          setConfirmOpen(false);
-          onApplied();
-        } else {
+        // Always persist raw answers as a draft first: the sheet stays
+        // recoverable even if the admin abandons the form afterwards.
+        const res = await API.saveExamAnswerSheet(sessionId, { answers });
+        const data = res.data;
+        setReport(data);
+
+        if (mode === 'draft') {
           showToast('پاسخبرگ ذخیره شد (پیش‌نویس)', 'success');
+          return;
         }
+
+        const sheet = data.sheet;
+        const noKeyCount = sheet?.no_key_count ?? stats.noKey;
+        if (noKeyCount > 0) {
+          // Under-counted totals would silently corrupt the result rows.
+          showToast(
+            `کلید پاسخ ${toPersianDigits(String(noKeyCount))} سؤال همگام نشده است؛ انتقال به فرم انجام نشد`,
+            'error'
+          );
+          setConfirmOpen(false);
+          return;
+        }
+
+        const gradedSubjects = data.report?.subjects ?? [];
+        if (gradedSubjects.length === 0) {
+          showToast('گزارش قابل انتقالی برای این پاسخبرگ تولید نشد', 'error');
+          setConfirmOpen(false);
+          return;
+        }
+
+        onTransferToForm({
+          sessionId,
+          answers,
+          subjects: gradedSubjects,
+          questionCount: sheet?.question_count ?? stats.total,
+          correctCount: sheet?.correct_count ?? 0,
+          wrongCount: sheet?.wrong_count ?? 0,
+          blankCount: sheet?.blank_count ?? 0,
+          noKeyCount,
+        });
+        setConfirmOpen(false);
       } catch (err) {
         showToast((err as Error).message || 'خطا در ثبت پاسخبرگ', 'error');
       } finally {
         setSaving(null);
       }
     },
-    [entries, sessionId, API, showToast, onApplied]
+    [entries, sessionId, API, showToast, onTransferToForm, stats.noKey, stats.total]
   );
+
+  const requestTransfer = useCallback(() => {
+    // Incomplete-but-usable sheets (mostly blanks) need an explicit confirmation.
+    if (flags.length > 0) {
+      setConfirmOpen(true);
+      return;
+    }
+    void submit('transfer');
+  }, [flags.length, submit]);
 
   if (loading) {
     return (
@@ -239,6 +285,9 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
             پاسخبرگ الکترونیک (beta)
           </h2>
           <p className="text-xs text-slate-500 mt-1">شلف: {shelfLabel}</p>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            پاسخ‌ها پس از ذخیره، برای بازبینی و ادغام ردیف‌ها به فرم نتایج دروس منتقل می‌شوند.
+          </p>
         </div>
         <ActionButton
           variant="ghost"
@@ -269,6 +318,8 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           </ul>
           <p className="text-xs text-amber-700">
             می‌توانید به فرم دستی برگردید؛ پاسخبرگ در هر حالت ذخیره می‌ماند.
+            {stats.noKey > 0 &&
+              ' تا زمانی که کلید سؤال‌های بدون کلید همگام نشود، انتقال خودکار نتایج به فرم انجام نمی‌شود.'}
           </p>
         </div>
       )}
@@ -432,29 +483,30 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           variant="emerald"
           size="sm"
           icon={<Send className="w-4 h-4" aria-hidden="true" />}
-          loading={saving === 'apply'}
-          disabled={saving !== null || flags.length > 0}
-          onClick={() => setConfirmOpen(true)}
+          loading={saving === 'transfer'}
+          disabled={saving !== null || stats.noKey > 0}
+          onClick={requestTransfer}
         >
-          تصحیح و ثبت نتایج
+          انتقال نتایج به فرم برای ادغام
         </ActionButton>
       </div>
 
-      {/* Confirmation gate when incomplete */}
+      {/* Confirmation gate when the sheet is usable but suspiciously incomplete */}
       {confirmOpen && (
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2" data-testid="answer-sheet-confirm">
-          <p className="text-xs font-bold text-slate-700">تایید ثبت نتایج</p>
+          <p className="text-xs font-bold text-slate-700">تایید انتقال نتایج</p>
           <p className="text-xs text-slate-500">
-            نتایج از روی کلید همین لحظه تصحیح و ذخیره می‌شوند؛ فرم دستی دیگر لازم نیست.
+            پاسخبرگ ذخیره می‌شود و نتایج تصحیح‌شده در فرم نتایج دروس قرار می‌گیرند تا قبل از
+            ثبت نهایی، ردیف‌های تکراری را ادغام یا اصلاح کنید.
           </p>
           <div className="flex gap-2">
             <ActionButton
               variant="emerald"
               size="sm"
-              loading={saving === 'apply'}
-              onClick={() => void submit('apply')}
+              loading={saving === 'transfer'}
+              onClick={() => void submit('transfer')}
             >
-              ثبت قطعی نتایج
+              انتقال به فرم
             </ActionButton>
             <ActionButton variant="ghost" size="sm" onClick={() => setConfirmOpen(false)}>
               انصراف

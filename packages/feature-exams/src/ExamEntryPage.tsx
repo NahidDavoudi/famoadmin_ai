@@ -49,6 +49,12 @@ import {
 } from './lib/exam-curriculum';
 import { ElectronicAnswerSheet } from './ElectronicAnswerSheet';
 import {
+  answerSheetSubjectsToDraftRows,
+  rowsHaveEnteredScores,
+  type AnswerSheetImportContext,
+  type AnswerSheetTransferPayload,
+} from './lib/answer-sheet-results';
+import {
   buildSubmittedExamSummary,
   getNextExamEntryFocusTarget,
   mergeSingleRowIntoTarget,
@@ -172,6 +178,10 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const [submitting, setSubmitting] = useState(false);
   const [answerSheetOpen, setAnswerSheetOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  // Rows pre-filled from the electronic answer sheet (not yet submitted).
+  const [answerSheetImport, setAnswerSheetImport] = useState<AnswerSheetImportContext | null>(null);
+  const [pendingAnswerSheetTransfer, setPendingAnswerSheetTransfer] =
+    useState<AnswerSheetTransferPayload | null>(null);
 
   // Post-submit direct print & current session history state
   const [lastSubmittedExam, setLastSubmittedExam] = useState<SessionSubmittedExam | null>(null);
@@ -326,9 +336,17 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     ) {
       setActiveSession(null);
       setTopicsDirty(false);
+      setAnswerSheetImport(null);
+      setPendingAnswerSheetTransfer(null);
       setRows((prev) => prev.map((r) => ({ ...r, exam_session_topic_id: null })));
     }
   }, [gregorianDate, activeSession]);
+
+  // A transferred answer sheet only belongs to the student it was entered for.
+  useEffect(() => {
+    setAnswerSheetImport(null);
+    setPendingAnswerSheetTransfer(null);
+  }, [selectedStudent?.id]);
 
   const filteredSuggestions = studentQuery.trim()
     ? students
@@ -369,6 +387,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setRowErrors({});
       setLastMergeUndo(null);
       setQuickMergeRowId(null);
+      setAnswerSheetImport(null);
+      setPendingAnswerSheetTransfer(null);
 
       if (session.topics && session.topics.length > 0) {
         const drafts = sessionTopicsToSubjectDrafts(session.topics, session.results);
@@ -389,6 +409,69 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       }
     },
     [focusNumericField, showToast]
+  );
+
+  /**
+   * Answer-sheet rows are bound to existing `exam_session_topics` from the
+   * grading report, so edits/merges must NOT rewrite the session topics. Only
+   * shelf-driven rows mark the session as dirty before submit.
+   */
+  const markSessionTopicsDirty = useCallback(() => {
+    if (activeSession && !answerSheetImport) {
+      setTopicsDirty(true);
+    }
+  }, [activeSession, answerSheetImport]);
+
+  const applyAnswerSheetTransfer = useCallback(
+    (payload: AnswerSheetTransferPayload) => {
+      const draftRows = answerSheetSubjectsToDraftRows(payload.subjects, activeSession?.topics ?? []);
+      if (draftRows.length === 0) {
+        showToast('ردیف قابل انتقالی از پاسخبرگ پیدا نشد', 'error');
+        return;
+      }
+
+      setRows(draftRows);
+      setRowErrors({});
+      setLastMergeUndo(null);
+      setQuickMergeRowId(null);
+      setQuickMergeIncludeTopics(false);
+      setDraggingRowId(null);
+      setDragOverRowId(null);
+      setTopicsDirty(false);
+      setAnswerSheetImport({
+        sessionId: payload.sessionId,
+        answers: payload.answers,
+        questionCount: payload.questionCount,
+        correctCount: payload.correctCount,
+        wrongCount: payload.wrongCount,
+        blankCount: payload.blankCount,
+        noKeyCount: payload.noKeyCount,
+      });
+      setPendingAnswerSheetTransfer(null);
+      setAnswerSheetOpen(false);
+      focusNumericField(0, 'correct');
+      showToast(
+        `نتایج پاسخبرگ در ${toPersianDigits(String(draftRows.length))} ردیف وارد شد؛ قبل از ثبت نهایی ردیف‌های تکراری را ادغام کنید.`,
+        'success'
+      );
+    },
+    [activeSession, focusNumericField, showToast]
+  );
+
+  const handleAnswerSheetTransfer = useCallback(
+    (payload: AnswerSheetTransferPayload) => {
+      if (!activeSession || payload.sessionId !== activeSession.id) {
+        showToast('جلسه آزمون تغییر کرده است؛ پاسخبرگ را دوباره باز کنید', 'error');
+        return;
+      }
+      // Never silently discard scores the admin already typed in the form.
+      if (rowsHaveEnteredScores(rows)) {
+        setPendingAnswerSheetTransfer(payload);
+        return;
+      }
+      applyAnswerSheetTransfer(payload);
+    },
+    [activeSession, applyAnswerSheetTransfer, rows, showToast]
   );
 
   const markShelfAssignedLocally = useCallback((shelfId: number) => {
@@ -549,7 +632,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   };
 
   const handleRecalculateSession = async () => {
-    if (!activeSession || recalculating) return;
+    if (!activeSession || recalculating || answerSheetImport) return;
     setRecalculating(true);
     try {
       if (topicsDirty) {
@@ -607,6 +690,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const handleDisconnectSession = () => {
     setActiveSession(null);
     setTopicsDirty(false);
+    setAnswerSheetImport(null);
+    setPendingAnswerSheetTransfer(null);
     setRows((prev) =>
       prev.map((r) => ({
         ...r,
@@ -619,13 +704,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
   const addSubjectRow = useCallback(() => {
     setRows((prev) => [...prev, createEmptyRow()]);
-    if (activeSession) setTopicsDirty(true);
-  }, [activeSession]);
+    markSessionTopicsDirty();
+  }, [markSessionTopicsDirty]);
 
   const removeSubjectRow = (id: string) => {
     setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : [createEmptyRow()]));
     if (quickMergeRowId === id) setQuickMergeRowId(null);
-    if (activeSession) setTopicsDirty(true);
+    markSessionTopicsDirty();
     setRowErrors((prev) => {
       const next = { ...prev };
       delete next[id];
@@ -654,10 +739,10 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setQuickMergeIncludeTopics(false);
       setDraggingRowId(null);
       setDragOverRowId(null);
-      if (activeSession) setTopicsDirty(true);
+      markSessionTopicsDirty();
       showToast(summary, 'success');
     },
-    [rows, topicsDirty, activeSession, showToast]
+    [rows, topicsDirty, markSessionTopicsDirty, showToast]
   );
 
   const handleUndoLastMerge = () => {
@@ -705,7 +790,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           : row
       )
     );
-    if (activeSession) setTopicsDirty(true);
+    markSessionTopicsDirty();
     clearRowFieldError(id, 'subject');
   };
 
@@ -726,8 +811,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         };
       })
     );
-    if (field === 'total_q' && activeSession) {
-      setTopicsDirty(true);
+    if (field === 'total_q') {
+      markSessionTopicsDirty();
     }
     clearRowFieldError(id, 'numeric');
   };
@@ -766,6 +851,9 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setActiveSession(null);
     setShelfFlowStates({});
     setTopicsDirty(false);
+    setAnswerSheetImport(null);
+    setPendingAnswerSheetTransfer(null);
+    setAnswerSheetOpen(false);
     setRows([createEmptyRow()]);
     setDraggingRowId(null);
     setDragOverRowId(null);
@@ -960,6 +1048,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           rows: rowsForSubmit,
         });
 
+        // Merged rows are authoritative, so the regular exam-results endpoint is
+        // used while `/answer-sheet/apply` still folds server-side buckets.
+        // Once that endpoint accepts graded `subjects`, switch this branch to
+        // `applyExamAnswerSheet` (answers + final subjects) so the result is
+        // recorded atomically and `result_source` becomes `electronic`.
         await API.submitExamEntry(finalPayload);
 
         const submittedSummary = buildSubmittedExamSummary({
@@ -1355,6 +1448,12 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                           size="sm"
                           loading={recalculating}
                           loadingText="بازمحاسبه..."
+                          disabled={Boolean(answerSheetImport)}
+                          title={
+                            answerSheetImport
+                              ? 'پس از انتقال نتایج پاسخبرگ، بازمحاسبه شلف غیرفعال است؛ ابتدا نتایج را ثبت کنید یا فرم را پاک کنید.'
+                              : undefined
+                          }
                           onClick={handleRecalculateSession}
                           icon={<RefreshCw className="w-3.5 h-3.5" />}
                           className={`px-2.5 py-1.5 text-xs bg-white ${
@@ -1413,6 +1512,34 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                 onSubmit={handleSubmit}
                 className="p-5 space-y-4"
               >
+                {/* Answer sheet import banner: rows are loaded but NOT submitted yet */}
+                {answerSheetImport && (
+                  <div
+                    data-testid="answer-sheet-import-banner"
+                    className="rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 flex items-start gap-2 text-xs text-sky-950"
+                  >
+                    <FileSpreadsheet
+                      className="w-4 h-4 text-sky-700 shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-bold">
+                        نتایج پاسخبرگ الکترونیک در فرم بارگذاری شد (هنوز ثبت نشده)
+                      </p>
+                      <p className="text-sky-900/90 tabular-nums">
+                        {toPersianDigits(String(answerSheetImport.questionCount))} سؤال · درست{' '}
+                        {toPersianDigits(String(answerSheetImport.correctCount))} · غلط{' '}
+                        {toPersianDigits(String(answerSheetImport.wrongCount))} · بی‌پاسخ{' '}
+                        {toPersianDigits(String(answerSheetImport.blankCount))}
+                      </p>
+                      <p className="text-sky-900/80">
+                        ردیف‌های تکراری (مثل دو ردیف «مطالعات اجتماعی») را با ابزار ادغام همین جدول
+                        یکی کنید؛ تعداد و درصد از مجموع ردیف‌ها دوباره محاسبه می‌شود.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 {/* Instant Undo Bar for Last Merge */}
                 {lastMergeUndo && (
                   <div
@@ -1454,6 +1581,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                     const rErr = rowErrors[row.id] || {};
                     const isAutoSuggested = row.origin === 'shelf' && !row.is_manual;
                     const isEditedSuggestion = row.origin === 'shelf' && Boolean(row.is_manual);
+                    const isAnswerSheetRow = row.origin === 'answer_sheet';
                     const mergedSummaryText = formatMergedSourcesSummary(row.merged_sources);
                     const hasBorrowedOnlyWithoutTopic =
                       Boolean(mergedSummaryText) &&
@@ -1554,10 +1682,16 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                           )}
 
                           {/* Clean Unboxed Provenance & Merged Sources Metadata Line */}
-                          {(activeSession || mergedSummaryText) && (
+                          {(isAnswerSheetRow || activeSession || mergedSummaryText) && (
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                {activeSession &&
+                                {isAnswerSheetRow ? (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-sky-700">
+                                    <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
+                                    <span>از پاسخبرگ الکترونیک</span>
+                                  </span>
+                                ) : (
+                                  activeSession &&
                                   (isAutoSuggested ? (
                                     <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                                       <Sparkles className="w-3 h-3" aria-hidden="true" />
@@ -1570,10 +1704,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                     </span>
                                   ) : (
                                     <span className="font-medium text-slate-500">ردیف دستی</span>
-                                  ))}
+                                  ))
+                                )}
                                 {mergedSummaryText && (
                                   <>
-                                    {activeSession && <span aria-hidden="true">·</span>}
+                                    {(activeSession || isAnswerSheetRow) && (
+                                      <span aria-hidden="true">·</span>
+                                    )}
                                     <span
                                       data-testid={`merged-sources-badge-${idx}`}
                                       className="inline-flex items-center gap-1 font-semibold text-[#344868] tabular-nums"
@@ -1898,7 +2035,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                     sessionId={activeSession.id}
                     shelfLabel={activeSession.shelf_title || `شلف #${activeSession.shelf_id}`}
                     onBackToManual={() => setAnswerSheetOpen(false)}
-                    onApplied={() => showToast('نتایج از طریق پاسخبرگ الکترونیک ثبت شد', 'success')}
+                    onTransferToForm={handleAnswerSheetTransfer}
                     showToast={showToast}
                   />
                 )}
@@ -1979,6 +2116,20 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             resetForm({ preserveDate: false, focusStudent: true });
           }}
           onCancel={() => setConfirmClearOpen(false)}
+        />
+
+        <ConfirmModal
+          isOpen={pendingAnswerSheetTransfer !== null}
+          title="جایگزینی ردیف‌های فعلی"
+          message="ردیف‌های فعلی فرم شامل امتیازهای واردشده هستند. با انتقال نتایج پاسخبرگ، این ردیف‌ها با ردیف‌های تصحیح‌شده جایگزین می‌شوند. ادامه می‌دهید؟"
+          confirmText="انتقال و جایگزینی"
+          variant="warning"
+          onConfirm={() => {
+            if (pendingAnswerSheetTransfer) {
+              applyAnswerSheetTransfer(pendingAnswerSheetTransfer);
+            }
+          }}
+          onCancel={() => setPendingAnswerSheetTransfer(null)}
         />
       </div>
 

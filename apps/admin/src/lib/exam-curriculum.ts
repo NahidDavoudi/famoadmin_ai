@@ -784,6 +784,11 @@ export function buildSessionTopicsUpdatePayload(
     const finalCount = parseStrictInteger(row.total_q) ?? 0;
     if (!hasSubject && finalCount <= 0) continue;
 
+    // Keep absorbed lesson buckets so merged rows are not flattened on reload.
+    const mergedSources = (Array.isArray(row.merged_sources) ? row.merged_sources : []).filter(
+      (src) => safeTrim(src.lesson) !== '' && src.count > 0
+    );
+
     const item: ExamSessionTopicUpdateItem = {
       subject_id: row.subject_id && row.subject_id > 0 ? row.subject_id : null,
       lesson: safeTrim(row.subject) || undefined,
@@ -793,6 +798,7 @@ export function buildSessionTopicsUpdatePayload(
         row.auto_count !== undefined && row.auto_count !== null ? Math.max(0, row.auto_count) : 0,
       final_count: Math.max(0, finalCount),
       is_manual: Boolean(row.is_manual || row.origin === 'manual'),
+      ...(mergedSources.length > 0 ? { merged_sources: mergedSources } : {}),
     };
     topics.push(item);
   }

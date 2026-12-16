@@ -21,4 +21,5 @@ export * from './lib/exam-entry-helpers';
 export * from './lib/weekly-ranking';
 export * from './lib/report-topic-summary';
 export * from './lib/answer-sheet-layout';
+export * from './lib/answer-sheet-results';
 export * from './lib/shelf-connect-flow';
