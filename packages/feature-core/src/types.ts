@@ -403,7 +403,12 @@ export interface ExamSession {
 
 /** Electronic answer sheet (beta) — question key metadata for one exam session. */
 export interface ExamAnswerSheetQuestion {
+  /** Sequential 1-based position across effective question units. */
   position: number;
+  /** Original 0-based parent record position in the immutable exam snapshot. */
+  parent_position: number;
+  /** Original 0-based sub-question index, or null for a single-part question. */
+  sub_part_index: number | null;
   question_id: string;
   gradeable: boolean;
   correct: number | null;
@@ -418,10 +423,19 @@ export interface ExamAnswerSheet {
   exam_session_id: number;
   student_id: number;
   raw_answers: Array<{ position: number; choice: number }> | null;
-  answer_key_snapshot: Record<string, { question_id: string; correct: number }> | null;
+  answer_key_snapshot: Record<string, {
+    question_id: string;
+    correct: number;
+    parent_position?: number;
+    sub_part_index?: number | null;
+  }> | null;
   grading: {
+    position_encoding?: 'effective_units_v1';
     per_question?: Array<{
       position: number;
+      parent_position?: number;
+      sub_part_index?: number | null;
+      question_id?: string;
       choice: number | null;
       correct: number | null;
       outcome: 'correct' | 'wrong' | 'blank' | 'no_key';
@@ -460,8 +474,12 @@ export interface ExamAnswerSheetSaveRequest {
 export interface ExamAnswerSheetSaveResult {
   sheet: ExamAnswerSheet | null;
   report: {
+    position_encoding?: 'effective_units_v1';
     per_question?: Array<{
       position: number;
+      parent_position?: number;
+      sub_part_index?: number | null;
+      question_id?: string;
       choice: number | null;
       correct: number | null;
       outcome: 'correct' | 'wrong' | 'blank' | 'no_key';

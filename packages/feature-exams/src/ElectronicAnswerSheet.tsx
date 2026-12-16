@@ -346,13 +346,13 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                           }`}
                         >
                           <span className="w-5 shrink-0 text-[11px] font-bold text-slate-700 tabular-nums text-left select-none">
-                            {toPersianDigits(String(q.position + 1))}
+                            {toPersianDigits(String(q.position))}
                           </span>
 
                           <div
                             className="flex-1 min-w-0 flex items-center gap-1"
                             role="radiogroup"
-                            aria-label={`سوال ${q.position + 1}`}
+                            aria-label={`سوال ${q.position}`}
                           >
                             {q.choice_count > 0 ? (
                               Array.from({ length: q.choice_count }, (_, idx) => {
@@ -363,7 +363,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                                     type="button"
                                     role="radio"
                                     aria-checked={selected}
-                                    aria-label={`سوال ${q.position + 1} گزینه ${idx + 1}`}
+                                    aria-label={`سوال ${q.position} گزینه ${idx + 1}`}
                                     onClick={() => toggleChoice(q.position, idx)}
                                     className={`flex-1 min-w-0 h-7 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center tabular-nums ${
                                       selected
@@ -493,7 +493,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                         : 'bg-amber-50 text-amber-800 border-amber-200'
                   }`}
                 >
-                  سوال {toPersianDigits(String(pq.position + 1))}:
+                  سوال {toPersianDigits(String(pq.position))}:
                   {pq.outcome === 'wrong' ? ' غلط' : pq.outcome === 'blank' ? ' بی‌پاسخ' : ' بدون کلید'}
                 </span>
               ))}

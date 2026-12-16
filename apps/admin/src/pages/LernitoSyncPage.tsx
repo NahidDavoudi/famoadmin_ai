@@ -87,6 +87,20 @@ interface ShelfContentRecord {
 interface ShelfContentData {
   shelf?: { id?: number; name?: string; account?: string; lernito_id?: string; record_count?: number };
   records?: ShelfContentRecord[];
+  record_count?: number;
+  effective_units?: Array<{
+    position: number;
+    display_number: number;
+    parent_position: number;
+    sub_part_index: number | null;
+    question_lernito_id: string;
+    question_html: string;
+    parent_question_html: string;
+    answer_key: number | null;
+    gradeable: boolean;
+    choice_count: number;
+    warning_code?: string | null;
+  }>;
   question_count?: number;
   answer_key_count?: number;
   missing_count?: number;
@@ -611,6 +625,9 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
                 <Badge variant="neutral">
                   {`سوال: ${toPersianDigits(String(content.question_count ?? 0))}`}
                 </Badge>
+                <Badge variant="neutral">
+                  {`ردیف والد شلف: ${toPersianDigits(String(content.record_count ?? content.records?.length ?? 0))}`}
+                </Badge>
                 <Badge variant={(content.answer_key_count ?? 0) > 0 ? 'success' : 'warning'}>
                   {`کلید: ${toPersianDigits(String(content.answer_key_count ?? 0))}`}
                 </Badge>
@@ -640,32 +657,35 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
               </div>
 
               <div dir="ltr" className="space-y-1.5 max-h-96 overflow-y-auto">
-                {(content.records ?? []).map((rec) => (
-                  <div
-                    key={rec.question_lernito_id}
-                    className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
-                      rec.missing
-                        ? 'border-rose-200 bg-rose-50/60'
-                        : rec.question?.is_descriptive
-                          ? 'border-slate-200 bg-slate-50/60 text-slate-400'
-                          : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <span className="shrink-0 font-bold text-slate-700 tabular-nums w-8">
-                      {toPersianDigits(String(rec.display_number))}
-                    </span>
-                    <span className="min-w-0 flex-1 text-slate-600">
-                      {rec.missing
-                        ? 'سوال در دیتابیس موجود نیست — با «به‌روزرسانی از لرنیتو» دریافت کنید'
-                        : stripHtml(String(rec.question?.question_html ?? '')) || '—'}
-                    </span>
-                    {rec.answer_key && typeof rec.answer_key.answer === 'number' ? (
-                      <span className="shrink-0 text-[10px] text-emerald-700 tabular-nums">
-                        کلید: {toPersianDigits(String(rec.answer_key.answer + 1))}
+                {(content.effective_units ?? []).map((unit) => {
+                  const parentText = stripHtml(unit.parent_question_html || '');
+                  const unitText = stripHtml(unit.question_html || '');
+                  const questionText =
+                    parentText && unitText && parentText !== unitText
+                      ? `${parentText} — ${unitText}`
+                      : unitText || parentText;
+
+                  return (
+                    <div
+                      key={`${unit.parent_position}:${unit.sub_part_index ?? 'single'}`}
+                      className={`flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                        unit.gradeable ? 'border-slate-200 bg-white' : 'border-amber-200 bg-amber-50/60'
+                      }`}
+                    >
+                      <span className="shrink-0 font-bold text-slate-700 tabular-nums w-8">
+                        {toPersianDigits(String(unit.display_number))}
                       </span>
-                    ) : null}
-                  </div>
-                ))}
+                      <span className="min-w-0 flex-1 text-slate-600">
+                        {questionText || '—'}
+                      </span>
+                      {typeof unit.answer_key === 'number' ? (
+                        <span className="shrink-0 text-[10px] text-emerald-700 tabular-nums">
+                          کلید: {toPersianDigits(String(unit.answer_key + 1))}
+                        </span>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ) : (
