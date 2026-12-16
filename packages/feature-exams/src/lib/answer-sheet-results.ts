@@ -10,11 +10,15 @@
  */
 
 import type {
+  ExamAnswerSheetExcludedUnit,
+  ExamAnswerSheetExclusionReason,
   ExamAnswerSheetGradedSubject,
+  ExamAnswerSheetQuestion,
   ExamSessionTopic,
   SubjectDraft,
 } from '@famo/feature-core';
 import { normalizeDigitsToEnglish, safeTrim } from '@famo/feature-core';
+import { getAnswerSheetUnitKey } from './answer-sheet-layout';
 import { normalizePersianText } from './exam-curriculum';
 
 /** Everything the answer sheet hands over after a successful draft save. */
@@ -22,12 +26,23 @@ export interface AnswerSheetTransferPayload {
   sessionId: number;
   answers: Array<{ position: number; choice: number }>;
   subjects: ExamAnswerSheetGradedSubject[];
+  /** Question units excluded from the grading denominator (audit + final apply). */
+  excludedUnits: ExamAnswerSheetExcludedUnit[];
   questionCount: number;
   correctCount: number;
   wrongCount: number;
   blankCount: number;
   noKeyCount: number;
 }
+
+/** Pending exclusion decision for one effective unit (keyed by stable unit key). */
+export interface AnswerSheetExclusionState {
+  reason: ExamAnswerSheetExclusionReason;
+  note?: string;
+}
+
+/** Local exclusion edits keyed by stable unit key. */
+export type AnswerSheetExclusionMap = Record<string, AnswerSheetExclusionState>;
 
 /** Form-level state kept while imported rows exist (cleared on session reset). */
 export type AnswerSheetImportContext = Omit<AnswerSheetTransferPayload, 'subjects'>;
@@ -159,4 +174,99 @@ export function rowsHaveEnteredScores(rows: readonly SubjectDraft[]): boolean {
 /** True when at least one visible row came from the electronic answer sheet. */
 export function rowsContainAnswerSheetImport(rows: readonly SubjectDraft[]): boolean {
   return rows.some((row) => row?.origin === 'answer_sheet');
+}
+
+/**
+ * Live entry stats over the ACTIVE (non-excluded) units only. Excluded units
+ * leave the answered/gradeable/no-key counts and the percentage denominator.
+ */
+export interface AnswerSheetActiveStats {
+  /** All effective units on the sheet (before exclusions). */
+  totalUnits: number;
+  /** Units still inside the grading denominator. */
+  activeTotal: number;
+  excluded: number;
+  answered: number;
+  gradeable: number;
+  noKey: number;
+}
+
+export function computeAnswerSheetStats(
+  questions: readonly ExamAnswerSheetQuestion[],
+  entries: Readonly<Record<number, number>>,
+  exclusionKeys: ReadonlySet<string>
+): AnswerSheetActiveStats {
+  const stats: AnswerSheetActiveStats = {
+    totalUnits: questions.length,
+    activeTotal: 0,
+    excluded: 0,
+    answered: 0,
+    gradeable: 0,
+    noKey: 0,
+  };
+
+  for (const q of questions) {
+    if (exclusionKeys.has(getAnswerSheetUnitKey(q))) {
+      stats.excluded += 1;
+      continue;
+    }
+    stats.activeTotal += 1;
+    if (q.gradeable) stats.gradeable += 1;
+    else stats.noKey += 1;
+    if (entries[q.position] !== undefined) stats.answered += 1;
+  }
+
+  return stats;
+}
+
+/** Serializes local exclusion edits into the `excluded_units` API payload. */
+export function buildExcludedUnitsPayload(
+  exclusions: AnswerSheetExclusionMap,
+  questions: readonly ExamAnswerSheetQuestion[]
+): ExamAnswerSheetExcludedUnit[] {
+  const payload: ExamAnswerSheetExcludedUnit[] = [];
+  if (!exclusions) return payload;
+
+  for (const q of questions) {
+    const state = exclusions[getAnswerSheetUnitKey(q)];
+    if (!state) continue;
+    payload.push({
+      question_id: q.question_id,
+      parent_position: q.parent_position,
+      sub_part_index: q.sub_part_index,
+      reason: state.reason,
+      ...(state.note ? { note: state.note } : {}),
+    });
+  }
+
+  return payload;
+}
+
+/**
+ * Restores exclusion decisions from a persisted draft. Units that no longer
+ * exist in the current sheet are ignored defensively.
+ */
+export function restoreExclusionsFromSheet(
+  units: readonly ExamAnswerSheetExcludedUnit[] | null | undefined,
+  questions: readonly ExamAnswerSheetQuestion[]
+): AnswerSheetExclusionMap {
+  const restored: AnswerSheetExclusionMap = {};
+  if (!Array.isArray(units)) return restored;
+
+  const validKeys = new Set(questions.map((q) => getAnswerSheetUnitKey(q)));
+  for (const unit of units) {
+    if (!unit || typeof unit !== 'object') continue;
+    const key = getAnswerSheetUnitKey(unit);
+    if (!validKeys.has(key)) continue;
+    const reason = unit.reason;
+    if (reason !== 'out_of_scope' && reason !== 'flawed_question' && reason !== 'other') {
+      continue;
+    }
+    restored[key] = {
+      reason,
+      ...(safeTrim(unit.note) ? { note: safeTrim(unit.note) } : {}),
+    };
+  }
+
+  return restored;
 }

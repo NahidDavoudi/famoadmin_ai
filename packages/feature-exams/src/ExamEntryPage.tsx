@@ -441,6 +441,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setAnswerSheetImport({
         sessionId: payload.sessionId,
         answers: payload.answers,
+        excludedUnits: payload.excludedUnits,
         questionCount: payload.questionCount,
         correctCount: payload.correctCount,
         wrongCount: payload.wrongCount,
@@ -1048,12 +1049,28 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           rows: rowsForSubmit,
         });
 
-        // Merged rows are authoritative, so the regular exam-results endpoint is
-        // used while `/answer-sheet/apply` still folds server-side buckets.
-        // Once that endpoint accepts graded `subjects`, switch this branch to
-        // `applyExamAnswerSheet` (answers + final subjects) so the result is
-        // recorded atomically and `result_source` becomes `electronic`.
-        await API.submitExamEntry(finalPayload);
+        // Merged form rows are authoritative: when the sheet came from the
+        // electronic answer sheet, final results go through `/answer-sheet/apply`
+        // (answers + exclusions + merged subjects) in ONE server transaction so
+        // `result_source` records `electronic`. Manual-entry forms keep using
+        // `POST /api/v1/exams`.
+        const answerSheetApplyPayload =
+          answerSheetImport &&
+          activeSession &&
+          answerSheetImport.sessionId === activeSession.id
+            ? {
+                answers: answerSheetImport.answers,
+                excluded_units: answerSheetImport.excludedUnits,
+                subjects: finalPayload.subjects,
+                triggered_by: 'admin_panel_merged',
+              }
+            : null;
+
+        if (answerSheetApplyPayload && activeSession) {
+          await API.applyExamAnswerSheet(activeSession.id, answerSheetApplyPayload);
+        } else {
+          await API.submitExamEntry(finalPayload);
+        }
 
         const submittedSummary = buildSubmittedExamSummary({
           student: resolvedStudent,
@@ -1066,7 +1083,12 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         setLastSubmittedExam(submittedSummary);
         setRecentSubmissions((prev) => prependSessionSubmission(prev, submittedSummary));
         resetForm({ preserveDate: true, focusStudent: true });
-        showToast(`نتایج آزمون برای «${resolvedStudent.name}» با موفقیت ثبت شد`, 'success');
+        showToast(
+          answerSheetApplyPayload
+            ? `نتایج آزمون «${resolvedStudent.name}» از طریق پاسخبرگ الکترونیک ثبت شد`
+            : `نتایج آزمون برای «${resolvedStudent.name}» با موفقیت ثبت شد`,
+          'success'
+        );
       } catch (err) {
         const apiErr = err as Error & { status?: number; code?: string };
         if (apiErr.status === 409 || apiErr.code === 'CONFLICT') {
@@ -1090,6 +1112,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       gregorianDate,
       activeSession,
       topicsDirty,
+      answerSheetImport,
       resetForm,
       showToast,
     ]
@@ -1531,6 +1554,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                         {toPersianDigits(String(answerSheetImport.correctCount))} · غلط{' '}
                         {toPersianDigits(String(answerSheetImport.wrongCount))} · بی‌پاسخ{' '}
                         {toPersianDigits(String(answerSheetImport.blankCount))}
+                        {answerSheetImport.excludedUnits.length > 0 &&
+                          ` · خارج از تصحیح: ${toPersianDigits(String(answerSheetImport.excludedUnits.length))}`}
                       </p>
                       <p className="text-sky-900/80">
                         ردیف‌های تکراری (مثل دو ردیف «مطالعات اجتماعی») را با ابزار ادغام همین جدول

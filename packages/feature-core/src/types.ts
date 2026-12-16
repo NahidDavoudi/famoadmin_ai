@@ -420,6 +420,17 @@ export interface ExamAnswerSheetQuestion {
   warning_code: string | null;
 }
 
+export type ExamAnswerSheetExclusionReason = 'out_of_scope' | 'flawed_question' | 'other';
+
+/** A stable effective-unit identity; `position` is intentionally not persisted. */
+export interface ExamAnswerSheetExcludedUnit {
+  question_id: string;
+  parent_position: number;
+  sub_part_index: number | null;
+  reason: ExamAnswerSheetExclusionReason;
+  note?: string;
+}
+
 /**
  * One graded `(lesson, chapter)` bucket produced by the server-side answer-sheet
  * grading. Used to pre-fill the manual results form so rows can be merged
@@ -457,15 +468,20 @@ export interface ExamAnswerSheet {
       question_id?: string;
       choice: number | null;
       correct: number | null;
-      outcome: 'correct' | 'wrong' | 'blank' | 'no_key';
+      outcome: 'correct' | 'wrong' | 'blank' | 'no_key' | 'excluded';
       lesson?: string | null;
       chapter?: string | null;
+      exclusion_reason?: ExamAnswerSheetExclusionReason | null;
+      exclusion_note?: string | null;
     }>;
     subjects?: ExamAnswerSheetGradedSubject[];
     flags?: Array<Record<string, unknown>>;
   } | null;
+  excluded_units?: ExamAnswerSheetExcludedUnit[] | null;
   warnings: Array<{ code: string; position: number; question_id: string }> | null;
   question_count: number;
+  total_unit_count?: number;
+  excluded_count?: number;
   correct_count: number;
   wrong_count: number;
   blank_count: number;
@@ -487,6 +503,9 @@ export interface ExamAnswerSheetPreview {
 
 export interface ExamAnswerSheetSaveRequest {
   answers: Array<{ position: number; choice: number }>;
+  excluded_units?: ExamAnswerSheetExcludedUnit[];
+  /** Final reviewed/merged form rows, required by apply after answer-sheet transfer. */
+  subjects?: ExamEntrySubmitSubject[];
   triggered_by?: string;
 }
 
@@ -501,14 +520,21 @@ export interface ExamAnswerSheetSaveResult {
       question_id?: string;
       choice: number | null;
       correct: number | null;
-      outcome: 'correct' | 'wrong' | 'blank' | 'no_key';
+      outcome: 'correct' | 'wrong' | 'blank' | 'no_key' | 'excluded';
       lesson?: string | null;
       chapter?: string | null;
+      exclusion_reason?: ExamAnswerSheetExclusionReason | null;
+      exclusion_note?: string | null;
     }>;
     subjects?: ExamAnswerSheetGradedSubject[];
     flags?: Array<Record<string, unknown>>;
+    excluded_count?: number;
+    total_unit_count?: number;
   };
   warnings: Array<{ code: string; position: number; question_id: string }>;
+  excluded_units?: ExamAnswerSheetExcludedUnit[];
+  total_unit_count?: number;
+  excluded_count?: number;
   invalid: Array<{ position: number; error: string }>;
   applied: boolean;
   triggered_by: string;

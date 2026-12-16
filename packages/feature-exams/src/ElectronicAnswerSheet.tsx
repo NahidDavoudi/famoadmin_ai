@@ -8,6 +8,9 @@ import {
   RotateCcw,
   Loader2,
   Keyboard,
+  Ban,
+  Undo2,
+  X,
 } from 'lucide-react';
 import { ActionButton, Badge, toPersianDigits } from '@famo/ui';
 import {
@@ -21,10 +24,18 @@ import {
   ANSWER_SHEET_BLOCK_SIZE,
   ANSWER_SHEET_SUBGROUP_SIZE,
   chunkQuestionsIntoBlocks,
+  getAnswerSheetUnitKey,
   getChoiceLabel,
   parseAnswerSheetKey,
 } from './lib/answer-sheet-layout';
-import type { AnswerSheetTransferPayload } from './lib/answer-sheet-results';
+import {
+  buildExcludedUnitsPayload,
+  computeAnswerSheetStats,
+  restoreExclusionsFromSheet,
+  type AnswerSheetExclusionMap,
+  type AnswerSheetExclusionState,
+  type AnswerSheetTransferPayload,
+} from './lib/answer-sheet-results';
 
 export interface ElectronicAnswerSheetProps {
   sessionId: number;
@@ -43,8 +54,14 @@ const WARNING_TITLES: Record<string, string> = {
   KEY_MISSING: 'کلید پاسخ این سوال همگام‌سازی نشده است',
   DESCRIPTIVE_NOT_SUPPORTED: 'سوال تشریحی (بدون گزینه) پشتیبانی نمی‌شود',
   QUESTION_NOT_SYNCED: 'این سوال در دیتابیس همگام‌سازی نشده است',
-  KEY_INCOMPLETE: 'کلید پاسخ برای همه سوال‌ها موجود نیست',
-  HIGH_BLANK_RATIO: 'بیش از نیمی از سوال‌ها بی‌پاسخ هستند',
+  KEY_INCOMPLETE: 'کلید پاسخ برای همه سوال‌های داخل تصحیح موجود نیست',
+  HIGH_BLANK_RATIO: 'بیش از نیمی از سوال‌های داخل تصحیح بی‌پاسخ هستند',
+};
+
+const EXCLUSION_REASON_LABELS: Record<string, string> = {
+  out_of_scope: 'خارج از مباحث برنامه',
+  flawed_question: 'ایراد منطقی/علمی سؤال',
+  other: 'دلیل دیگر',
 };
 
 /**
@@ -68,6 +85,14 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Record<number, number>>({});
+  const [exclusions, setExclusions] = useState<AnswerSheetExclusionMap>({});
+  const [pendingExclude, setPendingExclude] = useState<{
+    key: string;
+    position: number;
+  } | null>(null);
+  const [exclusionReason, setExclusionReason] =
+    useState<AnswerSheetExclusionState['reason']>('out_of_scope');
+  const [exclusionNote, setExclusionNote] = useState('');
   const [saving, setSaving] = useState<'draft' | 'transfer' | null>(null);
   const [report, setReport] = useState<ExamAnswerSheetSaveResult | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -89,6 +114,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           restored[entry.position] = entry.choice;
         }
         setEntries(restored);
+        setExclusions(restoreExclusionsFromSheet(data.sheet?.excluded_units, data.questions ?? []));
       })
       .catch((err: Error) => {
         if (active) setLoadError(err.message || 'خطا در دریافت کلید پاسخبرگ');
@@ -108,24 +134,24 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
     [questions]
   );
 
-  const stats = useMemo(() => {
-    let answered = 0;
-    let gradeable = 0;
-    let noKey = 0;
-    for (const q of questions) {
-      if (q.gradeable) gradeable += 1;
-      else noKey += 1;
-      if (entries[q.position] !== undefined) answered += 1;
-    }
-    return { answered, gradeable, noKey, total: questions.length };
-  }, [questions, entries]);
+  const exclusionKeys = useMemo(
+    () => new Set(Object.keys(exclusions)),
+    [exclusions]
+  );
+
+  // Excluded units leave the denominator: answered/gradeable/no-key/total are
+  // counted over ACTIVE units only.
+  const stats = useMemo(
+    () => computeAnswerSheetStats(questions, entries, exclusionKeys),
+    [questions, entries, exclusionKeys]
+  );
 
   const flags = useMemo(() => {
     const list: string[] = [];
     if (stats.noKey > 0) {
       list.push(WARNING_TITLES.KEY_INCOMPLETE);
     }
-    if (stats.total > 0 && stats.answered / stats.total < 0.5) {
+    if (stats.activeTotal > 0 && stats.answered / stats.activeTotal < 0.5) {
       list.push(WARNING_TITLES.HIGH_BLANK_RATIO);
     }
     return list;
@@ -138,7 +164,8 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
     }
   }, []);
 
-  const toggleChoice = useCallback((position: number, idx: number) => {
+  const toggleChoice = useCallback((position: number, idx: number, excluded: boolean) => {
+    if (excluded) return; // excluded units are out of grading entirely
     setEntries((prev) => {
       const next = { ...prev };
       if (next[position] === idx) {
@@ -151,7 +178,12 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   }, []);
 
   const handleRowKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>, q: ExamAnswerSheetQuestion, flatIndex: number) => {
+    (
+      e: React.KeyboardEvent<HTMLDivElement>,
+      q: ExamAnswerSheetQuestion,
+      flatIndex: number,
+      excluded: boolean
+    ) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const action = parseAnswerSheetKey(
         e.key,
@@ -164,11 +196,13 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
 
       e.preventDefault();
       if (action.type === 'select') {
+        if (excluded) return; // selection is meaningless outside grading
         setEntries((prev) => ({ ...prev, [q.position]: action.choiceIndex }));
         if (flatIndex + 1 < questions.length) {
           focusQuestionRow(flatIndex + 1);
         }
       } else if (action.type === 'clear') {
+        if (excluded) return;
         setEntries((prev) => {
           if (prev[q.position] === undefined) return prev;
           const next = { ...prev };
@@ -182,6 +216,39 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
     [questions.length, focusQuestionRow]
   );
 
+  const requestExclude = useCallback(
+    (q: ExamAnswerSheetQuestion) => {
+      setPendingExclude({ key: getAnswerSheetUnitKey(q), position: q.position });
+      setExclusionReason('out_of_scope');
+      setExclusionNote('');
+    },
+    []
+  );
+
+  const confirmExclude = useCallback(() => {
+    if (!pendingExclude) return;
+    const note = exclusionNote.trim();
+    if (exclusionReason === 'other' && !note) {
+      showToast('برای دلیل «دیگر» نوشتن توضیح الزامی است', 'warning');
+      return;
+    }
+    setExclusions((prev) => ({
+      ...prev,
+      [pendingExclude.key]: { reason: exclusionReason, ...(note ? { note } : {}) },
+    }));
+    setPendingExclude(null);
+    setExclusionNote('');
+  }, [pendingExclude, exclusionReason, exclusionNote, showToast]);
+
+  const restoreExcluded = useCallback((key: string) => {
+    setExclusions((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }, []);
+
   const submit = useCallback(
     async (mode: 'draft' | 'transfer') => {
       const answers = Object.entries(entries).map(([position, choice]) => ({
@@ -194,9 +261,12 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
       }
       setSaving(mode);
       try {
-        // Always persist raw answers as a draft first: the sheet stays
-        // recoverable even if the admin abandons the form afterwards.
-        const res = await API.saveExamAnswerSheet(sessionId, { answers });
+        // Always persist raw answers + exclusions as a draft first: the sheet
+        // stays recoverable even if the admin abandons the form afterwards.
+        const res = await API.saveExamAnswerSheet(sessionId, {
+          answers,
+          excluded_units: buildExcludedUnitsPayload(exclusions, questions),
+        });
         const data = res.data;
         setReport(data);
 
@@ -210,7 +280,16 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
         if (noKeyCount > 0) {
           // Under-counted totals would silently corrupt the result rows.
           showToast(
-            `کلید پاسخ ${toPersianDigits(String(noKeyCount))} سؤال همگام نشده است؛ انتقال به فرم انجام نشد`,
+            `کلید پاسخ ${toPersianDigits(String(noKeyCount))} سؤالِ داخل تصحیح همگام نشده است؛ انتقال به فرم انجام نشد`,
+            'error'
+          );
+          setConfirmOpen(false);
+          return;
+        }
+
+        if (stats.activeTotal === 0) {
+          showToast(
+            'همه سؤال‌ها خارج از تصحیح هستند؛ حداقل یک سؤال باید داخل تصحیح بماند',
             'error'
           );
           setConfirmOpen(false);
@@ -228,7 +307,8 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           sessionId,
           answers,
           subjects: gradedSubjects,
-          questionCount: sheet?.question_count ?? stats.total,
+          excludedUnits: buildExcludedUnitsPayload(exclusions, questions),
+          questionCount: sheet?.question_count ?? stats.activeTotal,
           correctCount: sheet?.correct_count ?? 0,
           wrongCount: sheet?.wrong_count ?? 0,
           blankCount: sheet?.blank_count ?? 0,
@@ -241,7 +321,17 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
         setSaving(null);
       }
     },
-    [entries, sessionId, API, showToast, onTransferToForm, stats.noKey, stats.total]
+    [
+      entries,
+      sessionId,
+      API,
+      showToast,
+      onTransferToForm,
+      exclusions,
+      questions,
+      stats.noKey,
+      stats.activeTotal,
+    ]
   );
 
   const requestTransfer = useCallback(() => {
@@ -286,7 +376,8 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           </h2>
           <p className="text-xs text-slate-500 mt-1">شلف: {shelfLabel}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            پاسخ‌ها پس از ذخیره، برای بازبینی و ادغام ردیف‌ها به فرم نتایج دروس منتقل می‌شوند.
+            پاسخ‌ها پس از ذخیره، برای بازبینی و ادغام ردیف‌ها به فرم نتایج دروس منتقل می‌شوند؛ سؤال
+            مشکل‌دار یا خارج از برنامه را می‌توانید از تصحیح خارج کنید.
           </p>
         </div>
         <ActionButton
@@ -325,7 +416,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
       )}
 
       {/* Question grid: optical bubble-sheet blocks of 10 (4/row desktop, 2/row tablet, 1/row mobile) */}
-      {stats.total === 0 ? (
+      {stats.totalUnits === 0 ? (
         <p className="text-xs text-slate-400 py-4 text-center">سوالی برای این جلسه ثبت نشده است.</p>
       ) : (
         <div className="space-y-2.5">
@@ -338,7 +429,10 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
               </span>
             </span>
             <span className="text-[11px] text-slate-400 tabular-nums">
-              {toPersianDigits(String(questionBlocks.length))} بلوک · {toPersianDigits(String(stats.total))} سوال
+              {toPersianDigits(String(questionBlocks.length))} بلوک ·{' '}
+              {stats.excluded > 0
+                ? `${toPersianDigits(String(stats.activeTotal))} سوال داخل تصحیح از ${toPersianDigits(String(stats.totalUnits))}`
+                : `${toPersianDigits(String(stats.totalUnits))} سوال`}
             </span>
           </div>
 
@@ -349,7 +443,12 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           >
             {questionBlocks.map((block) => {
               const blockAnswered = block.items.reduce(
-                (acc, item) => acc + (entries[item.question.position] !== undefined ? 1 : 0),
+                (acc, item) =>
+                  acc +
+                  (entries[item.question.position] !== undefined &&
+                  !exclusionKeys.has(getAnswerSheetUnitKey(item.question))
+                    ? 1
+                    : 0),
                 0
               );
 
@@ -372,6 +471,8 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                   <div className="flex flex-col gap-1">
                     {block.items.map(({ question: q, flatIndex, indexInBlock }) => {
                       const choice = entries[q.position];
+                      const unitKey = getAnswerSheetUnitKey(q);
+                      const isExcluded = exclusions[unitKey] !== undefined;
                       const warningTitle = !q.gradeable
                         ? WARNING_TITLES[q.warning_code ?? ''] ?? 'بدون کلید'
                         : undefined;
@@ -385,18 +486,25 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                           }}
                           tabIndex={0}
                           data-testid={`answer-sheet-row-${q.position}`}
-                          onKeyDown={(e) => handleRowKeyDown(e, q, flatIndex)}
+                          data-excluded={isExcluded || undefined}
+                          onKeyDown={(e) => handleRowKeyDown(e, q, flatIndex, isExcluded)}
                           className={`flex items-center gap-1 px-1 py-0.5 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#445D84]/35 focus:bg-white ${
                             showMidDivider ? 'mt-1.5 pt-2 border-t border-dashed border-slate-200' : ''
                           } ${
-                            !q.gradeable
-                              ? 'bg-amber-50/70'
-                              : choice !== undefined
-                                ? 'bg-white'
-                                : 'hover:bg-white/70'
+                            isExcluded
+                              ? 'bg-slate-100 opacity-55'
+                              : !q.gradeable
+                                ? 'bg-amber-50/70'
+                                : choice !== undefined
+                                  ? 'bg-white'
+                                  : 'hover:bg-white/70'
                           }`}
                         >
-                          <span className="w-5 shrink-0 text-[11px] font-bold text-slate-700 tabular-nums text-left select-none">
+                          <span
+                            className={`w-5 shrink-0 text-[11px] font-bold tabular-nums text-left select-none ${
+                              isExcluded ? 'text-slate-400 line-through' : 'text-slate-700'
+                            }`}
+                          >
                             {toPersianDigits(String(q.position))}
                           </span>
 
@@ -404,6 +512,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                             className="flex-1 min-w-0 flex items-center gap-1"
                             role="radiogroup"
                             aria-label={`سوال ${q.position}`}
+                            aria-disabled={isExcluded || undefined}
                           >
                             {q.choice_count > 0 ? (
                               Array.from({ length: q.choice_count }, (_, idx) => {
@@ -415,11 +524,13 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                                     role="radio"
                                     aria-checked={selected}
                                     aria-label={`سوال ${q.position} گزینه ${idx + 1}`}
-                                    onClick={() => toggleChoice(q.position, idx)}
-                                    className={`flex-1 min-w-0 h-7 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer flex items-center justify-center tabular-nums ${
-                                      selected
-                                        ? 'bg-[#445D84] text-white border-[#445D84]'
-                                        : 'bg-white text-slate-600 border-slate-200 hover:border-[#445D84]/60 hover:text-[#445D84]'
+                                    onClick={() => toggleChoice(q.position, idx, isExcluded)}
+                                    className={`flex-1 min-w-0 h-7 rounded-md border text-[11px] font-semibold transition-colors flex items-center justify-center tabular-nums ${
+                                      isExcluded
+                                        ? 'bg-slate-100 text-slate-300 border-slate-100 cursor-not-allowed'
+                                        : selected
+                                          ? 'bg-[#445D84] text-white border-[#445D84] cursor-pointer'
+                                          : 'bg-white text-slate-600 border-slate-200 hover:border-[#445D84]/60 hover:text-[#445D84] cursor-pointer'
                                     }`}
                                   >
                                     {getChoiceLabel(idx)}
@@ -449,6 +560,36 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                               </span>
                             )}
                           </span>
+
+                          <button
+                            type="button"
+                            data-testid={`exclude-unit-btn-${q.position}`}
+                            title={
+                              isExcluded
+                                ? 'این سؤال خارج از تصحیح است؛ برای بازگرداندن کلیک کنید'
+                                : 'خارج کردن این سؤال از تصحیح'
+                            }
+                            aria-label={
+                              isExcluded
+                                ? `بازگرداندن سوال ${q.position} به تصحیح`
+                                : `خارج کردن سوال ${q.position} از تصحیح`
+                            }
+                            aria-pressed={isExcluded}
+                            onClick={() =>
+                              isExcluded ? restoreExcluded(unitKey) : requestExclude(q)
+                            }
+                            className={`w-5 h-7 shrink-0 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                              isExcluded
+                                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                                : 'text-slate-300 hover:text-amber-700 hover:bg-amber-50'
+                            }`}
+                          >
+                            {isExcluded ? (
+                              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                          </button>
                         </div>
                       );
                     })}
@@ -462,10 +603,74 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
 
       {/* Live totals */}
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Badge variant="neutral">{`پاسخ داده: ${toPersianDigits(String(stats.answered))} از ${toPersianDigits(String(stats.total))}`}</Badge>
+        <Badge variant="neutral">{`پاسخ داده: ${toPersianDigits(String(stats.answered))} از ${toPersianDigits(String(stats.activeTotal))}`}</Badge>
         <Badge variant="primary">{`قابل تصحیح: ${toPersianDigits(String(stats.gradeable))}`}</Badge>
         {stats.noKey > 0 && <Badge variant="danger">{`بدون کلید: ${toPersianDigits(String(stats.noKey))}`}</Badge>}
+        {stats.excluded > 0 && (
+          <Badge variant="warning">{`خارج از تصحیح: ${toPersianDigits(String(stats.excluded))}`}</Badge>
+        )}
       </div>
+
+      {/* Exclusion reason prompt */}
+      {pendingExclude && (
+        <div
+          data-testid="answer-sheet-exclusion-prompt"
+          className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-bold text-amber-900">
+              دلیل خارج‌کردن سؤال {toPersianDigits(String(pendingExclude.position))} از تصحیح
+            </p>
+            <button
+              type="button"
+              aria-label="بستن فرم دلیل"
+              onClick={() => setPendingExclude(null)}
+              className="p-0.5 text-amber-700 hover:bg-amber-100 rounded cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-3 text-xs text-amber-950">
+            {(['out_of_scope', 'flawed_question', 'other'] as const).map((reason) => (
+              <label
+                key={reason}
+                className="inline-flex items-center gap-1.5 cursor-pointer select-none"
+              >
+                <input
+                  type="radio"
+                  name="answer-sheet-exclusion-reason"
+                  checked={exclusionReason === reason}
+                  onChange={() => setExclusionReason(reason)}
+                  className="accent-amber-700 cursor-pointer"
+                />
+                <span>{EXCLUSION_REASON_LABELS[reason]}</span>
+              </label>
+            ))}
+          </div>
+          {exclusionReason === 'other' && (
+            <input
+              type="text"
+              value={exclusionNote}
+              onChange={(e) => setExclusionNote(e.target.value)}
+              placeholder="توضیح دلیل (الزامی)"
+              aria-label="توضیح دلیل خارج‌کردن سؤال"
+              className="w-full px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white text-xs focus:outline-none focus:border-amber-600"
+            />
+          )}
+          <p className="text-[11px] text-amber-800">
+            سؤال خارج‌شده از درست/غلط/نزده و مخرج درصد حذف می‌شود؛ پاسخ ثبت‌شده‌اش برای سوابق حفظ
+            می‌شود.
+          </p>
+          <div className="flex gap-2">
+            <ActionButton variant="primary" size="sm" onClick={confirmExclude}>
+              خارج از تصحیح
+            </ActionButton>
+            <ActionButton variant="ghost" size="sm" onClick={() => setPendingExclude(null)}>
+              انصراف
+            </ActionButton>
+          </div>
+        </div>
+      )}
 
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2">
@@ -484,7 +689,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           size="sm"
           icon={<Send className="w-4 h-4" aria-hidden="true" />}
           loading={saving === 'transfer'}
-          disabled={saving !== null || stats.noKey > 0}
+          disabled={saving !== null || stats.noKey > 0 || stats.activeTotal === 0}
           onClick={requestTransfer}
         >
           انتقال نتایج به فرم برای ادغام
@@ -528,6 +733,9 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
             <Badge variant="neutral">{`بی‌پاسخ: ${toPersianDigits(String(report.sheet?.blank_count ?? 0))}`}</Badge>
             {(report.sheet?.no_key_count ?? 0) > 0 && (
               <Badge variant="warning">{`بدون کلید: ${toPersianDigits(String(report.sheet?.no_key_count ?? 0))}`}</Badge>
+            )}
+            {(report.sheet?.excluded_count ?? 0) > 0 && (
+              <Badge variant="warning">{`خارج از تصحیح: ${toPersianDigits(String(report.sheet?.excluded_count ?? 0))}`}</Badge>
             )}
           </div>
           {/* Faulty questions: per-question wrong/blank outcome list */}
