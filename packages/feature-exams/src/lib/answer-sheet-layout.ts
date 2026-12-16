@@ -72,9 +72,9 @@ export function chunkQuestionsIntoBlocks<T extends { position: number }>(
 
     blocks.push({
       blockIndex: blocks.length,
-      // Displayed numbers are 1-based; DB/API positions stay 0-based.
-      startNumber: slice[0].position + 1,
-      endNumber: slice[slice.length - 1].position + 1,
+      // API answer-sheet unit positions and displayed numbers are sequential 1-based.
+      startNumber: slice[0].position,
+      endNumber: slice[slice.length - 1].position,
       items,
     });
   }

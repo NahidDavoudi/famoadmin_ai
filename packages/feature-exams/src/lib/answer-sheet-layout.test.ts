@@ -8,9 +8,9 @@ import {
 } from './answer-sheet-layout';
 
 test('chunkQuestionsIntoBlocks splits 55 questions into 5 blocks of 10 and 1 block of 5', () => {
-  // DB positions are 0-based; displayed block numbers must be 1-based.
+  // API answer-sheet unit positions and displayed block numbers are both 1-based.
   const questions = Array.from({ length: 55 }, (_, i) => ({
-    position: i,
+    position: i + 1,
     choice_count: 4,
   }));
 
