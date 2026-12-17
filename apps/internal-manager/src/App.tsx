@@ -521,6 +521,7 @@ export default function App() {
         overlays={shortcutsModal}
         toasts={toasts}
         onDismissToast={dismissToast}
+        panelId="internal-manager"
       >
         {activeGroup === 'today' && <TodaySessionPage showToast={showToast} />}
 

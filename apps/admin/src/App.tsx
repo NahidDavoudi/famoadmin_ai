@@ -442,6 +442,7 @@ export default function App() {
         overlays={shortcutsModal}
         toasts={toasts}
         onDismissToast={dismissToast}
+        panelId="admin"
       >
         <PageTabs
           tabs={visibleGroupTabs}

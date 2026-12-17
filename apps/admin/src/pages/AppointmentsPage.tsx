@@ -1,11 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { BookOpen } from 'lucide-react';
+import React, { useEffect, useMemo } from 'react';
 import {
   AppointmentsPage as SharedAppointmentsPage,
   type AppointmentsExtraTab,
 } from '@famo/feature-appointments';
-import { toPersianDigits } from '@famo/ui';
-import { RemedialTabPanel } from '../components/RemedialTabPanel';
 import type { ToastType, UserRole } from '../types';
 
 interface AdminAppointmentsPageProps {
@@ -16,31 +13,24 @@ interface AdminAppointmentsPageProps {
 /**
  * Admin Appointments page:
  * - Sheet & List tabs come from `@famo/feature-appointments`
- * - Legacy Remedial tab stays admin-only via `RemedialTabPanel` (excluded from shared package)
+ * - Legacy Remedial tab removed from UI (component kept in package for potential future use)
  */
 export const AppointmentsPage: React.FC<AdminAppointmentsPageProps> = ({
   showToast,
   userRole = null,
 }) => {
-  const [remedialClassCount, setRemedialClassCount] = useState<number>(0);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const subtab = params.get('subtab');
+    if (subtab === 'remedial') {
+      params.delete('subtab');
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}${window.location.hash}`;
+      window.history.replaceState(window.history.state, '', nextUrl);
+    }
+  }, []);
 
-  const extraTabs = useMemo<AppointmentsExtraTab[]>(
-    () => [
-      {
-        id: 'remedial',
-        label: `رفع اشکال (${toPersianDigits(remedialClassCount)})`,
-        icon: <BookOpen className="w-3.5 h-3.5" />,
-        render: ({ items }) => (
-          <RemedialTabPanel
-            items={items}
-            showToast={showToast}
-            onClassCountChange={setRemedialClassCount}
-          />
-        ),
-      },
-    ],
-    [remedialClassCount, showToast]
-  );
+  const extraTabs = useMemo<AppointmentsExtraTab[]>(() => [], []);
 
   return (
     <SharedAppointmentsPage

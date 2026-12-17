@@ -43,6 +43,8 @@ export interface AppShellProps<TId extends string = string> {
   /** Optional controlled desktop sidebar collapse (managed internally when omitted) */
   isDesktopCollapsed?: boolean;
   onToggleDesktopCollapsed?: () => void;
+  /** Optional panel identifier for isolated sidebar collapse storage */
+  panelId?: string;
 }
 
 /**
@@ -73,10 +75,11 @@ export function AppShell<TId extends string = string>({
   className = '',
   isDesktopCollapsed: isDesktopCollapsedProp,
   onToggleDesktopCollapsed,
+  panelId,
 }: AppShellProps<TId>) {
   const [internalMobileOpen, setInternalMobileOpen] = useState(false);
   const [internalCollapsed, setInternalCollapsed] = useState(
-    readSidebarCollapsedPreference
+    () => readSidebarCollapsedPreference(panelId)
   );
 
   const mobileOpen = isOpenMobile ?? internalMobileOpen;
@@ -89,7 +92,7 @@ export function AppShell<TId extends string = string>({
     (() =>
       setInternalCollapsed((prev) => {
         const next = !prev;
-        writeSidebarCollapsedPreference(next);
+        writeSidebarCollapsedPreference(next, panelId);
         return next;
       }));
 

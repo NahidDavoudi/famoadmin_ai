@@ -64,19 +64,21 @@ export interface SidebarProps<TId extends string = string> {
 /** localStorage key persisting the desktop collapse preference across panels */
 export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'famo_sidebar_collapsed_v1';
 
-export function readSidebarCollapsedPreference(): boolean {
+export function readSidebarCollapsedPreference(panelId?: string): boolean {
   if (typeof window === 'undefined') return false;
   try {
-    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1';
+    const key = panelId ? `famo_sidebar_collapsed_v1_${panelId}` : SIDEBAR_COLLAPSED_STORAGE_KEY;
+    return window.localStorage.getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-export function writeSidebarCollapsedPreference(collapsed: boolean): void {
+export function writeSidebarCollapsedPreference(collapsed: boolean, panelId?: string): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? '1' : '0');
+    const key = panelId ? `famo_sidebar_collapsed_v1_${panelId}` : SIDEBAR_COLLAPSED_STORAGE_KEY;
+    window.localStorage.setItem(key, collapsed ? '1' : '0');
   } catch {
     // ignore storage errors (private mode / quota)
   }
