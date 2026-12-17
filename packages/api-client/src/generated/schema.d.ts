@@ -1139,7 +1139,13 @@ export interface paths {
         put?: never;
         /** Bulk save exam results (admin only) */
         post: operations["examSave"];
-        delete?: never;
+        /**
+         * Delete an entire exam (all subject rows) for a student on a date (admin/internal_manager)
+         * @description Removes every exam result row for `student_id` + `exam_date` (all subject rows),
+         *     together with the dependent exam comments and share links. Restricted to `admin`
+         *     and `internal_manager`; returns `404` when no exam exists.
+         */
+        delete: operations["examDelete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -9078,6 +9084,43 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    examDelete: {
+        parameters: {
+            query: {
+                student_id: number;
+                exam_date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exam deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: {
+                            student_id?: number;
+                            /** Format: date */
+                            exam_date?: string;
+                            /** @description تعداد ردیف‌های دروس حذف‌شده */
+                            deleted?: number;
+                            comments?: number;
+                            links?: number;
+                        };
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
         };
     };
     examUpdate: {

@@ -8,6 +8,7 @@ import {
   canCancelTuitionTerm,
   canCreateOrEditStudent,
   canDeleteExamFiles,
+  canDeleteExamResults,
   canDeleteStudent,
   canEditExamResults,
   canEditTuitionTerm,
@@ -93,9 +94,10 @@ test('RBAC matrix: Students & Courses permissions', () => {
 });
 
 test('RBAC matrix: Exams, Exam Files & Session Templates permissions', () => {
-  // internal_manager can enter/edit scores, standardize, upload & delete exam files, and manage session templates
+  // internal_manager can enter/edit scores, standardize, delete whole exams, upload & delete exam files, and manage session templates
   assert.equal(canEditExamResults('internal_manager'), true);
   assert.equal(canStandardizeExams('internal_manager'), true);
+  assert.equal(canDeleteExamResults('internal_manager'), true);
   assert.equal(canUploadExamFiles('internal_manager'), true);
   assert.equal(canDeleteExamFiles('internal_manager'), true);
   assert.equal(canManageSessionTemplates('internal_manager'), true);
@@ -103,18 +105,21 @@ test('RBAC matrix: Exams, Exam Files & Session Templates permissions', () => {
   // Admin has full exam, file & template permissions
   assert.equal(canEditExamResults('admin'), true);
   assert.equal(canStandardizeExams('admin'), true);
+  assert.equal(canDeleteExamResults('admin'), true);
   assert.equal(canUploadExamFiles('admin'), true);
   assert.equal(canDeleteExamFiles('admin'), true);
   assert.equal(canManageSessionTemplates('admin'), true);
 
-  // Supporter cannot standardize, delete files, or manage session templates
+  // Supporter cannot standardize, delete whole exams, delete files, or manage session templates
   assert.equal(canStandardizeExams('supporter'), false);
+  assert.equal(canDeleteExamResults('supporter'), false);
   assert.equal(canDeleteExamFiles('supporter'), false);
   assert.equal(canManageSessionTemplates('supporter'), false);
 
-  // Teacher can edit exam scores, not standardize, delete files, or manage session templates
+  // Teacher can edit exam scores, not standardize, delete whole exams, delete files, or manage session templates
   assert.equal(canEditExamResults('teacher'), true);
   assert.equal(canStandardizeExams('teacher'), false);
+  assert.equal(canDeleteExamResults('teacher'), false);
   assert.equal(canDeleteExamFiles('teacher'), false);
   assert.equal(canManageSessionTemplates('teacher'), false);
 });

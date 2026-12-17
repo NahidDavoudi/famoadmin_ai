@@ -386,6 +386,19 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     return toEnvelope(res, { exam });
   },
 
+  async deleteExam(params) {
+    const res = await apiClient.exams.delete({
+      student_id: params.student_id,
+      exam_date: params.exam_date,
+    });
+    const rec = asRecord(res.data);
+    return toEnvelope(res, {
+      deleted: safeNumber(rec.deleted, 0),
+      student_id: safeNumber(rec.student_id, params.student_id),
+      exam_date: safeTrim(rec.exam_date as string | undefined) || params.exam_date,
+    });
+  },
+
   async upsertExamComment(payload) {
     const res = await apiClient.exams.upsertComment(payload as never);
     const rec = asRecord(res.data);

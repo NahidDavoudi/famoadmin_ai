@@ -3667,6 +3667,60 @@ paths:
                   - $ref: "#/components/schemas/WithPagination"
         "401":
           $ref: "#/components/responses/Unauthorized"
+    delete:
+      tags: [Exams]
+      summary: Delete an entire exam (all subject rows) for a student on a date (admin/internal_manager)
+      description: |
+        Removes every exam result row for `student_id` + `exam_date` (all subject rows),
+        together with the dependent exam comments and share links. Restricted to `admin`
+        and `internal_manager`; returns `404` when no exam exists.
+      operationId: examDelete
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: student_id
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: exam_date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Exam deleted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessResponse"
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          student_id:
+                            type: integer
+                          exam_date:
+                            type: string
+                            format: date
+                          deleted:
+                            type: integer
+                            description: تعداد ردیف‌های دروس حذف‌شده
+                          comments:
+                            type: integer
+                          links:
+                            type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
     post:
       tags: [Exams]
       summary: Bulk save exam results (admin only)

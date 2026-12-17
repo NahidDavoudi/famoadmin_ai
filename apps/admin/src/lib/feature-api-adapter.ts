@@ -61,6 +61,7 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
   getExamsForDateRange: (dateFrom, dateTo, signal) =>
     API.getExamsForDateRange(dateFrom, dateTo, signal),
   updateExamResult: (id, payload) => API.updateExamResult(id, payload),
+  deleteExam: (params) => API.deleteExam(params),
   upsertExamComment: (payload) => API.upsertExamComment(payload),
   getExamShareLinks: (params) => API.getExamShareLinks(params),
   createExamShareLink: (payload) => API.createExamShareLink(payload),

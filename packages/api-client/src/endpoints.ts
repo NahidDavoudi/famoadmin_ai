@@ -441,6 +441,8 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
         post<OpData<'examSave'>>('/api/v1/exams', body, options),
       update: (id: number, body: OpBody<'examPatch'>, options?: RequestOptions) =>
         patch<OpData<'examPatch'>>(`/api/v1/exams/${encodeId(id)}`, body, options),
+      delete: (query: OpQuery<'examDelete'>, options?: RequestOptions) =>
+        del<OpData<'examDelete'>>('/api/v1/exams', asQuery(query), options),
       dates: (query?: OpQuery<'examGetDates'>, options?: RequestOptions) =>
         get<OpData<'examGetDates'>>('/api/v1/exams/dates', asQuery(query), options),
       students: (query: OpQuery<'examGetStudents'>, options?: RequestOptions) =>
