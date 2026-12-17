@@ -160,6 +160,14 @@ export function canStandardizeExams(role?: UserRole | string | null): boolean {
   return isAdminOrInternalManager(role);
 }
 
+/**
+ * Delete an entire exam (all subject rows for a student on a date) —
+ * destructive, restricted to `admin` and `internal_manager`.
+ */
+export function canDeleteExamResults(role?: UserRole | string | null): boolean {
+  return isAdminOrInternalManager(role);
+}
+
 /** Upload exam files — allowed for `admin`, `internal_manager`, and `supporter`. */
 export function canUploadExamFiles(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);

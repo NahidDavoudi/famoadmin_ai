@@ -2267,6 +2267,78 @@ class FamoApiClient {
   }
 
   /**
+   * DELETE /api/v1/exams?student_id={id}&exam_date={YYYY-MM-DD}
+   * Deletes an entire exam (all subject rows) for one student on one date,
+   * including its comments and share links.
+   * Permitted for `admin` and `internal_manager` roles only.
+   */
+  async deleteExam(params: {
+    student_id: number;
+    exam_date: string;
+  }): Promise<ApiEnvelope<{ deleted: number; student_id: number; exam_date: string }>> {
+    const studentId = Number(params.student_id);
+    const examDate = safeTrim(params.exam_date);
+    const query = new URLSearchParams({
+      student_id: String(studentId),
+      exam_date: examDate,
+    });
+    const endpoint = `/exams?${query.toString()}`;
+    const fallbackByStatus = (status: number): string =>
+      status === 401
+        ? 'نشست منقضی شده یا توکن نامعتبر است'
+        : status === 403
+          ? 'فقط مدیر امکان حذف آزمون را دارد'
+          : status === 404
+            ? 'آزمونی برای حذف یافت نشد'
+            : 'خطا در حذف آزمون';
+
+    const res = await this.fetch(endpoint, { method: 'DELETE' });
+
+    let json: ApiEnvelope<{ deleted?: number; student_id?: number; exam_date?: string }>;
+    try {
+      json = (await res.json()) as ApiEnvelope<{
+        deleted?: number;
+        student_id?: number;
+        exam_date?: string;
+      }>;
+    } catch {
+      const err = new Error(fallbackByStatus(res.status)) as Error & { status?: number };
+      err.status = res.status;
+      throw err;
+    }
+
+    if (!res.ok || json.success === false) {
+      const msg = extractErrorMessage(json.error, fallbackByStatus(res.status));
+      const err = new Error(msg) as Error & { status?: number; code?: string };
+      err.status = res.status;
+      if (json.error && typeof json.error === 'object' && json.error.code) {
+        err.code = json.error.code;
+      }
+      throw err;
+    }
+
+    recordClientActivityLog({
+      actorName: this.currentActorName,
+      actorRole: this.currentActorRole || 'unknown',
+      method: 'DELETE',
+      path: endpoint,
+      bodyObj: { student_id: studentId, exam_date: examDate },
+    });
+
+    const data = json.data || {};
+    return {
+      success: true,
+      data: {
+        deleted: safeNumber(data.deleted, 0),
+        student_id: safeNumber(data.student_id, studentId),
+        exam_date: safeTrim(data.exam_date) || examDate,
+      },
+      pagination: json.pagination ?? null,
+      error: null,
+    };
+  }
+
+  /**
    * PUT /api/v1/exams/comments
    * OpenAPI schema: ExamCommentUpsertRequest { student_id, exam_date, body }
    */

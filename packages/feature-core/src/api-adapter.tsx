@@ -212,6 +212,13 @@ export interface FeatureApiAdapter {
     id: number,
     payload: UpdateExamResultRequest
   ): Promise<ApiEnvelope<{ exam: ExamListItem }>>;
+  /**
+   * Delete an entire exam (all subject rows) for one student on one date,
+   * including its comments and share links. Restricted to admin/internal_manager.
+   */
+  deleteExam(params: { student_id: number; exam_date: string }): Promise<
+    ApiEnvelope<{ deleted: number; student_id: number; exam_date: string }>
+  >;
   upsertExamComment(payload: {
     student_id: number;
     exam_date: string;

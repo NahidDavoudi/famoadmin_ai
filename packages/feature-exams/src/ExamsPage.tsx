@@ -20,7 +20,7 @@ import {
   Database,
   Award,
 } from 'lucide-react';
-import { useFeatureApi, canEditExamResults as canEditExamResultsByRole, canStandardizeExams } from '@famo/feature-core';
+import { useFeatureApi, canEditExamResults as canEditExamResultsByRole, canStandardizeExams, canDeleteExamResults } from '@famo/feature-core';
 import {
   formatJalaliLong,
   formatGregorianToJalali,
@@ -60,7 +60,7 @@ import {
   RadialGauge,
   StudentExamTrendChart,
 } from './components/Charts';
-import { ActionButton, DataTable, type Column, JalaliDatePicker } from '@famo/ui';
+import { ActionButton, DataTable, RowActions, type Column, type RowActionItem, JalaliDatePicker, ConfirmModal } from '@famo/ui';
 import { ExamShareLinksModal } from './components/ExamShareLinksModal';
 import { ExamCommentsSection } from './components/ExamCommentsSection';
 import { EditExamResultModal } from './components/EditExamResultModal';
@@ -131,6 +131,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const effectiveRole = safeTrim(userRole ?? '').toLowerCase();
   const canEdit = canEditExamResultsByRole(effectiveRole);
   const canStandardize = canStandardizeExams(effectiveRole);
+  const canDelete = canDeleteExamResults(effectiveRole);
 
   const initialUrlState = getInitialExamsViewFromUrl();
   const [view, setView] = useState<ExamViewLevel>(initialUrlState.view);
@@ -177,6 +178,11 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const [editingExam, setEditingExam] = useState<ExamListItem | null>(null);
   const [resolvingSubjectEdit, setResolvingSubjectEdit] = useState(false);
   const [standardizeOpen, setStandardizeOpen] = useState(false);
+  const [deleteExamTarget, setDeleteExamTarget] = useState<{
+    studentId: number;
+    studentName?: string;
+    examDate: string;
+  } | null>(null);
 
   const [shareModalState, setShareModalState] = useState<{
     isOpen: boolean;
@@ -839,6 +845,54 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
     }
   };
 
+  const handleRequestDeleteExam = useCallback(
+    (studentId: number, examDate: string, studentName?: string) => {
+      if (!canDelete || !studentId || !examDate) return;
+      setDeleteExamTarget({ studentId, examDate, studentName });
+    },
+    [canDelete]
+  );
+
+  const confirmDeleteExam = async () => {
+    if (!deleteExamTarget) return;
+    const { studentId, examDate, studentName } = deleteExamTarget;
+    try {
+      const res = await API.deleteExam({ student_id: studentId, exam_date: examDate });
+      const deletedCount = safeNumber(res.data?.deleted, 0);
+      showToast(
+        `کل آزمون${studentName ? ` «${studentName}»` : ''} در تاریخ ${formatGregorianToJalali(examDate)} (${toPersianDigits(deletedCount)} ردیف درس) حذف شد`,
+        'success'
+      );
+      setDeleteExamTarget(null);
+
+      // Drop any cached details for the deleted exam.
+      setDetailsCache((prev) => {
+        const next = { ...prev };
+        delete next[`${examDate}:${studentId}`];
+        return next;
+      });
+
+      if (view === 'details') {
+        if (details?.student?.id === studentId) {
+          if (selectedDate) {
+            setView('students');
+            setDetails(null);
+            syncExamsUrlMeta('students', selectedDate);
+            await loadExamStudentsForDate(selectedDate, studentsPage);
+          } else {
+            await handleOpenListView();
+          }
+        }
+      } else if (view === 'list') {
+        await loadExamsList(listPage);
+      } else if (view === 'dates') {
+        await loadDates(monthFilter);
+      }
+    } catch (err) {
+      showToast((err as Error)?.message || 'خطا در حذف آزمون', 'error');
+    }
+  };
+
   const handleGoBack = async () => {
     if (view === 'details' && selectedDate) {
       setView('students');
@@ -976,6 +1030,23 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               >
                 <span>چاپ کارنامه</span>
               </ActionButton>
+              {canDelete && details.student?.id && activeExamDate && (
+                <ActionButton
+                  type="button"
+                  variant="secondary"
+                  onClick={() =>
+                    handleRequestDeleteExam(
+                      details.student!.id,
+                      activeExamDate,
+                      details.student?.name
+                    )
+                  }
+                  icon={<Trash2 className="w-4 h-4" />}
+                  className="px-4 py-2 text-red-600 border-red-200 hover:bg-red-50"
+                >
+                  <span>حذف این آزمون</span>
+                </ActionButton>
+              )}
             </>
           )}
           {view !== 'details' && view !== 'weekly_ranking' && canStandardize && (
@@ -1391,35 +1462,52 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     header: 'عملیات',
                     priority: 'secondary',
                     isAction: true,
-                    headerClassName: canEdit ? 'w-48 text-center' : 'w-28 text-center',
-                    cellClassName: canEdit ? 'w-48 shrink-0 text-center' : 'w-28 shrink-0 text-center',
-                    cell: (row) => (
-                      <div className="flex items-center justify-center gap-1">
-                        {canEdit && (
-                          <ActionButton
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`ویرایش نتیجه ${row.subject} برای ${row.student_name || row.student_id}`}
-                            onClick={() => setEditingExam(row)}
-                            icon={<Pencil className="w-3.5 h-3.5" />}
-                            className="rounded-lg text-[#445D84] hover:bg-slate-100 font-semibold text-xs"
-                          >
-                            <span>ویرایش</span>
-                          </ActionButton>
-                        )}
-                        <ActionButton
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleSelectStudentDetails(row.exam_date, row.student_id)}
-                          icon={<Eye className="w-3.5 h-3.5" />}
-                          className="rounded-lg text-blue-600 hover:bg-blue-50 font-medium text-xs"
-                        >
-                          <span>کارنامه</span>
-                        </ActionButton>
-                      </div>
-                    ),
+                    headerClassName: 'w-40 text-center',
+                    cellClassName: 'w-40 shrink-0 text-center',
+                    cell: (row) => {
+                      const menuItems: RowActionItem[] = [
+                        {
+                          id: 'report',
+                          label: 'کارنامه',
+                          icon: Eye,
+                          group: 'view',
+                          onSelect: () => handleSelectStudentDetails(row.exam_date, row.student_id),
+                        },
+                      ];
+
+                      // Deleting removes the WHOLE exam (all subject rows) for this
+                      // student+date, so it lives in the danger group and is confirmed.
+                      if (canDelete) {
+                        menuItems.push({
+                          id: 'delete_exam',
+                          label: 'حذف کل آزمون',
+                          icon: Trash2,
+                          group: 'danger',
+                          onSelect: () =>
+                            handleRequestDeleteExam(
+                              row.student_id,
+                              row.exam_date,
+                              row.student_name
+                            ),
+                        });
+                      }
+
+                      return (
+                        <RowActions
+                          primary={
+                            canEdit
+                              ? {
+                                  label: 'ویرایش',
+                                  icon: Pencil,
+                                  onClick: () => setEditingExam(row),
+                                }
+                              : undefined
+                          }
+                          items={menuItems}
+                          rowLabel={`${row.student_name || `دانش‌آموز ${row.student_id}`} - ${row.subject}`}
+                        />
+                      );
+                    },
                   },
                 ]}
                 mobileCardRender={(row) => {
@@ -1488,6 +1576,25 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                           >
                             <span>کارنامه</span>
                           </ActionButton>
+                          {canDelete && (
+                            <ActionButton
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`حذف کل آزمون ${row.student_name || row.student_id}`}
+                              onClick={() =>
+                                handleRequestDeleteExam(
+                                  row.student_id,
+                                  row.exam_date,
+                                  row.student_name
+                                )
+                              }
+                              icon={<Trash2 className="w-3.5 h-3.5" />}
+                              className="rounded-lg text-red-600 hover:bg-red-50 font-semibold text-xs"
+                            >
+                              <span>حذف آزمون</span>
+                            </ActionButton>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -2174,6 +2281,25 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
             }
           }}
           showToast={showToast}
+        />
+      )}
+
+      {/* Delete Whole Exam Confirmation (admin & internal_manager only) */}
+      {canDelete && (
+        <ConfirmModal
+          isOpen={Boolean(deleteExamTarget)}
+          title="حذف کامل آزمون"
+          message={
+            deleteExamTarget
+              ? `آیا از حذف کل آزمون${
+                  deleteExamTarget.studentName ? ` «${deleteExamTarget.studentName}»` : ''
+                } در تاریخ ${formatGregorianToJalali(deleteExamTarget.examDate)} اطمینان دارید؟\nتمام ردیف‌های دروس، نظرات اساتید و لینک‌های اشتراک این آزمون حذف می‌شوند و این عملیات قابل بازگشت نیست.`
+              : ''
+          }
+          confirmText="حذف آزمون"
+          variant="danger"
+          onConfirm={confirmDeleteExam}
+          onCancel={() => setDeleteExamTarget(null)}
         />
       )}
     </div>
