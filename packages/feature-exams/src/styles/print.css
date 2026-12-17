@@ -10,10 +10,15 @@
     visibility: hidden !important;
   }
 
-  #printable-report-card,
-  #printable-report-card *,
-  #printable-weekly-ranking,
-  #printable-weekly-ranking * {
+  /* NOTE: These selectors must out-specify the hide rule above. Because
+     `body:has(#id)` itself contributes an ID to the specificity of the hide
+     selector (specificity 1,0,1), a plain `#id, #id *` reveal rule (1,0,0)
+     loses the cascade even with !important — making every sheet print blank.
+     Repeating the `body:has(...) #id` prefix restores the reveal (1,1,1). */
+  body:has(#printable-report-card) #printable-report-card,
+  body:has(#printable-report-card) #printable-report-card *,
+  body:has(#printable-weekly-ranking) #printable-weekly-ranking,
+  body:has(#printable-weekly-ranking) #printable-weekly-ranking * {
     visibility: visible !important;
   }
 
