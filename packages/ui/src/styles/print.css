@@ -17,6 +17,15 @@
     padding: 0 !important;
     background: var(--ds-color-white) !important;
     color: var(--ds-color-neutral-900) !important;
+    -webkit-print-color-adjust: economic !important;
+    print-color-adjust: economic !important;
+  }
+
+  /* Preserve exact color for barcodes / QR codes so they remain scannable */
+  .barcode,
+  .qr-code,
+  [class*="barcode"],
+  [class*="qr"] {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -24,7 +33,6 @@
   /* Hide navigation chrome and interactive controls */
   aside,
   nav,
-  header,
   #mobileHeader,
   #sidebar,
   #sidebarOverlay,
