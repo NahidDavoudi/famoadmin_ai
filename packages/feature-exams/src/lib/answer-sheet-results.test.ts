@@ -1,8 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ExamAnswerSheetGradedSubject, ExamSessionTopic } from '@famo/feature-core';
+import type {
+  ExamAnswerSheetExcludedUnit,
+  ExamAnswerSheetGradedSubject,
+  ExamAnswerSheetQuestion,
+  ExamSessionTopic,
+} from '@famo/feature-core';
 import {
   answerSheetSubjectsToDraftRows,
+  buildExcludedUnitsPayload,
+  computeAnswerSheetStats,
+  restoreExclusionsFromSheet,
   rowsContainAnswerSheetImport,
   rowsHaveEnteredScores,
 } from './answer-sheet-results';
@@ -153,4 +161,89 @@ test('merging two answered split rows sums counts and percentage inputs', () => 
   assert.equal(merged.merged_sources?.length, 1);
   assert.equal(merged.merged_sources?.[0].lesson, 'مطالعات اجتماعی');
   assert.equal(merged.merged_sources?.[0].count, 3);
+});
+
+function sheetQuestion(
+  overrides: Partial<ExamAnswerSheetQuestion> & { position: number }
+): ExamAnswerSheetQuestion {
+  return {
+    parent_position: overrides.position - 1,
+    sub_part_index: null,
+    question_id: `q${overrides.position}`,
+    gradeable: true,
+    correct: 1,
+    choice_count: 4,
+    lesson: 'مطالعات اجتماعی',
+    chapter: 'درس ۴',
+    warning_code: null,
+    ...overrides,
+  };
+}
+
+test('computeAnswerSheetStats leaves excluded units out of every denominator', () => {
+  const questions = [
+    sheetQuestion({ position: 1 }),
+    sheetQuestion({ position: 2 }),
+    sheetQuestion({ position: 3, gradeable: false, correct: null, warning_code: 'KEY_MISSING' }),
+  ];
+  const entries: Record<number, number> = { 1: 1, 2: 2, 3: 0 };
+  const excluded = new Set([`q2:1:single`]);
+
+  const stats = computeAnswerSheetStats(questions, entries, excluded);
+
+  assert.equal(stats.totalUnits, 3);
+  assert.equal(stats.activeTotal, 2);
+  assert.equal(stats.excluded, 1);
+  assert.equal(stats.answered, 2, 'only active answered units count');
+  assert.equal(stats.gradeable, 1, 'the excluded unit leaves gradeable count too');
+  assert.equal(stats.noKey, 1, 'active no-key still blocks apply');
+});
+
+test('buildExcludedUnitsPayload and restoreExclusionsFromSheet roundtrip by stable unit key', () => {
+  const questions = [
+    sheetQuestion({ position: 1 }),
+    sheetQuestion({ position: 2, sub_part_index: 1, question_id: 'multi' }),
+    sheetQuestion({ position: 3, sub_part_index: 2, question_id: 'multi' }),
+  ];
+  const exclusions = {
+    'q1:0:single': { reason: 'out_of_scope' as const },
+    'multi:1:1': { reason: 'other' as const, note: 'گزینه‌ها مبهم بود' },
+    'ghost:9:9': { reason: 'flawed_question' as const },
+  };
+
+  const payload = buildExcludedUnitsPayload(exclusions, questions);
+  assert.deepEqual(payload, [
+    { question_id: 'q1', parent_position: 0, sub_part_index: null, reason: 'out_of_scope' },
+    {
+      question_id: 'multi',
+      parent_position: 1,
+      sub_part_index: 1,
+      reason: 'other',
+      note: 'گزینه‌ها مبهم بود',
+    },
+  ]);
+
+  const restored = restoreExclusionsFromSheet(
+    payload as unknown as ExamAnswerSheetExcludedUnit[],
+    questions
+  );
+  assert.deepEqual(restored, {
+    'q1:0:single': { reason: 'out_of_scope' },
+    'multi:1:1': { reason: 'other', note: 'گزینه‌ها مبهم بود' },
+  });
+
+  // Unknown/stale persisted units are dropped defensively.
+  const stale = restoreExclusionsFromSheet(
+    [
+      ...payload,
+      {
+        question_id: 'ghost',
+        parent_position: 9,
+        sub_part_index: null,
+        reason: 'flawed_question',
+      } as ExamAnswerSheetExcludedUnit,
+    ],
+    questions
+  );
+  assert.deepEqual(Object.keys(stale).sort(), ['multi:1:1', 'q1:0:single']);
 });

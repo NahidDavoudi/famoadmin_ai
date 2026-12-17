@@ -632,9 +632,10 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     return (
       <div className="space-y-6">
         <div className="h-10 w-56 rounded-xl bg-slate-200 animate-pulse" />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8 h-96 rounded-2xl bg-slate-200 animate-pulse" />
-          <div className="lg:col-span-4 h-96 rounded-2xl bg-slate-200 animate-pulse" />
+        <div className="h-96 rounded-2xl bg-slate-200 animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div className="h-72 rounded-2xl bg-slate-200 animate-pulse" />
+          <div className="h-72 rounded-2xl bg-slate-200 animate-pulse" />
         </div>
       </div>
     );
@@ -832,35 +833,30 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
         </div>
       )}
 
-      {/* Primary Operational Grid:
-          1. Referral Matrix FIRST & LARGEST (desktop 8/12, full-width first on tablet/mobile)
-          2. Check-in QR + Teacher Arrival Status in side column (desktop 4/12, 2-col row on tablet) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        <div className="lg:col-span-8 min-w-0">
-          <ReferralMatrix
-            students={board.students}
-            classrooms={board.classrooms}
-            referralsById={board.referralsById}
-            isSessionClosed={isSessionClosed}
-            busyCellKey={busyCellKey}
-            mutating={mutating}
-            activeField={activeField}
-            onActiveFieldChange={setActiveField}
-            onRefer={handleRefer}
-            onCancelReferral={handleCancelReferral}
-            onRemoveStudent={handleRemoveStudent}
-            onRemoveClassroom={handleRemoveClassroom}
-            onEditClassroomTeacher={(col) => setEditingTeacherClassroom(col)}
-            onOpenAddStudent={() => setAddStudentModalOpen(true)}
-            onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
-            showInlineManagementButtons={false}
-          />
-        </div>
+      {/* Primary Operational Layout:
+          1. Referral Matrix FIRST & FULL WIDTH (no side column stealing half the page)
+          2. Check-in QR + Teacher Arrival Status stacked BELOW as a two-card row */}
+      <div className="space-y-5">
+        <ReferralMatrix
+          students={board.students}
+          classrooms={board.classrooms}
+          referralsById={board.referralsById}
+          isSessionClosed={isSessionClosed}
+          busyCellKey={busyCellKey}
+          mutating={mutating}
+          activeField={activeField}
+          onActiveFieldChange={setActiveField}
+          onRefer={handleRefer}
+          onCancelReferral={handleCancelReferral}
+          onRemoveStudent={handleRemoveStudent}
+          onRemoveClassroom={handleRemoveClassroom}
+          onEditClassroomTeacher={(col) => setEditingTeacherClassroom(col)}
+          onOpenAddStudent={() => setAddStudentModalOpen(true)}
+          onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
+          showInlineManagementButtons={false}
+        />
 
-        <aside
-          aria-label="ورود و وضعیت مدرسین"
-          className="lg:col-span-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-4"
-        >
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           <CheckinQrCard
             sessionId={board.session.id}
             sessionDate={board.session.session_date}
@@ -874,7 +870,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
             submitting={manualCheckinSubmitting}
             onManualCheckin={handleManualCheckin}
           />
-        </aside>
+        </div>
       </div>
 
       {/* Priority 3 (Bottom Bar): Session Totals + Today List Management + Close Session */}

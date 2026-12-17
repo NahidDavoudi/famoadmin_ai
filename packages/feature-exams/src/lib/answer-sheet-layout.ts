@@ -6,6 +6,15 @@
 export const ANSWER_SHEET_BLOCK_SIZE = 10;
 export const ANSWER_SHEET_SUBGROUP_SIZE = 5;
 
+/** Stable identity for a question unit; unlike the visible position it survives reordering. */
+export function getAnswerSheetUnitKey(unit: {
+  question_id: string;
+  parent_position: number;
+  sub_part_index: number | null;
+}): string {
+  return `${unit.question_id}:${unit.parent_position}:${unit.sub_part_index ?? 'single'}`;
+}
+
 const PERSIAN_DIGIT_MAP: Record<string, string> = {
   '۰': '0',
   '۱': '1',

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   Sidebar,
+  readSidebarCollapsedPreference,
+  writeSidebarCollapsedPreference,
   type PanelUser,
   type SidebarNavItem,
 } from './Sidebar';
@@ -38,6 +40,9 @@ export interface AppShellProps<TId extends string = string> {
   /** Optional shell container id (defaults to `mainPanel`) */
   id?: string;
   className?: string;
+  /** Optional controlled desktop sidebar collapse (managed internally when omitted) */
+  isDesktopCollapsed?: boolean;
+  onToggleDesktopCollapsed?: () => void;
 }
 
 /**
@@ -66,12 +71,27 @@ export function AppShell<TId extends string = string>({
   onDismissToast,
   id = 'mainPanel',
   className = '',
+  isDesktopCollapsed: isDesktopCollapsedProp,
+  onToggleDesktopCollapsed,
 }: AppShellProps<TId>) {
   const [internalMobileOpen, setInternalMobileOpen] = useState(false);
+  const [internalCollapsed, setInternalCollapsed] = useState(
+    readSidebarCollapsedPreference
+  );
 
   const mobileOpen = isOpenMobile ?? internalMobileOpen;
   const handleToggleMobile = onToggleMobile ?? (() => setInternalMobileOpen((v) => !v));
   const handleCloseMobile = onCloseMobile ?? (() => setInternalMobileOpen(false));
+
+  const isDesktopCollapsed = isDesktopCollapsedProp ?? internalCollapsed;
+  const handleToggleDesktopCollapsed =
+    onToggleDesktopCollapsed ??
+    (() =>
+      setInternalCollapsed((prev) => {
+        const next = !prev;
+        writeSidebarCollapsedPreference(next);
+        return next;
+      }));
 
   const renderedSidebar =
     sidebar ??
@@ -90,6 +110,8 @@ export function AppShell<TId extends string = string>({
         onLogout={onLogout}
         navAriaLabel={navAriaLabel}
         footerExtra={footerExtra}
+        isCollapsedDesktop={isDesktopCollapsed}
+        onToggleCollapsedDesktop={handleToggleDesktopCollapsed}
       />
     ) : null);
 
@@ -97,7 +119,11 @@ export function AppShell<TId extends string = string>({
     <div id={id} className={`min-h-screen flex bg-surface ${className}`.trim()} dir="rtl">
       {renderedSidebar}
 
-      <main className="flex-1 min-w-0 md:mr-72 pt-16 md:pt-0">
+      <main
+        className={`flex-1 min-w-0 ${
+          isDesktopCollapsed ? 'md:mr-[76px]' : 'md:mr-72'
+        } pt-16 md:pt-0 transition-[margin] duration-300 ease-out`}
+      >
         <div className={`p-4 md:p-8 mx-auto ${contentMaxWidthClass}`}>{children}</div>
       </main>
 

@@ -42,7 +42,7 @@ import type {
   ToastType,
   UserRole,
 } from '@famo/feature-core';
-import { Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, type Column } from '@famo/ui';
+import { Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, Badge, RowActions, type Column, type RowActionItem } from '@famo/ui';
 import { StudentSubscriptionsModal } from './components/StudentSubscriptionsModal';
 import { StudentAssignmentModal } from './components/StudentAssignmentModal';
 import { StudentTuitionStatementModal } from '@famo/feature-tuition';
@@ -559,13 +559,15 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
       cell: (s) => {
         const isActive = Number(s.status ?? s.is_active ?? 1) === 1;
         return (
-          <span
-            className={`text-xs font-semibold ${
-              isActive ? 'text-emerald-700' : 'text-slate-500'
-            }`}
-          >
-            {isActive ? 'فعال' : 'غیرفعال'}
-          </span>
+          <Badge variant={isActive ? 'success' : 'neutral'} size="md">
+            <span
+              aria-hidden="true"
+              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                isActive ? 'bg-emerald-500' : 'bg-slate-400'
+              }`}
+            />
+            <span>{isActive ? 'فعال' : 'غیرفعال'}</span>
+          </Badge>
         );
       },
     },
@@ -584,133 +586,99 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const renderStudentActions = (s: Student) => {
     const isActive = Number(s.status ?? s.is_active ?? 1) === 1;
     const hasAccount = s.user_id !== undefined ? Boolean(s.user_id) : true;
-    const parentSummary = allowViewParents
-      ? resolveStudentParentSummary(s, parentContactsByStudent[s.id])
-      : null;
-    const isMissingParent = parentSummary?.status === 'missing';
-    return (
-      <div className="flex flex-wrap items-center justify-center gap-1 shrink-0">
-        {allowViewParents && (
-          <ActionButton
-            type="button"
-            variant="ghost"
-            onClick={() => setParentContactsStudent(s)}
-            className={`min-w-11 min-h-11 p-2.5 rounded-xl ${
-              isMissingParent
-                ? 'text-amber-600 hover:bg-amber-50'
-                : 'text-teal-700 hover:bg-teal-50'
-            }`}
-            title={
-              isMissingParent
-                ? 'اطلاعات تماس والدین (ثبت نشده)'
-                : 'اطلاعات تماس والدین'
+
+    // Permission-filtered overflow-menu items, grouped:
+    // view (مشاهده و دسترسی‌ها) → manage (مدیریت) → danger (حذف، همیشه آخر)
+    const menuItems: RowActionItem[] = [];
+    if (allowViewParents) {
+      menuItems.push({
+        id: 'parents',
+        label: 'اطلاعات والدین',
+        icon: Contact,
+        group: 'view',
+        onSelect: () => setParentContactsStudent(s),
+      });
+    }
+    if (allowAssignment) {
+      menuItems.push({
+        id: 'assignment',
+        label: 'پشتیبان و تاریخچه',
+        icon: Headset,
+        group: 'view',
+        onSelect: () => setAssignmentStudent(s),
+      });
+    }
+    if (allowViewCourses) {
+      menuItems.push({
+        id: 'courses',
+        label: 'دوره‌ها و اشتراک‌ها',
+        icon: BookOpen,
+        group: 'view',
+        onSelect: () => setSubscriptionStudent(s),
+      });
+    }
+    if (hasTuitionAccess) {
+      menuItems.push({
+        id: 'tuition',
+        label: 'شهریه و پرداخت‌ها',
+        icon: Wallet,
+        group: 'view',
+        onSelect: () => setTuitionStudent(s),
+      });
+    }
+    if (allowAccountMgmt) {
+      menuItems.push(
+        hasAccount
+          ? {
+              id: 'reset_password',
+              label: 'بازنشانی رمز عبور',
+              icon: KeyRound,
+              group: 'manage',
+              onSelect: () => handleResetPassword(s),
             }
-            aria-label={`اطلاعات تماس والدین ${s.name}`}
-          >
-            <Contact className="w-4 h-4" />
-          </ActionButton>
-        )}
-        {allowAssignment && (
-          <ActionButton
-            type="button"
-            variant="ghost"
-            onClick={() => setAssignmentStudent(s)}
-            className="min-w-11 min-h-11 p-2.5 rounded-xl text-indigo-600 hover:bg-indigo-50"
-            title="تخصیص پشتیبان و تاریخچه"
-            aria-label={`پشتیبان دانش‌آموز ${s.name}`}
-          >
-            <Headset className="w-4 h-4" />
-          </ActionButton>
-        )}
-        {allowViewCourses && (
-          <ActionButton
-            type="button"
-            variant="ghost"
-            onClick={() => setSubscriptionStudent(s)}
-            className="min-w-11 min-h-11 p-2.5 rounded-xl text-[#445D84] hover:bg-slate-100"
-            title="دوره‌ها و اشتراک‌های دانش‌آموز"
-            aria-label={`دوره‌های دانش‌آموز ${s.name}`}
-          >
-            <BookOpen className="w-4 h-4" />
-          </ActionButton>
-        )}
-        {hasTuitionAccess && (
-          <ActionButton
-            type="button"
-            variant="ghost"
-            onClick={() => setTuitionStudent(s)}
-            className="min-w-11 min-h-11 p-2.5 rounded-xl text-emerald-700 hover:bg-emerald-50"
-            title="شهریه و پرداخت‌ها"
-            aria-label={`شهریه و پرداخت‌های دانش‌آموز ${s.name}`}
-          >
-            <Wallet className="w-4 h-4" />
-          </ActionButton>
-        )}
-        {allowCreateEdit && (
-          <ActionButton
-            type="button"
-            variant="ghost"
-            onClick={() => openEditModal(s)}
-            className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
-            title="ویرایش"
-            aria-label={`ویرایش دانش‌آموز ${s.name}`}
-          >
-            <Pencil className="w-4 h-4" />
-          </ActionButton>
-        )}
-        {allowAccountMgmt &&
-          (hasAccount ? (
-            <ActionButton
-              type="button"
-              variant="ghost"
-              onClick={() => handleResetPassword(s)}
-              className="min-w-11 min-h-11 p-2.5 rounded-xl text-amber-600 hover:bg-amber-50"
-              title="بازنشانی رمز"
-              aria-label={`بازنشانی رمز دانش‌آموز ${s.name}`}
-            >
-              <KeyRound className="w-4 h-4" />
-            </ActionButton>
-          ) : (
-            <ActionButton
-              type="button"
-              variant="ghost"
-              onClick={() => handleCreateAccount(s)}
-              className="min-w-11 min-h-11 p-2.5 rounded-xl text-emerald-600 hover:bg-emerald-50"
-              title="ایجاد حساب"
-              aria-label={`ایجاد حساب ${s.name}`}
-            >
-              <UserPlus className="w-4 h-4" />
-            </ActionButton>
-          ))}
-        {allowToggleStatus && (
-          <ActionButton
-            type="button"
-            variant="ghost"
-            onClick={() => handleToggleStatus(s)}
-            className={`min-w-11 min-h-11 p-2.5 rounded-xl ${
-              isActive
-                ? 'text-amber-600 hover:bg-amber-50'
-                : 'text-emerald-600 hover:bg-emerald-50'
-            }`}
-            title={isActive ? 'غیرفعال کردن' : 'فعال کردن'}
-            aria-label={`${isActive ? 'غیرفعال کردن' : 'فعال کردن'} دانش‌آموز ${s.name}`}
-          >
-            {isActive ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-          </ActionButton>
-        )}
-        {allowDelete && (
-          <ActionButton
-            type="button"
-            variant="ghost"
-            onClick={() => handleDeleteStudent(s)}
-            className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
-            title="حذف"
-            aria-label={`حذف دانش‌آموز ${s.name}`}
-          >
-            <Trash2 className="w-4 h-4" />
-          </ActionButton>
-        )}
-      </div>
+          : {
+              id: 'create_account',
+              label: 'ایجاد حساب کاربری',
+              icon: UserPlus,
+              group: 'manage',
+              onSelect: () => handleCreateAccount(s),
+            }
+      );
+    }
+    if (allowToggleStatus) {
+      menuItems.push({
+        id: 'toggle_status',
+        label: isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی',
+        icon: isActive ? Minus : Plus,
+        group: 'manage',
+        onSelect: () => handleToggleStatus(s),
+      });
+    }
+    if (allowDelete) {
+      // Always last, visually separated, red — confirm handled by ConfirmModal
+      menuItems.push({
+        id: 'delete',
+        label: 'حذف دانش‌آموز',
+        icon: Trash2,
+        group: 'danger',
+        onSelect: () => handleDeleteStudent(s),
+      });
+    }
+
+    return (
+      <RowActions
+        primary={
+          allowCreateEdit
+            ? {
+                label: 'ویرایش',
+                icon: Pencil,
+                onClick: () => openEditModal(s),
+              }
+            : undefined
+        }
+        items={menuItems}
+        rowLabel={s.name}
+      />
     );
   };
 
@@ -869,8 +837,8 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
             ariaLabel="جدول دانش‌آموزان"
             sortController={sortCtrl}
             actionsHeader="عملیات"
-            actionsHeaderClassName="w-56 lg:w-64 text-center"
-            actionsCellClassName="w-56 lg:w-64 shrink-0"
+            actionsHeaderClassName="w-24 text-center"
+            actionsCellClassName="w-24 text-center whitespace-nowrap"
             renderActions={renderStudentActions}
           />
 
