@@ -93,8 +93,8 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
     [form.total_q, form.correct, form.wrong, form.skipped]
   );
   const percentagePreview = useMemo(
-    () => calculateRawExamPercentagePreview(form.total_q, form.correct),
-    [form.total_q, form.correct]
+    () => calculateRawExamPercentagePreview(form.total_q, form.correct, form.wrong),
+    [form.total_q, form.correct, form.wrong]
   );
 
   const handleFieldChange = (field: keyof ExamEditFormInput, value: string) => {

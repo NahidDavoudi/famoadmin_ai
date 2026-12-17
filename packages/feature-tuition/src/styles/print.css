@@ -19,8 +19,11 @@
     visibility: hidden !important;
   }
 
-  #printable-tuition-sheet,
-  #printable-tuition-sheet * {
+  /* Must out-specify the hide rule above: `body:has(#id)` adds an ID to that
+     selector's specificity (1,0,1), so a bare `#id, #id *` reveal (1,0,0)
+     would be overridden even with !important and print blank. */
+  body:has(#printable-tuition-sheet) #printable-tuition-sheet,
+  body:has(#printable-tuition-sheet) #printable-tuition-sheet * {
     visibility: visible !important;
   }
 

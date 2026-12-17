@@ -722,20 +722,26 @@ export function computeRemainingQuestions(
 }
 
 /**
- * Computes live percentage preview matching the backend generated column:
- * `ROUND((correct / total_q) * 100, 2)` -> `total_q > 0 ? ((correct / total_q) * 100).toFixed(2) : '0.00'`
+ * Computes the live percentage preview using the same Konkur negative-marking
+ * formula as the backend `exam_results.percentage` generated column:
+ * `ROUND(((3*correct - wrong) / (3*total_q)) * 100, 2)`.
+ * Returns `0.00` when `total_q <= 0` or the counts are invalid.
  */
 export function calculateRawExamPercentagePreview(
   totalRaw: unknown,
-  correctRaw: unknown
+  correctRaw: unknown,
+  wrongRaw: unknown = 0
 ): { formatted: string; numeric: number } {
   const total = parseStrictInteger(totalRaw);
   const correct = parseStrictInteger(correctRaw);
-  if (total === null || total <= 0 || correct === null || correct < 0) {
+  const wrong = parseStrictInteger(wrongRaw) ?? 0;
+  if (total === null || total <= 0 || correct === null || correct < 0 || wrong < 0) {
     return { formatted: '0.00', numeric: 0 };
   }
-  const ratio = (correct / total) * 100;
-  const formatted = ratio.toFixed(2);
+  // Match the backend generated column, which rounds to 2 decimals.
+  const ratio = (((correct * 3) - wrong) / (total * 3)) * 100;
+  const rounded = Math.round(ratio * 100) / 100;
+  const formatted = rounded.toFixed(2);
   return {
     formatted,
     numeric: Number(formatted),
