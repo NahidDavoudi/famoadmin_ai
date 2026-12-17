@@ -1222,10 +1222,14 @@ test('Exam result editing RBAC, digit normalization, validation, payload buildin
   assert.equal(remOverflow.remaining, -2);
   assert.equal(remOverflow.isOverflow, true);
 
-  // 4. Live percentage preview matching server formula ROUND((correct / total_q) * 100, 2)
-  const preview80 = calculateRawExamPercentagePreview('۲۰', '۱۶');
+  // 4. Live percentage preview using the Konkur formula ROUND(((3*correct - wrong) / (3*total_q)) * 100, 2)
+  const preview80 = calculateRawExamPercentagePreview('۲۰', '۱۶', '۰');
   assert.equal(preview80.formatted, '80.00');
   assert.equal(preview80.numeric, 80);
+
+  const previewNegative = calculateRawExamPercentagePreview(20, 0, 5);
+  assert.equal(previewNegative.formatted, '-8.33');
+  assert.equal(previewNegative.numeric, -8.33);
 
   const previewZero = calculateRawExamPercentagePreview(0, 5);
   assert.equal(previewZero.formatted, '0.00');
