@@ -27,6 +27,13 @@ export {
   type Column,
   type DataTableProps,
 } from './components/DataTable';
+export {
+  RowActions,
+  type RowActionGroup,
+  type RowActionItem,
+  type RowActionPrimary,
+  type RowActionsProps,
+} from './components/RowActions';
 export { Modal, type ModalProps, type ModalSize } from './components/Modal';
 export { ConfirmModal, type ConfirmModalProps } from './components/ConfirmModal';
 export {

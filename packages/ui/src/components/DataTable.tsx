@@ -341,7 +341,7 @@ export function DataTable<T>({
       <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-sm border-collapse" aria-label={resolvedAriaLabel}>
           <thead>
-            <tr className="bg-primary-800 text-white text-xs">
+            <tr className="text-white text-xs">
               {visibleColumns.map((col) => {
                 const sortKey = resolveColumnSortKey(col, activeSort);
                 const isActiveSort = Boolean(sortKey && activeSort && activeSort.sort === sortKey);
@@ -359,7 +359,7 @@ export function DataTable<T>({
                     scope="col"
                     aria-sort={ariaSort}
                     title={!sortKey ? col.headerTooltip : undefined}
-                    className={`${headPad} font-semibold whitespace-nowrap ${alignClass(col.align)} ${
+                    className={`sticky top-0 z-10 bg-primary-800 ${headPad} font-semibold whitespace-nowrap ${alignClass(col.align)} ${
                       col.widthClass || ''
                     } ${col.headerClassName || ''}`}
                   >

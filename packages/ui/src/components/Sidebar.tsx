@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
-import { Keyboard, Loader2, LogOut, Menu } from 'lucide-react';
+import {
+  Keyboard,
+  Loader2,
+  LogOut,
+  Menu,
+  PanelRightClose,
+  PanelRightOpen,
+} from 'lucide-react';
 import { toPersianDigits } from '../lib/jalali';
 
 export interface PanelUser {
@@ -48,6 +55,31 @@ export interface SidebarProps<TId extends string = string> {
   logoutLabel?: string;
   loggingOutLabel?: string;
   footerExtra?: React.ReactNode;
+  /** Desktop-only collapsed (icon rail) mode, controlled by AppShell */
+  isCollapsedDesktop?: boolean;
+  /** Toggle desktop collapse (rendered only when provided) */
+  onToggleCollapsedDesktop?: () => void;
+}
+
+/** localStorage key persisting the desktop collapse preference across panels */
+export const SIDEBAR_COLLAPSED_STORAGE_KEY = 'famo_sidebar_collapsed_v1';
+
+export function readSidebarCollapsedPreference(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writeSidebarCollapsedPreference(collapsed: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, collapsed ? '1' : '0');
+  } catch {
+    // ignore storage errors (private mode / quota)
+  }
 }
 
 export function Sidebar<TId extends string = string>({
@@ -68,8 +100,11 @@ export function Sidebar<TId extends string = string>({
   logoutLabel = 'خروج از حساب',
   loggingOutLabel = 'در حال خروج...',
   footerExtra,
+  isCollapsedDesktop = false,
+  onToggleCollapsedDesktop,
 }: SidebarProps<TId>) {
   const [loggingOut, setLoggingOut] = useState(false);
+  const collapsed = isCollapsedDesktop;
 
   const resolvedTitle = panelTitle ?? brandTitle ?? '';
   const resolvedUserName =
@@ -132,28 +167,38 @@ export function Sidebar<TId extends string = string>({
       {/* Sidebar */}
       <aside
         id="sidebar"
-        className={`fixed top-0 right-0 bottom-0 z-50 w-64 md:w-72 bg-primary-800 text-slate-100 flex flex-col transition-transform duration-300 ease-out shadow-xl md:shadow-none ${
-          isOpenMobile ? 'translate-x-0' : 'translate-x-full md:translate-x-0'
-        }`}
+        className={`fixed top-0 right-0 bottom-0 z-50 bg-primary-800 text-slate-100 flex flex-col transition-all duration-300 ease-out shadow-xl md:shadow-none ${
+          collapsed ? 'md:w-[76px]' : 'w-64 md:w-72'
+        } ${isOpenMobile ? 'translate-x-0' : 'translate-x-full md:translate-x-0'}`}
       >
-        <div className="p-6 border-b border-white/10">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+        <div
+          className={`border-b border-white/10 ${
+            collapsed ? 'px-2 py-4' : 'p-6'
+          } flex flex-col items-center gap-2`}
+        >
+          <div
+            className={`w-full ${collapsed ? '' : 'flex items-center justify-between gap-3'}`}
+          >
+            <div
+              className={`min-w-0 ${collapsed ? 'flex justify-center' : 'flex items-center gap-3'}`}
+            >
               <div className="bg-white/95 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-md">
                 <span className="text-2xl font-bold text-primary">{brandMonogram}</span>
               </div>
-              <div className="min-w-0">
-                <h2 className="font-bold text-base text-white truncate">{resolvedTitle}</h2>
-                {resolvedUserName && (
-                  <p id="desktopUsername" className="text-xs text-white/70 truncate mt-0.5">
-                    {resolvedUserRole
-                      ? `${resolvedUserName} · ${resolvedUserRole}`
-                      : resolvedUserName}
-                  </p>
-                )}
-              </div>
+              {!collapsed && (
+                <div className="min-w-0">
+                  <h2 className="font-bold text-base text-white truncate">{resolvedTitle}</h2>
+                  {resolvedUserName && (
+                    <p id="desktopUsername" className="text-xs text-white/70 truncate mt-0.5">
+                      {resolvedUserRole
+                        ? `${resolvedUserName} · ${resolvedUserRole}`
+                        : resolvedUserName}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
-            {onOpenShortcuts && (
+            {!collapsed && onOpenShortcuts && (
               <button
                 type="button"
                 onClick={onOpenShortcuts}
@@ -165,6 +210,24 @@ export function Sidebar<TId extends string = string>({
               </button>
             )}
           </div>
+
+          {onToggleCollapsedDesktop && (
+            <button
+              type="button"
+              onClick={onToggleCollapsedDesktop}
+              aria-expanded={!collapsed}
+              aria-controls="sidebar"
+              aria-label={collapsed ? 'باز کردن منوی کنار' : 'جمع کردن منوی کنار'}
+              title={collapsed ? 'باز کردن منو' : 'جمع کردن منو'}
+              className="hidden md:inline-flex w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white items-center justify-center transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            >
+              {collapsed ? (
+                <PanelRightOpen className="w-4.5 h-4.5" aria-hidden="true" />
+              ) : (
+                <PanelRightClose className="w-4.5 h-4.5" aria-hidden="true" />
+              )}
+            </button>
+          )}
         </div>
 
         <nav className="p-3 flex-1 overflow-y-auto space-y-1" aria-label={resolvedNavAriaLabel}>
@@ -184,7 +247,11 @@ export function Sidebar<TId extends string = string>({
                   onNavigate(item.id);
                   onCloseMobile();
                 }}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition-colors cursor-pointer relative ${
+                title={collapsed ? item.label : undefined}
+                aria-label={collapsed ? item.label : undefined}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition-colors cursor-pointer relative focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
+                  collapsed ? 'justify-center px-0' : ''
+                } ${
                   isActive
                     ? 'bg-white/15 text-white font-semibold'
                     : 'text-slate-200 hover:bg-white/10 hover:text-white font-medium'
@@ -196,9 +263,22 @@ export function Sidebar<TId extends string = string>({
                     aria-hidden="true"
                   />
                 )}
-                <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap flex-1 text-right">{item.label}</span>
-                {showBadge && (
+                <span className="relative shrink-0">
+                  <Icon className="w-5 h-5" aria-hidden="true" />
+                  {collapsed && showBadge && (
+                    <span
+                      data-testid={item.badgeTestId}
+                      aria-label={item.badgeAriaLabel}
+                      className="absolute -top-1.5 -left-1.5 min-w-4 h-4 px-1 rounded-full bg-amber-400 text-slate-900 text-[9px] font-bold flex items-center justify-center tabular-nums shadow-xs"
+                    >
+                      {toPersianDigits(badgeCount > 99 ? '99+' : badgeCount)}
+                    </span>
+                  )}
+                </span>
+                {!collapsed && (
+                  <span className="whitespace-nowrap flex-1 text-right">{item.label}</span>
+                )}
+                {!collapsed && showBadge && (
                   <span
                     data-testid={item.badgeTestId}
                     aria-label={item.badgeAriaLabel}
@@ -212,8 +292,12 @@ export function Sidebar<TId extends string = string>({
           })}
         </nav>
 
-        {(footerExtra || onLogout) && (
-          <div className="p-4 border-t border-white/10 space-y-2">
+        {(footerExtra || onLogout || onToggleCollapsedDesktop) && (
+          <div
+            className={`border-t border-white/10 space-y-2 ${
+              collapsed ? 'px-2 py-4 flex flex-col items-center' : 'p-4'
+            }`}
+          >
             {footerExtra}
             {onLogout && (
               <button
@@ -221,15 +305,19 @@ export function Sidebar<TId extends string = string>({
                 type="button"
                 disabled={loggingOut}
                 aria-busy={loggingOut}
+                aria-label={collapsed ? logoutLabel : undefined}
+                title={collapsed ? logoutLabel : undefined}
                 onClick={handleLogoutClick}
-                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-red-300 hover:bg-red-500/20 hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className={`flex items-center gap-3 py-3 rounded-xl text-sm font-medium text-red-300 hover:bg-red-500/20 hover:text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
+                  collapsed ? 'w-11 justify-center px-0' : 'w-full px-4'
+                }`}
               >
                 {loggingOut ? (
                   <Loader2 className="w-5 h-5 shrink-0 animate-spin" aria-hidden="true" />
                 ) : (
                   <LogOut className="w-5 h-5 shrink-0" aria-hidden="true" />
                 )}
-                <span>{loggingOut ? loggingOutLabel : logoutLabel}</span>
+                {!collapsed && <span>{loggingOut ? loggingOutLabel : logoutLabel}</span>}
               </button>
             )}
           </div>
