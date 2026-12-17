@@ -397,7 +397,7 @@ export function DataTable<T>({
               {renderActions && (
                 <th
                   scope="col"
-                  className={`${headPad} font-semibold whitespace-nowrap text-right ${actionsHeaderClassName}`}
+                  className={`sticky top-0 z-10 bg-primary-800 ${headPad} font-semibold whitespace-nowrap text-center ${actionsHeaderClassName}`}
                 >
                   {actionsHeader}
                 </th>
