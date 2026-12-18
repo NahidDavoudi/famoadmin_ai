@@ -21,6 +21,7 @@ import {
   formatRankingPercentage,
   getIranianWeekRange,
   groupExamDatesIntoWeeks,
+  mergeWeeklyRankingGroups,
   shiftIsoDateByDays,
   type StudentDirectoryEntry,
   type WeeklyRankingGroup,
@@ -217,48 +218,6 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
   };
 
   // Merge groups logic
-  const buildMergedGroup = useCallback(
-    (groupsToMerge: WeeklyRankingGroup[]): WeeklyRankingGroup | null => {
-      if (groupsToMerge.length === 0) return null;
-      if (groupsToMerge.length === 1) return groupsToMerge[0];
-
-      // Combine all students from selected groups
-      const allStudents = groupsToMerge.flatMap((g) => g.students);
-
-      // Sort by avg_percentage descending, then by name (Persian)
-      allStudents.sort((a, b) => {
-        if (b.avg_percentage !== a.avg_percentage) {
-          return b.avg_percentage - a.avg_percentage;
-        }
-        return a.name.localeCompare(b.name, 'fa');
-      });
-
-      // Re-rank with standard competition ranking (1, 2, 2, 4)
-      const rankedStudents = allStudents.map((student, index) => {
-        const rank =
-          index > 0 && student.avg_percentage === allStudents[index - 1].avg_percentage
-            ? rankedStudents[index - 1].rank
-            : index + 1;
-        return { ...student, rank };
-      });
-
-      // Create a combined title from source groups
-      const sourceTitles = groupsToMerge.map((g) => g.title).join(' + ');
-      const combinedKey = `merged_${groupsToMerge.map((g) => g.key).sort().join('_')}`;
-
-      return {
-        key: combinedKey,
-        grade: null, // Mixed grades
-        gradeLabel: 'ترکیبی',
-        field: 'ترکیبی',
-        title: `ترکیب: ${sourceTitles}`,
-        isMiddleSchool: false,
-        students: rankedStudents,
-      };
-    },
-    []
-  );
-
   const handleMergeGroups = useCallback(() => {
     if (selectedGroupKeys.size < 2) {
       showToast('حداقل دو گروه را برای ادغام انتخاب کنید', 'warning');
@@ -266,7 +225,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
     }
 
     const groupsToMerge = visibleGroups.filter((g) => selectedGroupKeys.has(g.key));
-    const merged = buildMergedGroup(groupsToMerge);
+    const merged = mergeWeeklyRankingGroups(groupsToMerge);
     if (!merged) return;
 
     // Create new merged groups list: remove merged groups, add the new merged group
@@ -293,7 +252,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
     setMergeMode(false);
     setSelectedGroupKeys(new Set());
     showToast(`${groupsToMerge.length} گروه با موفقیت ادغام شدند`, 'success');
-  }, [selectedGroupKeys, visibleGroups, buildMergedGroup, showToast]);
+  }, [selectedGroupKeys, visibleGroups, showToast]);
 
   const handleResetMerge = useCallback(() => {
     setMergedGroups([]);
@@ -658,12 +617,6 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   )}
                   <h2 className="text-sm sm:text-base font-extrabold text-[#344868] flex-1 text-center">
                     {group.title}
-                    {group.key.startsWith('merged_') && (
-                      <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900">
-                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                        ادغام‌شده
-                      </span>
-                    )}
                   </h2>
                   <span className="text-xs font-bold text-[#445D84] bg-white border border-slate-200 rounded-lg px-2.5 py-0.5 tabular-nums shrink-0">
                     {toPersianDigits(group.students.length)} نفر

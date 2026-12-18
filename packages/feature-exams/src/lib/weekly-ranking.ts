@@ -410,3 +410,86 @@ export function buildWeeklyRankingGroups(
 
   return groups;
 }
+
+/**
+ * Merges existing weekly ranking groups into one group and recalculates ranks.
+ * The heading uses the most useful shared attribute: common field first, then
+ * common grade, then the unified middle-school label. If there is no shared
+ * attribute, it falls back to the generic "ترکیبی" heading.
+ */
+export function mergeWeeklyRankingGroups(
+  groups: WeeklyRankingGroup[]
+): WeeklyRankingGroup | null {
+  if (groups.length === 0) return null;
+
+  const fieldValues = groups.map((group) => safeTrim(group.field));
+  const firstField = fieldValues[0];
+  const hasCommonField =
+    Boolean(firstField) &&
+    firstField !== 'ترکیبی' &&
+    firstField !== 'نامشخص' &&
+    fieldValues.every((field) => field === firstField);
+  const commonField = hasCommonField ? firstField : '';
+
+  const firstGrade = groups[0].grade;
+  const hasCommonGrade =
+    firstGrade !== null &&
+    Number.isFinite(firstGrade) &&
+    firstGrade > 0 &&
+    groups.every((group) => group.grade === firstGrade);
+  const commonGrade = hasCommonGrade ? firstGrade : null;
+  const allMiddleSchool = groups.every((group) => Boolean(group.isMiddleSchool));
+
+  const title = commonField
+    ? commonField
+    : allMiddleSchool
+      ? 'راهنمایی'
+      : commonGrade !== null
+        ? `پایه ${formatGradePersianWord(commonGrade)}`
+        : 'ترکیبی';
+
+  // A student should only appear once in a merged ranking, even if malformed
+  // or overlapping source groups happen to contain the same student.
+  const studentsById = new Map<number, WeeklyRankedStudent>();
+  for (const group of groups) {
+    for (const student of group.students) {
+      if (!studentsById.has(student.student_id)) {
+        studentsById.set(student.student_id, student);
+      }
+    }
+  }
+
+  const sortedStudents = Array.from(studentsById.values()).sort((a, b) => {
+    if (b.avg_percentage !== a.avg_percentage) {
+      return b.avg_percentage - a.avg_percentage;
+    }
+    return a.name.localeCompare(b.name, 'fa');
+  });
+
+  let currentRank = 0;
+  let previousAverage: number | null = null;
+  const rankedStudents = sortedStudents.map((student, index) => {
+    if (index === 0 || student.avg_percentage !== previousAverage) {
+      currentRank = index + 1;
+    }
+    previousAverage = student.avg_percentage;
+    return { ...student, rank: currentRank };
+  });
+
+  const sourceKeys = groups.map((group) => group.key).sort();
+
+  return {
+    key: `merged_${sourceKeys.join('_')}`,
+    grade: commonGrade,
+    gradeLabel:
+      commonGrade !== null
+        ? formatGradePersianWord(commonGrade)
+        : allMiddleSchool
+          ? 'راهنمایی'
+          : 'ترکیبی',
+    field: commonField || (allMiddleSchool ? 'راهنمایی' : ''),
+    title,
+    isMiddleSchool: allMiddleSchool,
+    students: rankedStudents,
+  };
+}
