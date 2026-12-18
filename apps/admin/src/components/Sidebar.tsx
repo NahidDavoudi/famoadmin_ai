@@ -24,6 +24,10 @@ interface SidebarProps {
   onCloseMobile: () => void;
   onOpenShortcuts: () => void;
   onLogout: () => void | Promise<void>;
+  /** Desktop collapse state (synced from AppShell) */
+  isCollapsedDesktop?: boolean;
+  /** Toggle desktop collapse (synced from AppShell) */
+  onToggleCollapsedDesktop?: () => void;
 }
 
 const GROUP_ICONS: Record<NavGroupId, React.ComponentType<{ className?: string }>> = {
@@ -48,6 +52,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   onOpenShortcuts,
   onLogout,
+  isCollapsedDesktop = false,
+  onToggleCollapsedDesktop,
 }) => {
   const visibleNavItems = useMemo<SidebarNavItem<NavGroupId>[]>(() => {
     return getVisibleNavGroups(userRole, authLoaded).map((group) => {
@@ -88,6 +94,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       onOpenShortcuts={onOpenShortcuts}
       onLogout={onLogout}
       navAriaLabel="منوی اصلی پنل مدیریت"
+      isCollapsedDesktop={isCollapsedDesktop}
+      onToggleCollapsedDesktop={onToggleCollapsedDesktop}
     />
   );
 };

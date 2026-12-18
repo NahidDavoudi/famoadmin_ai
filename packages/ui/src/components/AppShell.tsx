@@ -118,9 +118,24 @@ export function AppShell<TId extends string = string>({
       />
     ) : null);
 
+  // If a custom sidebar is provided (and it's a valid ReactElement), inject collapse state
+  // so it stays in sync with the main content margin and localStorage persistence.
+  const sidebarWithCollapse = (() => {
+    if (!sidebar) return renderedSidebar;
+    // React.ReactNode can be string/number/etc.; only clone if it's a ReactElement
+    if (React.isValidElement(sidebar)) {
+      return React.cloneElement<{ isCollapsedDesktop?: boolean; onToggleCollapsedDesktop?: () => void }>(sidebar, {
+        isCollapsedDesktop: isDesktopCollapsed,
+        onToggleCollapsedDesktop: handleToggleDesktopCollapsed,
+      });
+    }
+    // Fallback: render as-is (string, number, fragment, etc.) — cannot inject props
+    return sidebar;
+  })();
+
   return (
     <div id={id} className={`min-h-screen flex bg-surface ${className}`.trim()} dir="rtl">
-      {renderedSidebar}
+      {sidebarWithCollapse}
 
       <main
         className={`flex-1 min-w-0 ${
