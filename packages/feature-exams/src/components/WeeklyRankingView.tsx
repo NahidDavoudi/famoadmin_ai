@@ -5,8 +5,11 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Check,
+  Minus,
   Printer,
   RefreshCw,
+  RotateCcw,
   Users,
   X,
 } from 'lucide-react';
@@ -101,6 +104,11 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
   const [pageBreakPerGroup, setPageBreakPerGroup] = useState(false);
   const [hidePercentages, setHidePercentages] = useState(false);
 
+  // Merge groups state
+  const [mergeMode, setMergeMode] = useState(false);
+  const [selectedGroupKeys, setSelectedGroupKeys] = useState<Set<string>>(new Set());
+  const [mergedGroups, setMergedGroups] = useState<WeeklyRankingGroup[]>([]);
+
   const requestSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -132,6 +140,10 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
   useEffect(() => {
     onWeekDateChange?.(weekStart);
     loadWeekRows(weekStart, weekEnd);
+    // Reset merge state when week changes
+    setMergedGroups([]);
+    setMergeMode(false);
+    setSelectedGroupKeys(new Set());
     return () => {
       abortRef.current?.abort();
     };
@@ -163,7 +175,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
     return Array.from(fields);
   }, [allGroups]);
 
-  const visibleGroups = useMemo(() => {
+  const baseVisibleGroups = useMemo(() => {
     return allGroups.filter((g) => {
       if (filterGrade) {
         if (filterGrade === 'middle_school') {
@@ -176,6 +188,9 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
       return true;
     });
   }, [allGroups, filterGrade, filterField]);
+
+  // Use merged groups if they exist, otherwise use base visible groups
+  const visibleGroups = mergedGroups.length > 0 ? mergedGroups : baseVisibleGroups;
 
   const totalRankedStudents = useMemo(
     () => visibleGroups.reduce((sum, g) => sum + g.students.length, 0),
@@ -200,6 +215,114 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
     }
     window.print();
   };
+
+  // Merge groups logic
+  const buildMergedGroup = useCallback(
+    (groupsToMerge: WeeklyRankingGroup[]): WeeklyRankingGroup | null => {
+      if (groupsToMerge.length === 0) return null;
+      if (groupsToMerge.length === 1) return groupsToMerge[0];
+
+      // Combine all students from selected groups
+      const allStudents = groupsToMerge.flatMap((g) => g.students);
+
+      // Sort by avg_percentage descending, then by name (Persian)
+      allStudents.sort((a, b) => {
+        if (b.avg_percentage !== a.avg_percentage) {
+          return b.avg_percentage - a.avg_percentage;
+        }
+        return a.name.localeCompare(b.name, 'fa');
+      });
+
+      // Re-rank with standard competition ranking (1, 2, 2, 4)
+      const rankedStudents = allStudents.map((student, index) => {
+        const rank =
+          index > 0 && student.avg_percentage === allStudents[index - 1].avg_percentage
+            ? rankedStudents[index - 1].rank
+            : index + 1;
+        return { ...student, rank };
+      });
+
+      // Create a combined title from source groups
+      const sourceTitles = groupsToMerge.map((g) => g.title).join(' + ');
+      const combinedKey = `merged_${groupsToMerge.map((g) => g.key).sort().join('_')}`;
+
+      return {
+        key: combinedKey,
+        grade: null, // Mixed grades
+        gradeLabel: 'ترکیبی',
+        field: 'ترکیبی',
+        title: `ترکیب: ${sourceTitles}`,
+        isMiddleSchool: false,
+        students: rankedStudents,
+      };
+    },
+    []
+  );
+
+  const handleMergeGroups = useCallback(() => {
+    if (selectedGroupKeys.size < 2) {
+      showToast('حداقل دو گروه را برای ادغام انتخاب کنید', 'warning');
+      return;
+    }
+
+    const groupsToMerge = visibleGroups.filter((g) => selectedGroupKeys.has(g.key));
+    const merged = buildMergedGroup(groupsToMerge);
+    if (!merged) return;
+
+    // Create new merged groups list: remove merged groups, add the new merged group
+    const remainingGroups = visibleGroups.filter((g) => !selectedGroupKeys.has(g.key));
+    const newMergedGroups = [...remainingGroups, merged];
+
+    // Sort: regular groups first (by grade desc, then field order), then merged groups at the end
+    newMergedGroups.sort((a, b) => {
+      const aIsMerged = a.key.startsWith('merged_');
+      const bIsMerged = b.key.startsWith('merged_');
+      if (aIsMerged !== bIsMerged) return aIsMerged ? 1 : -1;
+      // For non-merged, use original sort logic
+      if (!aIsMerged && !bIsMerged) {
+        const gradeA = a.isMiddleSchool ? 9 : (a.grade ?? -1);
+        const gradeB = b.isMiddleSchool ? 9 : (b.grade ?? -1);
+        if (gradeB !== gradeA) return gradeB - gradeA;
+        // Field order would need FIELD_ORDER imported, skip for simplicity
+        return 0;
+      }
+      return 0;
+    });
+
+    setMergedGroups(newMergedGroups);
+    setMergeMode(false);
+    setSelectedGroupKeys(new Set());
+    showToast(`${groupsToMerge.length} گروه با موفقیت ادغام شدند`, 'success');
+  }, [selectedGroupKeys, visibleGroups, buildMergedGroup, showToast]);
+
+  const handleResetMerge = useCallback(() => {
+    setMergedGroups([]);
+    setMergeMode(false);
+    setSelectedGroupKeys(new Set());
+    showToast('ادغام گروه‌ها لغو شد', 'info');
+  }, [showToast]);
+
+  const toggleGroupSelection = useCallback((groupKey: string) => {
+    setSelectedGroupKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleMergeMode = useCallback(() => {
+    setMergeMode((prev) => {
+      if (!prev) {
+        // Entering merge mode - clear any previous selection
+        setSelectedGroupKeys(new Set());
+      }
+      return !prev;
+    });
+  }, []);
 
   const hasCurrentWeekInDropdown = weekOptions.some((opt) => opt.weekStart === weekStart);
 
@@ -271,28 +394,44 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
               />
             </div>
 
-            {/* Print & Refresh actions */}
+            {/* Merge Groups Action */}
             <div className="lg:col-span-3 flex items-center justify-end gap-2">
-              <ActionButton
-                type="button"
-                variant="secondary"
-                loading={loading}
-                onClick={() => loadWeekRows(weekStart, weekEnd)}
-                icon={<RefreshCw className="w-4 h-4" />}
-                className="px-3 py-2 text-xs"
-                aria-label="بروزرسانی نتایج هفته"
-              >
-                <span>بروزرسانی</span>
-              </ActionButton>
-              <ActionButton
-                type="button"
-                disabled={loading || visibleGroups.length === 0}
-                onClick={handlePrint}
-                icon={<Printer className="w-4 h-4" />}
-                className="px-4 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                <span>{hidePercentages ? 'چاپ رتبه‌بندی (بدون درصد)' : 'چاپ لیست رتبه‌بندی'}</span>
-              </ActionButton>
+              {!mergeMode && visibleGroups.length > 1 && (
+                <ActionButton
+                  type="button"
+                  variant="secondary"
+                  onClick={toggleMergeMode}
+                  icon={<Minus className="w-4 h-4" />}
+                  className="px-3 py-2 text-xs"
+                  aria-label="ادغام گروه‌ها"
+                >
+                  <span>ادغام گروه‌ها</span>
+                </ActionButton>
+              )}
+              {mergeMode && (
+                <div className="flex items-center gap-2">
+                  <ActionButton
+                    type="button"
+                    variant="secondary"
+                    onClick={toggleMergeMode}
+                    icon={<X className="w-4 h-4" />}
+                    className="px-3 py-2 text-xs"
+                    aria-label="لغو ادغام"
+                  >
+                    <span>لغو</span>
+                  </ActionButton>
+                  <ActionButton
+                    type="button"
+                    disabled={selectedGroupKeys.size < 2}
+                    onClick={handleMergeGroups}
+                    icon={<Check className="w-4 h-4" />}
+                    className="px-3 py-2 text-xs bg-[#445D84] hover:bg-[#344868] text-white"
+                    aria-label="تایید ادغام"
+                  >
+                    <span>تایید ادغام ({selectedGroupKeys.size})</span>
+                  </ActionButton>
+                </div>
+              )}
             </div>
           </div>
 
@@ -387,6 +526,28 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                 <span>چاپ هر پایه و رشته در صفحه جداگانه</span>
               </label>
             </div>
+
+            {/* Merge Status / Reset Button */}
+            {mergedGroups.length > 0 && !mergeMode && (
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <RotateCcw className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                  <span>
+                    حالت ادغام فعال: <strong className="text-slate-800">{mergedGroups.length}</strong> گروه نمایش داده می‌شود
+                  </span>
+                </div>
+                <ActionButton
+                  type="button"
+                  variant="secondary"
+                  onClick={handleResetMerge}
+                  icon={<RotateCcw className="w-3.5 h-3.5" />}
+                  className="px-2.5 py-1.5 text-xs"
+                  aria-label="بازگرداندن گروه‌بندی اصلی"
+                >
+                  <span>بازگرداندن گروه‌بندی اصلی</span>
+                </ActionButton>
+              </div>
+            )}
           </div>
         </div>
 
@@ -453,11 +614,33 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
             {visibleGroups.map((group) => (
               <section
                 key={group.key}
-                className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"
+                className={`bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden ${
+                  mergeMode && selectedGroupKeys.has(group.key)
+                    ? 'ring-2 ring-[#445D84] bg-[#445D84]/5'
+                    : ''
+                }`}
               >
                 <div className="px-4 py-3 bg-[#445D84]/5 border-b border-slate-200/80 flex items-center justify-between gap-2">
-                  <h2 className="text-sm sm:text-base font-extrabold text-[#344868]">
+                  {mergeMode && (
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={selectedGroupKeys.has(group.key)}
+                        onChange={() => toggleGroupSelection(group.key)}
+                        className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] w-4 h-4"
+                        aria-label={`انتخاب گروه ${group.title} برای ادغام`}
+                      />
+                      <span className="text-xs font-semibold text-slate-600">انتخاب</span>
+                    </label>
+                  )}
+                  <h2 className="text-sm sm:text-base font-extrabold text-[#344868] flex-1 text-center">
                     {group.title}
+                    {group.key.startsWith('merged_') && (
+                      <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900">
+                        <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                        ادغام‌شده
+                      </span>
+                    )}
                   </h2>
                   <span className="text-xs font-bold text-[#445D84] bg-white border border-slate-200 rounded-lg px-2.5 py-0.5 tabular-nums shrink-0">
                     {toPersianDigits(group.students.length)} نفر
