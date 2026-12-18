@@ -394,8 +394,20 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
               />
             </div>
 
-            {/* Merge Groups Action */}
-            <div className="lg:col-span-3 flex items-center justify-end gap-2">
+            {/* Refresh, Merge & Print actions */}
+            <div className="lg:col-span-3 flex flex-wrap items-center justify-end gap-2">
+              <ActionButton
+                type="button"
+                variant="secondary"
+                loading={loading}
+                onClick={() => loadWeekRows(weekStart, weekEnd)}
+                icon={<RefreshCw className="w-4 h-4" />}
+                className="px-3 py-2 text-xs"
+                aria-label="بروزرسانی نتایج هفته"
+              >
+                <span>بروزرسانی</span>
+              </ActionButton>
+
               {!mergeMode && visibleGroups.length > 1 && (
                 <ActionButton
                   type="button"
@@ -432,6 +444,17 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   </ActionButton>
                 </div>
               )}
+
+              <ActionButton
+                type="button"
+                disabled={loading || visibleGroups.length === 0}
+                onClick={handlePrint}
+                icon={<Printer className="w-4 h-4" />}
+                className="px-4 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                aria-label="چاپ لیست رتبه‌بندی"
+              >
+                <span>{hidePercentages ? 'چاپ رتبه‌بندی (بدون درصد)' : 'چاپ لیست رتبه‌بندی'}</span>
+              </ActionButton>
             </div>
           </div>
 
