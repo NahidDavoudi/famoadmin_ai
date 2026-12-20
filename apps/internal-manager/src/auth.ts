@@ -47,7 +47,10 @@ export const APP_CONFIG = {
   ),
 } as const;
 
-export const ALLOWED_ROLES = ['admin', 'internal_manager'] as const;
+// Supporters are admitted to the internal-manager shell, where App.tsx gates
+// every section down to the exam workflow. The global admin app has its own
+// role gate and remains unavailable to supporters.
+export const ALLOWED_ROLES = ['admin', 'internal_manager', 'supporter'] as const;
 
 const isProductionDomain =
   typeof window !== 'undefined' && window.location.hostname.endsWith('famoacademy.ir');

@@ -17,11 +17,11 @@ import {
 } from './daily-session';
 
 describe('Internal Manager role authorization', () => {
-  it('allows only internal_manager and admin roles and denies all others', () => {
+  it('allows supporter into the restricted internal-manager app, but denies teacher/student roles', () => {
     assert.equal(isAllowedRole('internal_manager'), true);
     assert.equal(isAllowedRole('admin'), true);
     assert.equal(isAllowedRole('ADMIN'), true);
-    assert.equal(isAllowedRole('supporter'), false);
+    assert.equal(isAllowedRole('supporter'), true);
     assert.equal(isAllowedRole('teacher'), false);
     assert.equal(isAllowedRole('student'), false);
     assert.equal(isAllowedRole(null), false);

@@ -16,6 +16,7 @@ import {
   MANAGER_APPOINTMENT_TABS,
   MANAGER_EXAM_TABS,
   MANAGER_NAV_ITEMS,
+  getManagerNavItems,
   buildManagerNavigationSearch,
   resolveManagerRouteFromSearch,
 } from '../App';
@@ -53,6 +54,14 @@ test('Internal-manager sidebar has 5 groups, Daily Ops has 2 tabs, and Exams has
     MANAGER_EXAM_TABS.map((tab) => tab.id),
     ['exams', 'exam_entry', 'files']
   );
+});
+
+test('Supporter gets only the internal-manager daily exam board and exam section', () => {
+  assert.deepEqual(
+    getManagerNavItems('supporter').map((item) => item.id),
+    ['today', 'exams']
+  );
+  assert.deepEqual(getManagerNavItems('admin').map((item) => item.id), ['today', 'appointments', 'exams', 'tuition', 'students']);
 });
 
 test('Internal-manager URL route helpers resolve & build tab/section params cleanly', () => {
@@ -288,9 +297,17 @@ test('ExamsPage: standardize button is visible for both admin and internal_manag
       userRole: 'internal_manager',
     })
   );
+  const supporterHtml = renderWithApi(
+    React.createElement(ExamsPage, {
+      showToast: noopToast,
+      onNavigate: () => {},
+      userRole: 'supporter',
+    })
+  );
 
   assert.match(adminHtml, /استانداردسازی داده‌های قبلی/);
   assert.match(managerHtml, /استانداردسازی داده‌های قبلی/);
+  assert.match(supporterHtml, /استانداردسازی داده‌های قبلی/);
 });
 
 test('FilesPage: upload is allowed for both admin and internal_manager', () => {

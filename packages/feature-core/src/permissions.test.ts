@@ -53,9 +53,11 @@ test('RBAC matrix: Tuition permissions (admin vs internal_manager vs supporter v
   assert.equal(canViewTuitionSuggestions('admin'), true);
   assert.equal(canViewTuitionAuditLog('admin'), true);
 
-  // Supporter keeps admin-panel behavior (read + payment + read-only suggestions, no elevated mutations)
-  assert.equal(canAccessTuition('supporter'), true);
-  assert.equal(canViewTuitionSuggestions('supporter'), true);
+  // Supporters are limited to the exam workflow and have no tuition access.
+  assert.equal(canAccessTuition('supporter'), false);
+  assert.equal(canViewTuitionSuggestions('supporter'), false);
+  assert.equal(canRecordTuitionPayment('supporter'), false);
+  assert.equal(canExportTuition('supporter'), false);
   assert.equal(canManageTuitionAdmin('supporter'), false);
   assert.equal(canViewTuitionAuditLog('supporter'), false);
 
@@ -110,10 +112,12 @@ test('RBAC matrix: Exams, Exam Files & Session Templates permissions', () => {
   assert.equal(canDeleteExamFiles('admin'), true);
   assert.equal(canManageSessionTemplates('admin'), true);
 
-  // Supporter cannot standardize, delete whole exams, delete files, or manage session templates
-  assert.equal(canStandardizeExams('supporter'), false);
-  assert.equal(canDeleteExamResults('supporter'), false);
-  assert.equal(canDeleteExamFiles('supporter'), false);
+  // Supporter owns the exam workflow, but does not manage remedial session templates.
+  assert.equal(canEditExamResults('supporter'), true);
+  assert.equal(canStandardizeExams('supporter'), true);
+  assert.equal(canDeleteExamResults('supporter'), true);
+  assert.equal(canUploadExamFiles('supporter'), true);
+  assert.equal(canDeleteExamFiles('supporter'), true);
   assert.equal(canManageSessionTemplates('supporter'), false);
 
   // Teacher can edit exam scores, not standardize, delete whole exams, delete files, or manage session templates

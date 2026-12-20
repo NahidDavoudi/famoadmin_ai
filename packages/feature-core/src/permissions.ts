@@ -32,7 +32,7 @@ function isAdminOrInternalManager(role?: UserRole | string | null): boolean {
 /** View tuition terms, record payment, statement, receipt, export. */
 export function canAccessTuition(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
-  return r === 'admin' || r === 'internal_manager' || r === 'supporter';
+  return r === 'admin' || r === 'internal_manager';
 }
 
 /**
@@ -55,7 +55,7 @@ export function canManageTuitionAdmin(role?: UserRole | string | null): boolean 
  */
 export function canViewTuitionSuggestions(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
-  return r === 'admin' || r === 'internal_manager' || r === 'supporter';
+  return r === 'admin' || r === 'internal_manager';
 }
 
 export function canRecordTuitionPayment(role?: UserRole | string | null): boolean {
@@ -152,12 +152,12 @@ export function canManageParentContacts(role?: UserRole | string | null): boolea
 /** Enter new exam results and edit existing scores. */
 export function canEditExamResults(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
-  return r === 'admin' || r === 'teacher' || r === 'internal_manager';
+  return r === 'admin' || r === 'teacher' || r === 'internal_manager' || r === 'supporter';
 }
 
 /** Standardize legacy exam records — allowed for `admin` and `internal_manager`. */
 export function canStandardizeExams(role?: UserRole | string | null): boolean {
-  return isAdminOrInternalManager(role);
+  return isAdminOrInternalManager(role) || isSupporterRole(role);
 }
 
 /**
@@ -165,7 +165,7 @@ export function canStandardizeExams(role?: UserRole | string | null): boolean {
  * destructive, restricted to `admin` and `internal_manager`.
  */
 export function canDeleteExamResults(role?: UserRole | string | null): boolean {
-  return isAdminOrInternalManager(role);
+  return isAdminOrInternalManager(role) || isSupporterRole(role);
 }
 
 /** Upload exam files — allowed for `admin`, `internal_manager`, and `supporter`. */
@@ -176,7 +176,7 @@ export function canUploadExamFiles(role?: UserRole | string | null): boolean {
 
 /** Delete exam files — allowed for `admin` and `internal_manager`. */
 export function canDeleteExamFiles(role?: UserRole | string | null): boolean {
-  return isAdminOrInternalManager(role);
+  return isAdminOrInternalManager(role) || isSupporterRole(role);
 }
 
 /* ── Session Templates (الگوهای حضور پنجشنبه و جمعه) ─────────────────────── */

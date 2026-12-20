@@ -40,6 +40,7 @@ import {
 } from './auth';
 import { managerFeatureApiAdapter } from './lib/feature-api-adapter';
 import { TodaySessionPage } from './pages/TodaySessionPage';
+import { ExamTodayBoard } from './components/ExamTodayBoard';
 
 export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'tuition' | 'students';
 export type ManagerAppointmentTabId = 'appointments' | 'session_templates';
@@ -58,6 +59,13 @@ export const MANAGER_NAV_ITEMS: readonly SidebarNavItem<ManagerGroupId>[] = [
   { id: 'tuition', label: 'شهریه', icon: Wallet },
   { id: 'students', label: 'دانش‌آموزان', icon: Users },
 ];
+
+export function getManagerNavItems(role?: UserRole | string | null): readonly SidebarNavItem<ManagerGroupId>[] {
+  if (String(role ?? '').trim().toLowerCase() === 'supporter') {
+    return MANAGER_NAV_ITEMS.filter((item) => item.id === 'today' || item.id === 'exams');
+  }
+  return MANAGER_NAV_ITEMS;
+}
 
 export const MANAGER_APPOINTMENT_TABS: readonly PageTabItem<ManagerAppointmentTabId>[] = [
   { id: 'appointments', label: 'نوبت‌دهی هفتگی' },
@@ -179,6 +187,7 @@ export default function App() {
   const [activeExamTab, setActiveExamTab] = useState<ManagerExamTabId>(initialRoute.examTab);
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const effectiveRole = normalizeUserRole(user?.role);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -196,6 +205,7 @@ export default function App() {
 
   const navigateToGroup = useCallback(
     (nextGroup: ManagerGroupId) => {
+      if (effectiveRole === 'supporter' && nextGroup !== 'today' && nextGroup !== 'exams') return;
       setActiveGroup(nextGroup);
       if (nextGroup === 'appointments') {
         syncRouteToUrl(nextGroup, activeAppointmentTab);
@@ -205,7 +215,7 @@ export default function App() {
         syncRouteToUrl(nextGroup);
       }
     },
-    [activeAppointmentTab, activeExamTab, syncRouteToUrl]
+    [activeAppointmentTab, activeExamTab, effectiveRole, syncRouteToUrl]
   );
 
   const handleSelectAppointmentTab = useCallback(
@@ -343,6 +353,12 @@ export default function App() {
 
   const handleExamPageNavigate = useCallback(
     (page: PageId) => {
+      if (
+        effectiveRole === 'supporter' &&
+        page !== 'exam_entry' && page !== 'exams' && page !== 'files'
+      ) {
+        return;
+      }
       if (page === 'exam_entry') {
         setActiveGroup('exams');
         setActiveExamTab('exam_entry');
@@ -371,7 +387,7 @@ export default function App() {
         syncRouteToUrl('appointments', 'session_templates');
       }
     },
-    [syncRouteToUrl]
+    [effectiveRole, syncRouteToUrl]
   );
 
   const isProdHost =
@@ -433,11 +449,16 @@ export default function App() {
   }
 
   const displayName = user?.full_name || user?.username || 'مدیر داخلی';
-  const effectiveRole = normalizeUserRole(user?.role);
   const contentMaxWidthClass =
-    activeGroup === 'today' || (activeGroup === 'exams' && activeExamTab === 'exam_entry')
+    (effectiveRole !== 'supporter' && activeGroup === 'today') ||
+    (activeGroup === 'exams' && activeExamTab === 'exam_entry')
       ? 'max-w-[1440px]'
       : 'max-w-7xl';
+  const visibleGroup: ManagerGroupId =
+    effectiveRole === 'supporter' && activeGroup !== 'today' && activeGroup !== 'exams'
+      ? 'exams'
+      : activeGroup;
+  const visibleNavItems = getManagerNavItems(effectiveRole);
 
   const shortcutsModal = (
     <Modal
@@ -513,8 +534,8 @@ export default function App() {
         panelTitle="پنل مدیر داخلی فامو"
         contentMaxWidthClass={contentMaxWidthClass}
         user={{ name: displayName, roleLabel: user ? getRoleLabel(user.role) : undefined }}
-        navItems={MANAGER_NAV_ITEMS}
-        activeItemId={activeGroup}
+        navItems={visibleNavItems}
+        activeItemId={visibleGroup}
         onNavigate={navigateToGroup}
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
         onLogout={handleLogout}
@@ -523,9 +544,14 @@ export default function App() {
         onDismissToast={dismissToast}
         panelId="internal-manager"
       >
-        {activeGroup === 'today' && <TodaySessionPage showToast={showToast} />}
+        {visibleGroup === 'today' &&
+          (effectiveRole === 'supporter' ? (
+            <ExamTodayBoard showToast={showToast} />
+          ) : (
+            <TodaySessionPage showToast={showToast} />
+          ))}
 
-        {activeGroup === 'appointments' && (
+        {visibleGroup === 'appointments' && (
           <>
             <PageTabs<ManagerAppointmentTabId>
               tabs={MANAGER_APPOINTMENT_TABS}
@@ -548,7 +574,7 @@ export default function App() {
           </>
         )}
 
-        {activeGroup === 'exams' && (
+        {visibleGroup === 'exams' && (
           <>
             <PageTabs<ManagerExamTabId>
               tabs={MANAGER_EXAM_TABS}
@@ -572,11 +598,11 @@ export default function App() {
           </>
         )}
 
-        {activeGroup === 'tuition' && (
+        {visibleGroup === 'tuition' && effectiveRole !== 'supporter' && (
           <TuitionPage showToast={showToast} userRole={effectiveRole} authLoaded={true} />
         )}
 
-        {activeGroup === 'students' && (
+        {visibleGroup === 'students' && effectiveRole !== 'supporter' && (
           <StudentsPage
             showToast={showToast}
             searchInputRef={studentSearchRef}
