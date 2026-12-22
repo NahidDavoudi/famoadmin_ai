@@ -168,6 +168,7 @@ export interface SubjectResult {
   correct: number;
   wrong: number;
   skipped: number;
+  result_source?: 'manual' | 'electronic';
   percentage: number;
   created_at?: string;
 }
