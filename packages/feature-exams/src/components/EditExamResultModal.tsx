@@ -59,6 +59,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
   const [touched, setTouched] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const scoreLocked = exam?.result_source === 'electronic';
 
   useEffect(() => {
     if (isOpen && exam) {
@@ -152,10 +153,17 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
     }
 
     const payload = buildUpdateExamResultPayload(form);
+    const updatePayload = { ...payload };
+    if (scoreLocked) {
+      delete updatePayload.total_q;
+      delete updatePayload.correct;
+      delete updatePayload.wrong;
+      delete updatePayload.skipped;
+    }
 
     setSaving(true);
     try {
-      const res = await API.updateExamResult(exam.id, payload);
+      const res = await API.updateExamResult(exam.id, updatePayload);
       const updatedExam = res.data?.exam;
       if (updatedExam) {
         await onSuccess(updatedExam);
@@ -315,7 +323,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-700">آمار پاسخگویی (عدد صحیح):</span>
-              {canAutoFillSkipped && (
+              {canAutoFillSkipped && !scoreLocked && (
                 <button
                   type="button"
                   onClick={handleAutoFillSkipped}
@@ -327,6 +335,12 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                 </button>
               )}
             </div>
+
+            {scoreLocked && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800" role="status">
+                این نتیجه از پاسخ‌برگ الکترونیک نهایی شده است. اصلاح تعدادها فقط از همان پاسخ‌برگ انجام می‌شود؛ اطلاعات درس و مبحث همچنان قابل ویرایش است.
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
@@ -341,7 +355,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || scoreLocked}
                   value={form.total_q}
                   aria-invalid={Boolean(validation.errors.total_q)}
                   onChange={(e) => handleIntegerChange('total_q', e.target.value)}
@@ -365,7 +379,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || scoreLocked}
                   value={form.correct}
                   aria-invalid={Boolean(validation.errors.correct || validation.errors.balance)}
                   onChange={(e) => handleIntegerChange('correct', e.target.value)}
@@ -390,7 +404,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || scoreLocked}
                   value={form.wrong}
                   aria-invalid={Boolean(validation.errors.wrong || validation.errors.balance)}
                   onChange={(e) => handleIntegerChange('wrong', e.target.value)}
@@ -415,7 +429,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || scoreLocked}
                   value={form.skipped}
                   aria-invalid={Boolean(validation.errors.skipped || validation.errors.balance)}
                   onChange={(e) => handleIntegerChange('skipped', e.target.value)}
