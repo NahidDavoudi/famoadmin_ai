@@ -53,11 +53,11 @@ test('RBAC matrix: Tuition permissions (admin vs internal_manager vs supporter v
   assert.equal(canViewTuitionSuggestions('admin'), true);
   assert.equal(canViewTuitionAuditLog('admin'), true);
 
-  // Supporters are limited to the exam workflow and have no tuition access.
-  assert.equal(canAccessTuition('supporter'), false);
+  // Supporters have read/payment/export tuition access, but no elevated mutations.
+  assert.equal(canAccessTuition('supporter'), true);
   assert.equal(canViewTuitionSuggestions('supporter'), false);
-  assert.equal(canRecordTuitionPayment('supporter'), false);
-  assert.equal(canExportTuition('supporter'), false);
+  assert.equal(canRecordTuitionPayment('supporter'), true);
+  assert.equal(canExportTuition('supporter'), true);
   assert.equal(canManageTuitionAdmin('supporter'), false);
   assert.equal(canViewTuitionAuditLog('supporter'), false);
 
