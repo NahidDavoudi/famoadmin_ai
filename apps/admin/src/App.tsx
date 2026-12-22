@@ -8,6 +8,7 @@ import type { NavGroupId, PageId, UserRole } from './types';
 import { Sidebar } from './components/Sidebar';
 import { PageTabs, type PageTabItem } from './components/PageTabs';
 import { AdminOnlyGuard } from './components/AdminOnlyGuard';
+import { ImpersonationBanner } from './components/ImpersonationBanner';
 import { OverviewPage } from './pages/OverviewPage';
 import { StudentsPage } from './pages/StudentsPage';
 import { CoursesPage } from './pages/CoursesPage';
@@ -63,6 +64,14 @@ export default function App() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [pendingTestimonialsCount, setPendingTestimonialsCount] = useState<number>(0);
+  // Impersonation state
+  const [isImpersonation, setIsImpersonation] = useState(false);
+  const [impersonationMeta, setImpersonationMeta] = useState<{
+    targetId: number;
+    targetRole: string;
+    panel: string;
+    expiresIn: number;
+  } | null>(null);
 
   const studentSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -141,6 +150,41 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  // Handle impersonation exchange fragment on page load
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash;
+    if (hash.startsWith('#/impersonation/exchange')) {
+      const params = new URLSearchParams(hash.slice('#/impersonation/exchange?'.length));
+      const code = params.get('code');
+      if (code) {
+        // Clean the hash immediately
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        // Exchange code for token
+        API.impersonationExchange(code)
+          .then((data) => {
+            API.setImpersonationToken(data.token, {
+              targetId: data.target.id,
+              targetRole: data.target.role,
+              panel: data.target.panel,
+              expiresIn: data.expires_in,
+            });
+            setIsImpersonation(true);
+            setImpersonationMeta({
+              targetId: data.target.id,
+              targetRole: data.target.role,
+              panel: data.target.panel,
+              expiresIn: data.expires_in,
+            });
+            showToast('ورود به حالت ایمپرسونیشن موفق بود', 'success');
+          })
+          .catch((err) => {
+            showToast(err.message || 'تبدیل کد ایمپرسونیشن ناموفق بود', 'error');
+          });
+      }
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     const isProdHost =
@@ -155,9 +199,24 @@ export default function App() {
           setIsAuthenticated(true);
           setUserRole(u?.role ? (u.role.toLowerCase() as UserRole) : null);
           setUsername(u?.full_name || u?.username || 'مدیر سیستم (فامو)');
+          // Handle impersonation state from response
+          if (u.impersonation) {
+            setIsImpersonation(true);
+            setImpersonationMeta({
+              targetId: u.impersonation_target_id ?? 0,
+              targetRole: u.impersonation_target_role ?? '',
+              panel: u.impersonation_panel ?? '',
+              expiresIn: u.token_exp ? Math.max(0, u.token_exp - Math.floor(Date.now() / 1000)) : 0,
+            });
+          } else {
+            setIsImpersonation(false);
+            setImpersonationMeta(null);
+          }
         } else {
           setIsAuthenticated(false);
           setUserRole(null);
+          setIsImpersonation(false);
+          setImpersonationMeta(null);
           if (isProdHost) {
             window.location.href = API.getLoginRedirectUrl();
           }
@@ -167,6 +226,8 @@ export default function App() {
         if (!active) return;
         setIsAuthenticated(false);
         setUserRole(null);
+        setIsImpersonation(false);
+        setImpersonationMeta(null);
         if (isProdHost) {
           window.location.href = API.getLoginRedirectUrl();
         }
@@ -234,6 +295,35 @@ export default function App() {
     await API.logout();
     showToast('از حساب کاربری خارج شدید', 'info');
     window.location.href = API.getLoginRedirectUrl();
+  };
+
+  const handleStartImpersonation = async (targetId: number, targetPanel: string) => {
+    // Only admin users can start impersonation
+    if (userRole !== 'admin') {
+      showToast('فقط مدیران می‌توانند ایمپرسونیشن را آغاز کنند', 'error');
+      return;
+    }
+    try {
+      const data = await API.impersonationStart(targetId, targetPanel);
+      // Navigate to exchange URL (opens in same tab)
+      const exchangeUrl = API.getImpersonationExchangeBase(targetPanel) + data.fragment;
+      window.location.href = exchangeUrl;
+    } catch (err) {
+      showToast(err.message || 'شروع ایمپرسونیشن ناموفق بود', 'error');
+    }
+  };
+
+  const handleExitImpersonation = async () => {
+    try {
+      await API.impersonationExit();
+      API.clearImpersonationToken();
+      setIsImpersonation(false);
+      setImpersonationMeta(null);
+      showToast('از حالت ایمپرسونیشن خارج شدید', 'info');
+      window.location.reload();
+    } catch (err) {
+      showToast('خطا در خروج از ایمپرسونیشن', 'error');
+    }
   };
 
   const visibleGroupTabs = useMemo<PageTabItem<PageId>[]>(() => {
@@ -437,6 +527,12 @@ export default function App() {
             onCloseMobile={() => setIsMobileSidebarOpen(false)}
             onOpenShortcuts={() => setIsShortcutsOpen(true)}
             onLogout={handleLogout}
+            isImpersonation={isImpersonation}
+            impersonationMeta={impersonationMeta}
+            onStartImpersonation={handleStartImpersonation}
+            onExitImpersonation={handleExitImpersonation}
+            showToast={showToast}
+            isAdmin={userRole === 'admin'}
           />
         }
         overlays={shortcutsModal}
@@ -444,6 +540,13 @@ export default function App() {
         onDismissToast={dismissToast}
         panelId="admin"
       >
+        {/* Impersonation Banner */}
+        {isImpersonation && (
+          <ImpersonationBanner
+            onExit={handleExitImpersonation}
+            showToast={showToast}
+          />
+        )}
         <PageTabs
           tabs={visibleGroupTabs}
           active={currentPage}

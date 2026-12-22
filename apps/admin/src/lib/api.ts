@@ -201,6 +201,8 @@ const DEFAULT_API_BASE = 'https://api.famoacademy.ir/api/v1';
 const DEFAULT_MAIN_SITE_URL = 'https://famoacademy.ir';
 const DEFAULT_AUTH_URL = 'https://auth.famoacademy.ir';
 const TOKEN_STORAGE_KEY = 'famo_jwt';
+const IMPERSONATION_TOKEN_KEY = 'famo_imp_token';
+const IMPERSONATION_META_KEY = 'famo_imp_meta';
 
 export function extractErrorMessage(
   error: string | ApiErrorObject | null | undefined,
@@ -278,6 +280,19 @@ class FamoApiClient {
     return `${this.authUrl}/?redirect=${currentUrl}`;
   }
 
+  /** Get the base URL for impersonation exchange for a target panel. */
+  getImpersonationExchangeBase(panel: string): string {
+    const bases: Record<string, string> = {
+      dash: 'https://dash.famoacademy.ir',
+      teacher: 'https://teacher.famoacademy.ir',
+      manager: 'https://manager.famoacademy.ir',
+      admin: 'https://admin.famoacademy.ir',
+      plan: 'https://plan.famoacademy.ir',
+      shelf: 'https://shelf.famoacademy.ir',
+    };
+    return bases[panel] ?? 'https://famoacademy.ir';
+  }
+
   consumeUrlToken(): void {
     if (typeof window === 'undefined') return;
     const urlParams = new URLSearchParams(window.location.search);
@@ -298,19 +313,6 @@ class FamoApiClient {
       h['Authorization'] = `Bearer ${t}`;
     }
     return h;
-  }
-
-  async fetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
-    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
-    const defaultHeaders = this.headers(!isFormData);
-    return window.fetch(`${this.base}${endpoint}`, {
-      ...options,
-      credentials: 'include',
-      headers: {
-        ...defaultHeaders,
-        ...((options.headers as Record<string, string>) || {}),
-      },
-    });
   }
 
   private async requestJson<T>(
@@ -379,6 +381,13 @@ class FamoApiClient {
     full_name?: string | null;
     role: string;
     student_id?: number | null;
+    impersonation?: boolean;
+    impersonation_admin_id?: number | null;
+    impersonation_target_id?: number | null;
+    impersonation_target_role?: string | null;
+    impersonation_scope?: string | null;
+    impersonation_panel?: string | null;
+    token_exp?: number | null;
   } | null> {
     this.consumeUrlToken();
     const res = await this.fetch('/auth/me');
@@ -389,6 +398,13 @@ class FamoApiClient {
       full_name?: string | null;
       role: string;
       student_id?: number | null;
+      impersonation?: boolean;
+      impersonation_admin_id?: number | null;
+      impersonation_target_id?: number | null;
+      impersonation_target_role?: string | null;
+      impersonation_scope?: string | null;
+      impersonation_panel?: string | null;
+      token_exp?: number | null;
     }>;
     if (!json.success || !json.data) return null;
     if (json.data.full_name || json.data.username) {
@@ -810,6 +826,151 @@ class FamoApiClient {
       // ignore network error on logout
     }
     this.setToken(null);
+  }
+
+  // ───────────────────── Impersonation ─────────────────────
+
+  /** Check if currently in impersonation mode (has valid impersonation token in sessionStorage). */
+  isImpersonationMode(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      const token = sessionStorage.getItem(IMPERSONATION_TOKEN_KEY);
+      const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
+      return !!(token && meta);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Get impersonation metadata (target info, expiry). */
+  getImpersonationMeta(): { targetId: number; targetRole: string; panel: string; expiresIn: number } | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
+      return meta ? JSON.parse(meta) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Set impersonation token and metadata in sessionStorage. */
+  setImpersonationToken(token: string, meta: { targetId: number; targetRole: string; panel: string; expiresIn: number }): void {
+    if (typeof window === 'undefined') return;
+    try {
+      sessionStorage.setItem(IMPERSONATION_TOKEN_KEY, token);
+      sessionStorage.setItem(IMPERSONATION_META_KEY, JSON.stringify(meta));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /** Clear impersonation token and metadata from sessionStorage. */
+  clearImpersonationToken(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      sessionStorage.removeItem(IMPERSONATION_TOKEN_KEY);
+      sessionStorage.removeItem(IMPERSONATION_META_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /** Start impersonation: generate one-time code for target user. */
+  async impersonationStart(targetId: number, targetPanel: string): Promise<{
+    code: string;
+    fragment: string;
+    exchangeUrl: string;
+    expiresIn: number;
+    target: { id: number; role: string; name: string; panel: string };
+  }> {
+    const res = await this.fetch('/auth/impersonation/start', {
+      method: 'POST',
+      body: JSON.stringify({ target_id: targetId, target_panel: targetPanel }),
+    });
+    const json = (await res.json()) as ApiEnvelope<{
+      code: string;
+      fragment: string;
+      exchange_url: string;
+      expires_in: number;
+      target: { id: number; role: string; name: string; panel: string };
+    }>;
+    if (!res.ok || json.success === false) {
+      throw new ApiRequestError(extractErrorMessage(json.error, 'شروع ایمپرسونیشن ناموفق بود'), {
+        status: res.status,
+        code: json.error?.code ?? null,
+      });
+    }
+    return json.data;
+  }
+
+  /** Exchange one-time code for impersonation token. */
+  async impersonationExchange(code: string): Promise<{
+    token: string;
+    expiresIn: number;
+    target: { id: number; role: string; panel: string };
+  }> {
+    const res = await this.fetch('/auth/impersonation/exchange', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+    const json = (await res.json()) as ApiEnvelope<{
+      token: string;
+      expires_in: number;
+      target: { id: number; role: string; panel: string };
+      impersonation: boolean;
+    }>;
+    if (!res.ok || json.success === false) {
+      throw new ApiRequestError(extractErrorMessage(json.error, 'تبدیل کد ایمپرسونیشن ناموفق بود'), {
+        status: res.status,
+        code: json.error?.code ?? null,
+      });
+    }
+    return json.data;
+  }
+
+  /** Exit impersonation: revoke the impersonation token. */
+  async impersonationExit(): Promise<void> {
+    try {
+      await this.fetch('/auth/impersonation/exit', { method: 'POST' });
+    } catch {
+      // ignore network error on exit
+    }
+    this.clearImpersonationToken();
+  }
+
+  /** Modified fetch that uses impersonation token when in impersonation mode. */
+  private async fetchWithAuth(endpoint: string, options: RequestInit = {}): Promise<Response> {
+    const isImpersonation = this.isImpersonationMode();
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    const defaultHeaders = this.headers(!isFormData);
+
+    let headers: Record<string, string> = { ...defaultHeaders };
+    let credentials: RequestCredentials = 'include';
+
+    if (isImpersonation) {
+      // Impersonation mode: use Bearer token from sessionStorage, no cookies
+      try {
+        const token = sessionStorage.getItem(IMPERSONATION_TOKEN_KEY);
+        if (token) {
+          headers['Authorization'] = `Bearer ${token}`;
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      // Never send cookies during impersonation
+      credentials = 'omit';
+    } else {
+      // Normal mode: cookie auth (handled by credentials: 'include')
+    }
+
+    return window.fetch(`${this.base}${endpoint}`, {
+      ...options,
+      credentials,
+      headers: {
+        ...headers,
+        ...((options.headers as Record<string, string>) || {}),
+      },
+    });
   }
 
   // Public Catalog & Blog (/api/v1/public/*)
