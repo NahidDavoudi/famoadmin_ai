@@ -73,6 +73,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onStartImpersonation,
   onExitImpersonation,
   showToast,
+  isAdmin = false,
 }) => {
   const visibleNavItems = useMemo<SidebarNavItem<NavGroupId>[]>(() => {
     return getVisibleNavGroups(userRole, authLoaded).map((group) => {
