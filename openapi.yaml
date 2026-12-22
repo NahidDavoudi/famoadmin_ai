@@ -823,6 +823,130 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  # ───────────────────── Impersonation (admin only) ─────────────────────
+  # Read-only "view as another user". The admin session cookie is never touched;
+  # the target panel receives a short-lived read-only token in the response body
+  # and stores it in sessionStorage. A one-time code is passed in the URL fragment.
+  /api/v1/auth/impersonation/start:
+    post:
+      tags: [Auth]
+      summary: Start impersonation and mint a one-time exchange code (admin only)
+      description: >
+        Admin-only (2FA verified) and restricted to ids listed in
+        `ADMIN_IMPERSONATION_USER_IDS`. Validates the target user (must not be an
+        admin and must be active), then stores a single-use code in Redis (TTL 60s)
+        and returns it inside a URL fragment. Fails closed (503) when Redis is
+        unavailable.
+      operationId: authImpersonationStart
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target_id:
+                  type: integer
+                target_panel:
+                  type: string
+                  enum: [dash, teacher, manager, admin, plan, shelf]
+              required: [target_id, target_panel]
+      responses:
+        "200":
+          description: One-time code generated (valid 60 seconds)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: Redis unavailable; impersonation fails closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/auth/impersonation/exchange:
+    post:
+      tags: [Auth]
+      summary: Exchange a one-time code for a 15-minute read-only impersonation token
+      description: >
+        Atomically consumes the single-use code (no auth required) and returns a
+        read-only impersonation JWT in the response body. No `Set-Cookie` is sent.
+        Fails closed (503) when Redis is unavailable.
+      operationId: authImpersonationExchange
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+              required: [code]
+      responses:
+        "200":
+          description: Impersonation token issued (read-only, 15 minutes)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "404":
+          description: Code not found, expired, or already used
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          description: Redis unavailable; impersonation fails closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/auth/impersonation/exit:
+    post:
+      tags: [Auth]
+      summary: Exit impersonation and revoke the impersonation token
+      description: >
+        Blacklists the presented impersonation token's `jti` in Redis. Only accepts
+        an impersonation token in the `Authorization: Bearer` header and never
+        modifies the admin session cookie.
+      operationId: authImpersonationExit
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Impersonation ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The presented token is not an impersonation session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   # ───────────────────── Telegram Login ─────────────────────
   # Public endpoints (no JWT, no bot service key). The Telegram flow only BINDS
   # an identity; it never grants a site session from `verify`. Tickets travel in

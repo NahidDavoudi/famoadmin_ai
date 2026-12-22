@@ -879,8 +879,8 @@ class FamoApiClient {
   async impersonationStart(targetId: number, targetPanel: string): Promise<{
     code: string;
     fragment: string;
-    exchangeUrl: string;
-    expiresIn: number;
+    exchange_url: string;
+    expires_in: number;
     target: { id: number; role: string; name: string; panel: string };
   }> {
     const res = await this.fetch('/auth/impersonation/start', {
@@ -895,9 +895,11 @@ class FamoApiClient {
       target: { id: number; role: string; name: string; panel: string };
     }>;
     if (!res.ok || json.success === false) {
+      const code =
+        json.error && typeof json.error === 'object' ? json.error.code ?? null : null;
       throw new ApiRequestError(extractErrorMessage(json.error, 'شروع ایمپرسونیشن ناموفق بود'), {
         status: res.status,
-        code: json.error?.code ?? null,
+        code,
       });
     }
     return json.data;
@@ -906,7 +908,7 @@ class FamoApiClient {
   /** Exchange one-time code for impersonation token. */
   async impersonationExchange(code: string): Promise<{
     token: string;
-    expiresIn: number;
+    expires_in: number;
     target: { id: number; role: string; panel: string };
   }> {
     const res = await this.fetch('/auth/impersonation/exchange', {
@@ -920,9 +922,11 @@ class FamoApiClient {
       impersonation: boolean;
     }>;
     if (!res.ok || json.success === false) {
+      const errCode =
+        json.error && typeof json.error === 'object' ? json.error.code ?? null : null;
       throw new ApiRequestError(extractErrorMessage(json.error, 'تبدیل کد ایمپرسونیشن ناموفق بود'), {
         status: res.status,
-        code: json.error?.code ?? null,
+        code: errCode,
       });
     }
     return json.data;
@@ -938,8 +942,8 @@ class FamoApiClient {
     this.clearImpersonationToken();
   }
 
-  /** Modified fetch that uses impersonation token when in impersonation mode. */
-  private async fetchWithAuth(endpoint: string, options: RequestInit = {}): Promise<Response> {
+  /** Fetch wrapper that switches to the impersonation Bearer token (no cookies) when active. */
+  async fetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
     const isImpersonation = this.isImpersonationMode();
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const defaultHeaders = this.headers(!isFormData);
