@@ -49,6 +49,11 @@ export interface FamoApiClientConfig {
    * Optional custom fetch implementation (useful for unit tests).
    */
   fetch?: FetchLike;
+  /**
+   * Optional callback when impersonation session ends (401/expired).
+   * Use to clear UI state and show "session ended" page.
+   */
+  onImpersonationEnded?: () => void;
 }
 
 export interface InternalRequestConfig extends RequestOptions {
@@ -122,14 +127,19 @@ function sanitizeExtraHeaders(extra?: Record<string, string>): Record<string, st
   return clean;
 }
 
+const IMPERSONATION_TOKEN_KEY = 'famo_imp_token';
+const IMPERSONATION_META_KEY = 'famo_imp_meta';
+
 export class FamoHttpCore {
   public readonly baseUrl: string;
   public readonly authUrl: string;
   private readonly redirectOn401: boolean;
   private readonly onUnauthorized?: (error: ApiError, redirectUrl: string) => void;
   private readonly onForbidden?: (error: ApiError) => void;
+  private readonly onImpersonationEnded?: () => void;
   private readonly fetchImpl: FetchLike;
   private hasRedirectedOn401 = false;
+  private impersonationMode = false;
 
   constructor(config: FamoApiClientConfig = {}) {
     this.baseUrl = normalizeBaseOrigin(config.baseUrl ?? DEFAULT_API_BASE_URL);
@@ -137,6 +147,7 @@ export class FamoHttpCore {
     this.redirectOn401 = config.redirectOn401 ?? true;
     this.onUnauthorized = config.onUnauthorized;
     this.onForbidden = config.onForbidden;
+    this.onImpersonationEnded = config.onImpersonationEnded;
     this.fetchImpl = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   }
 
@@ -148,6 +159,53 @@ export class FamoHttpCore {
     return buildAuthRedirectUrl(this.authUrl, targetUrl);
   }
 
+  /** Check if currently in impersonation mode (has valid impersonation token in sessionStorage). */
+  public isImpersonationMode(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      const token = sessionStorage.getItem(IMPERSONATION_TOKEN_KEY);
+      const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
+      return !!(token && meta);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Set impersonation token and metadata in sessionStorage. */
+  public setImpersonationToken(token: string, meta: { targetId: number; targetRole: string; panel: string; expiresIn: number }): void {
+    if (typeof window === 'undefined') return;
+    try {
+      sessionStorage.setItem(IMPERSONATION_TOKEN_KEY, token);
+      sessionStorage.setItem(IMPERSONATION_META_KEY, JSON.stringify(meta));
+      this.impersonationMode = true;
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /** Clear impersonation token and metadata from sessionStorage. */
+  public clearImpersonationToken(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      sessionStorage.removeItem(IMPERSONATION_TOKEN_KEY);
+      sessionStorage.removeItem(IMPERSONATION_META_KEY);
+      this.impersonationMode = false;
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  /** Get current impersonation metadata (target info, expiry). */
+  public getImpersonationMeta(): { targetId: number; targetRole: string; panel: string; expiresIn: number } | null {
+    if (typeof window === 'undefined') return null;
+    try {
+      const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
+      return meta ? JSON.parse(meta) : null;
+    } catch {
+      return null;
+    }
+  }
+
   public async request<TData>(config: InternalRequestConfig): Promise<ApiResult<TData>> {
     const normalizedPath = config.path.startsWith('/') ? config.path : `/${config.path}`;
     const url = `${this.baseUrl}${normalizedPath}${buildQueryString(config.query)}`;
@@ -155,11 +213,28 @@ export class FamoHttpCore {
     const isFormData =
       typeof FormData !== 'undefined' && config.body instanceof FormData;
 
+    // Determine if we're in impersonation mode
+    const inImpersonation = this.impersonationMode || this.isImpersonationMode();
+
     const headers: Record<string, string> = {
       ...sanitizeExtraHeaders(config.headers),
       Accept: config.responseType === 'blob' ? '*/*' : 'application/json',
-      'X-Auth-Mode': 'cookie',
     };
+
+    let credentials: RequestCredentials = 'include';
+
+    if (inImpersonation) {
+      // Impersonation mode: use Bearer token from sessionStorage, no cookies
+      const token = typeof window !== 'undefined' ? sessionStorage.getItem(IMPERSONATION_TOKEN_KEY) : null;
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      // Never send cookies during impersonation
+      credentials = 'omit';
+    } else {
+      // Normal mode: cookie auth
+      headers['X-Auth-Mode'] = 'cookie';
+    }
 
     let serializedBody: BodyInit | undefined;
     if (config.body !== undefined) {
@@ -175,7 +250,7 @@ export class FamoHttpCore {
     try {
       response = await this.fetchImpl(url, {
         method: config.method,
-        credentials: 'include',
+        credentials,
         headers,
         body: serializedBody,
         signal: config.signal,
@@ -257,6 +332,16 @@ export class FamoHttpCore {
       if (response.status === 403 && this.onForbidden) {
         // HTTP 403 is strictly authorization-denied; never redirect to auth portal.
         this.onForbidden(apiError);
+      }
+
+      // During impersonation: never redirect to login on 401; treat as session ended
+      if (
+        inImpersonation &&
+        response.status === 401
+      ) {
+        this.clearImpersonationToken();
+        this.onImpersonationEnded?.();
+        throw apiError;
       }
 
       if (

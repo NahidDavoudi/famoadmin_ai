@@ -133,6 +133,17 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
           skipAuthRedirect: true,
           ...options,
         }),
+
+      // Impersonation
+      impersonationStart: (body: { target_id: number; target_panel: string }, options?: RequestOptions) =>
+        post<OpData<'authImpersonationStart'>>('/api/v1/auth/impersonation/start', body, options),
+      impersonationExchange: (body: { code: string }, options?: RequestOptions) =>
+        post<OpData<'authImpersonationExchange'>>('/api/v1/auth/impersonation/exchange', body, {
+          skipAuthRedirect: true,
+          ...options,
+        }),
+      impersonationExit: (options?: RequestOptions) =>
+        post<OpData<'authImpersonationExit'>>('/api/v1/auth/impersonation/exit', undefined, options),
     },
 
     // ───────────────────── Public ─────────────────────
@@ -1140,6 +1151,19 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
         post<OpData<'teacherQrCheckin'>>('/api/v1/checkin', body, options),
       list: (query?: OpQuery<'listTeacherCheckins'>, options?: RequestOptions) =>
         get<OpData<'listTeacherCheckins'>>('/api/v1/checkins', asQuery(query), options),
+    },
+
+    // ───────────────────── Impersonation Helpers ─────────────────────
+    impersonation: {
+      /** Check if currently in impersonation mode. */
+      isActive: () => core.isImpersonationMode(),
+      /** Get impersonation metadata (target info, expiry). */
+      getMeta: () => core.getImpersonationMeta(),
+      /** Set impersonation token and metadata after successful exchange. */
+      setToken: (token: string, meta: { targetId: number; targetRole: string; panel: string; expiresIn: number }) =>
+        core.setImpersonationToken(token, meta),
+      /** Clear impersonation token and metadata (on exit or expiry). */
+      clearToken: () => core.clearImpersonationToken(),
     },
   };
 }
