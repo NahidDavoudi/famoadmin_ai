@@ -32,7 +32,7 @@ function isAdminOrInternalManager(role?: UserRole | string | null): boolean {
 /** View tuition terms, record payment, statement, receipt, export. */
 export function canAccessTuition(role?: UserRole | string | null): boolean {
   const r = normalizeRole(role);
-  return r === 'admin' || r === 'internal_manager';
+  return r === 'admin' || r === 'internal_manager' || r === 'supporter';
 }
 
 /**
