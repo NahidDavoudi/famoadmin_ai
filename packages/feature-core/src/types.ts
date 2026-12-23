@@ -169,6 +169,7 @@ export interface SubjectResult {
   wrong: number;
   skipped: number;
   percentage: number;
+  result_source?: 'manual' | 'electronic';
   created_at?: string;
 }
 
@@ -188,6 +189,7 @@ export interface ExamListItem {
   wrong: number;
   skipped: number;
   percentage: number;
+  result_source?: 'manual' | 'electronic';
   student_name?: string;
   grade?: number | null;
   field?: AcademicField | string | null;

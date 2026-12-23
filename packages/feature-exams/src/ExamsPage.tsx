@@ -758,6 +758,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
         wrong: sub.wrong,
         skipped: sub.skipped,
         percentage: sub.percentage,
+        result_source: sub.result_source,
         student_name: details.student.name,
         grade: details.student.grade,
         field: details.student.field,

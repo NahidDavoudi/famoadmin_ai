@@ -143,6 +143,9 @@ export function normalizeExamSubject(sub: Partial<SubjectResult> | null | undefi
     wrong,
     skipped,
     percentage,
+    ...(sub?.result_source === 'electronic' || sub?.result_source === 'manual'
+      ? { result_source: sub.result_source }
+      : {}),
   };
 }
 
@@ -756,6 +759,7 @@ export interface ExamEditFormInput {
   wrong: string | number;
   skipped: string | number;
   student_id?: string | number | null;
+  result_source?: 'manual' | 'electronic';
 }
 
 export type ExamEditFieldName =
@@ -860,17 +864,23 @@ export function validateExamEditForm(input: ExamEditFormInput): {
  * converts Persian/Arabic digits to integers, and maps empty `chapter` to `null`.
  */
 export function buildUpdateExamResultPayload(
-  input: ExamEditFormInput
+  input: ExamEditFormInput,
+  options?: { omitScoreFields?: boolean }
 ): UpdateExamResultRequest {
   const chapterTrimmed = safeTrim(input.chapter);
+  const omitScores = Boolean(options?.omitScoreFields) || input.result_source === 'electronic';
   const payload: UpdateExamResultRequest = {
     exam_date: safeTrim(input.exam_date),
     subject: safeTrim(input.subject),
     chapter: chapterTrimmed !== '' ? chapterTrimmed : null,
-    total_q: parseStrictInteger(input.total_q) ?? 1,
-    correct: parseStrictInteger(input.correct) ?? 0,
-    wrong: parseStrictInteger(input.wrong) ?? 0,
-    skipped: parseStrictInteger(input.skipped) ?? 0,
+    ...(omitScores
+      ? {}
+      : {
+          total_q: parseStrictInteger(input.total_q) ?? 1,
+          correct: parseStrictInteger(input.correct) ?? 0,
+          wrong: parseStrictInteger(input.wrong) ?? 0,
+          skipped: parseStrictInteger(input.skipped) ?? 0,
+        }),
   };
 
   if (input.subject_id !== undefined) {
@@ -932,6 +942,9 @@ export function normalizeExamListItem(
     wrong: safeNumber(r.wrong),
     skipped: safeNumber(r.skipped),
     percentage: safeNumber(r.percentage),
+    ...(r.result_source === 'electronic' || r.result_source === 'manual'
+      ? { result_source: r.result_source }
+      : {}),
     student_name: safeTrim(r.student_name) || undefined,
     grade: r.grade !== undefined && r.grade !== null ? safeNumber(r.grade) : null,
     field: safeTrim(r.field) || null,

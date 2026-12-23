@@ -9,6 +9,7 @@ import {
   Calendar,
   User,
   Wand2,
+  Lock,
 } from 'lucide-react';
 import { formatJalaliLong, toPersianDigits } from '@famo/ui';
 import {
@@ -73,6 +74,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
         wrong: String(exam.wrong ?? 0),
         skipped: String(exam.skipped ?? 0),
         student_id: exam.student_id,
+        result_source: exam.result_source,
       });
       setTopicLabels(
         exam.chapter
@@ -88,6 +90,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
     }
   }, [isOpen, exam]);
 
+  const isElectronicLocked = exam?.result_source === 'electronic';
   const validation = useMemo(() => validateExamEditForm(form), [form]);
   const remainingInfo = useMemo(
     () => computeRemainingQuestions(form.total_q, form.correct, form.wrong, form.skipped),
@@ -151,7 +154,9 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
       return;
     }
 
-    const payload = buildUpdateExamResultPayload(form);
+    const payload = buildUpdateExamResultPayload(form, {
+      omitScoreFields: isElectronicLocked,
+    });
 
     setSaving(true);
     try {
@@ -315,7 +320,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-700">آمار پاسخگویی (عدد صحیح):</span>
-              {canAutoFillSkipped && (
+              {!isElectronicLocked && canAutoFillSkipped && (
                 <button
                   type="button"
                   onClick={handleAutoFillSkipped}
@@ -327,6 +332,18 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                 </button>
               )}
             </div>
+
+            {isElectronicLocked && (
+              <div
+                data-testid="electronic-score-lock-notice"
+                className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 flex items-start gap-2 text-xs text-amber-950"
+              >
+                <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" aria-hidden="true" />
+                <span>
+                  تعدادهای این نتیجه از پاسخ‌برگ الکترونیک نهایی شده‌اند و به‌صورت دستی قفل هستند؛ برای تغییر نمره از پاسخ‌برگ همان شلف اقدام کنید (تاریخ، درس و مبحث همچنان قابل ویرایش است).
+                </span>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
@@ -341,13 +358,13 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || isElectronicLocked}
                   value={form.total_q}
                   aria-invalid={Boolean(validation.errors.total_q)}
                   onChange={(e) => handleIntegerChange('total_q', e.target.value)}
                   className={getFieldClass(
                     Boolean(validation.errors.total_q),
-                    'py-2.5 text-center font-bold tabular-nums'
+                    `py-2.5 text-center font-bold tabular-nums${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`
                   )}
                 />
                 <FieldError message={validation.errors.total_q} />
@@ -365,14 +382,14 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || isElectronicLocked}
                   value={form.correct}
                   aria-invalid={Boolean(validation.errors.correct || validation.errors.balance)}
                   onChange={(e) => handleIntegerChange('correct', e.target.value)}
                   className={
                     validation.errors.correct || validation.errors.balance
-                      ? getFieldClass(true, 'py-2.5 text-center font-bold tabular-nums')
-                      : 'w-full px-3.5 py-2.5 border-2 border-emerald-200 bg-emerald-50/40 text-emerald-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-emerald-500'
+                      ? getFieldClass(true, `py-2.5 text-center font-bold tabular-nums${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`)
+                      : `w-full px-3.5 py-2.5 border-2 border-emerald-200 bg-emerald-50/40 text-emerald-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-emerald-500${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`
                   }
                 />
                 <FieldError message={validation.errors.correct} />
@@ -390,14 +407,14 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || isElectronicLocked}
                   value={form.wrong}
                   aria-invalid={Boolean(validation.errors.wrong || validation.errors.balance)}
                   onChange={(e) => handleIntegerChange('wrong', e.target.value)}
                   className={
                     validation.errors.wrong || validation.errors.balance
-                      ? getFieldClass(true, 'py-2.5 text-center font-bold tabular-nums')
-                      : 'w-full px-3.5 py-2.5 border-2 border-red-200 bg-red-50/40 text-red-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-red-500'
+                      ? getFieldClass(true, `py-2.5 text-center font-bold tabular-nums${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`)
+                      : `w-full px-3.5 py-2.5 border-2 border-red-200 bg-red-50/40 text-red-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-red-500${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`
                   }
                 />
                 <FieldError message={validation.errors.wrong} />
@@ -415,14 +432,14 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="text"
                   inputMode="numeric"
                   dir="ltr"
-                  disabled={saving}
+                  disabled={saving || isElectronicLocked}
                   value={form.skipped}
                   aria-invalid={Boolean(validation.errors.skipped || validation.errors.balance)}
                   onChange={(e) => handleIntegerChange('skipped', e.target.value)}
                   className={
                     validation.errors.skipped || validation.errors.balance
-                      ? getFieldClass(true, 'py-2.5 text-center font-bold tabular-nums')
-                      : 'w-full px-3.5 py-2.5 border-2 border-slate-200 bg-white text-slate-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-[#445D84]'
+                      ? getFieldClass(true, `py-2.5 text-center font-bold tabular-nums${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`)
+                      : `w-full px-3.5 py-2.5 border-2 border-slate-200 bg-white text-slate-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-[#445D84]${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`
                   }
                 />
                 <FieldError message={validation.errors.skipped} />
