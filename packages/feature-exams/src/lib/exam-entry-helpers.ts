@@ -32,6 +32,56 @@ export function getNextExamEntryFocusTarget(
   return { type: 'submit' };
 }
 
+export const DEFAULT_QUICK_MERGE_INCLUDE_TOPICS = true;
+
+export interface QuickMergeMenuState {
+  rowId: string | null;
+  includeSecondaryTopics: boolean;
+}
+
+/** Returns the default closed state for the row quick-merge popover. */
+export function createInitialQuickMergeState(): QuickMergeMenuState {
+  return {
+    rowId: null,
+    includeSecondaryTopics: DEFAULT_QUICK_MERGE_INCLUDE_TOPICS,
+  };
+}
+
+/** Opens the quick-merge popover for a row with topic inclusion reset to checked. */
+export function openQuickMergeMenu(rowId: string): QuickMergeMenuState {
+  return {
+    rowId,
+    includeSecondaryTopics: DEFAULT_QUICK_MERGE_INCLUDE_TOPICS,
+  };
+}
+
+/** Closes the quick-merge popover and resets topic inclusion to its checked default. */
+export function closeQuickMergeMenu(): QuickMergeMenuState {
+  return {
+    rowId: null,
+    includeSecondaryTopics: DEFAULT_QUICK_MERGE_INCLUDE_TOPICS,
+  };
+}
+
+/** Toggles the quick-merge popover for a row, always resetting topic inclusion on switch or close. */
+export function toggleQuickMergeMenu(
+  state: QuickMergeMenuState,
+  rowId: string
+): QuickMergeMenuState {
+  return state.rowId === rowId ? closeQuickMergeMenu() : openQuickMergeMenu(rowId);
+}
+
+/** Updates whether the active quick-merge operation copies source row topics to the target row. */
+export function setQuickMergeIncludeTopicsState(
+  state: QuickMergeMenuState,
+  includeSecondaryTopics: boolean
+): QuickMergeMenuState {
+  return {
+    ...state,
+    includeSecondaryTopics,
+  };
+}
+
 export interface SingleRowMergeResult {
   rows: SubjectDraft[];
   merged: boolean;

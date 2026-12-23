@@ -10,6 +10,7 @@ export { ExamStandardizeModal } from './components/ExamStandardizeModal';
 export { WeeklyRankingView } from './components/WeeklyRankingView';
 export { CurriculumSubjectPicker } from './components/CurriculumSubjectPicker';
 export { PrintableTopicSummary } from './components/PrintableTopicSummary';
+export { QuickMergePopover, type QuickMergePopoverProps } from './components/QuickMergePopover';
 export {
   RadialGauge,
   StudentExamTrendChart,

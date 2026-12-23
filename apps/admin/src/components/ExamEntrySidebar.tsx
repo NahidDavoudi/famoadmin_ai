@@ -333,11 +333,11 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                             <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
                               <span
                                 className={`font-medium ${
-                                  shelf.effective_question_count === null ? 'text-amber-700' : 'text-slate-600'
+                                  (shelf.effective_question_count ?? null) === null ? 'text-amber-700' : 'text-slate-600'
                                 }`}
                               >
-                                {shelf.effective_question_count !== null
-                                  ? `${toPersianDigits(shelf.effective_question_count)} سوال`
+                                {(shelf.effective_question_count ?? null) !== null
+                                  ? `${toPersianDigits(shelf.effective_question_count as number)} سوال`
                                   : 'در حال همگام‌سازی'}
                               </span>
                               {shelf.account && (

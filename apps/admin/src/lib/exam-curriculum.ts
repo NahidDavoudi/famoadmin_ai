@@ -91,6 +91,13 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
     src.question_count ?? src.questions_count ?? src.total_questions ?? src.count ?? src.record_count,
     0
   );
+  const rawEffective = src.effective_question_count;
+  const effectiveQuestionCount =
+    rawEffective === null || rawEffective === undefined || rawEffective === ''
+      ? null
+      : Number.isFinite(Number(rawEffective))
+        ? Math.max(0, Math.floor(Number(rawEffective)))
+        : null;
   const rawActive = src.is_active ?? src.active;
   const isActive =
     rawActive === undefined || rawActive === null
@@ -116,6 +123,7 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
     title,
     color: safeTrim(src.color) || null,
     question_count: Math.max(0, questionCount),
+    effective_question_count: effectiveQuestionCount,
     is_active: isActive,
     is_assigned: isAssigned,
     missing_since: safeTrim(src.missing_since) || null,

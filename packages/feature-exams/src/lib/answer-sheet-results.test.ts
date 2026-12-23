@@ -14,7 +14,12 @@ import {
   rowsContainAnswerSheetImport,
   rowsHaveEnteredScores,
 } from './answer-sheet-results';
-import { mergeSingleRowIntoTarget } from './exam-entry-helpers';
+import {
+  mergeSingleRowIntoTarget,
+  openQuickMergeMenu,
+  setQuickMergeIncludeTopicsState,
+  toggleQuickMergeMenu,
+} from './exam-entry-helpers';
 
 function graded(overrides: Partial<ExamAnswerSheetGradedSubject> = {}): ExamAnswerSheetGradedSubject {
   return {
@@ -161,6 +166,58 @@ test('merging two answered split rows sums counts and percentage inputs', () => 
   assert.equal(merged.merged_sources?.length, 1);
   assert.equal(merged.merged_sources?.[0].lesson, 'مطالعات اجتماعی');
   assert.equal(merged.merged_sources?.[0].count, 3);
+});
+
+test('quick-merge defaults to copying source topics into destination and resets after unchecking', () => {
+  const rows = answerSheetSubjectsToDraftRows(
+    [
+      graded(),
+      graded({
+        chapter: 'درس ۶: قوه قضائیه',
+        total_q: 3,
+        correct: 3,
+        wrong: 0,
+        skipped: 0,
+        exam_session_topic_id: 92,
+        topic_ids: [4102],
+      }),
+      graded({
+        chapter: 'درس ۷: حقوق شهروندی',
+        total_q: 2,
+        correct: 1,
+        wrong: 1,
+        skipped: 0,
+        exam_session_topic_id: 93,
+        topic_ids: [4103],
+      }),
+    ],
+    [
+      topic(),
+      topic({ id: 92, topic: 'درس ۶: قوه قضائیه', topic_ids: [4102] }),
+      topic({ id: 93, topic: 'درس ۷: حقوق شهروندی', topic_ids: [4103] }),
+    ]
+  );
+
+  // First merge opens with source topics checked by default.
+  let menuState = openQuickMergeMenu(rows[1].id);
+  assert.equal(menuState.includeSecondaryTopics, true);
+
+  const firstMerge = mergeSingleRowIntoTarget(
+    rows,
+    rows[1].id,
+    rows[0].id,
+    menuState.includeSecondaryTopics
+  );
+  assert.equal(firstMerge.merged, true);
+  assert.deepEqual(firstMerge.rows[0].topic_ids, [4101, 4102]);
+  assert.equal(firstMerge.rows[0].chapter, 'درس ۴: وظایف دولت | درس ۶: قوه قضائیه');
+
+  // If the admin unchecks the box for one merge, starting the next merge resets it to checked.
+  menuState = setQuickMergeIncludeTopicsState(menuState, false);
+  assert.equal(menuState.includeSecondaryTopics, false);
+  menuState = toggleQuickMergeMenu(menuState, firstMerge.rows[1].id);
+  assert.equal(menuState.rowId, firstMerge.rows[1].id);
+  assert.equal(menuState.includeSecondaryTopics, true);
 });
 
 function sheetQuestion(

@@ -36,16 +36,19 @@ test('normalizeLernitoShelf normalizes flat and nested student assignment respon
   assert.equal(flat.id, 42);
   assert.equal(flat.title, 'آزمون هفته اول زیست');
   assert.equal(flat.question_count, 35);
+  assert.equal(flat.effective_question_count, null);
   assert.equal(flat.is_assigned, true);
 
   const nested = normalizeLernitoShelf({
     shelf_id: 77,
     assigned_at: '2026-11-28T10:00:00Z',
+    effective_question_count: 68,
     shelf: { id: 77, name: 'شلف جامع تجربی', questions_count: 60 },
   });
   assert.equal(nested.id, 77);
   assert.equal(nested.title, 'شلف جامع تجربی');
   assert.equal(nested.question_count, 60);
+  assert.equal(nested.effective_question_count, 68);
   assert.equal(nested.is_assigned, true);
 
   const liveShape = normalizeLernitoShelf({

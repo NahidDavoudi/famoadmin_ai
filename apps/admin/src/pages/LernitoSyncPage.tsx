@@ -102,6 +102,7 @@ interface ShelfContentData {
     warning_code?: string | null;
   }>;
   question_count?: number;
+  effective_question_count?: number | null;
   answer_key_count?: number;
   missing_count?: number;
   questions_ready_at?: string | null;
@@ -560,7 +561,7 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
                     <td className="py-2 font-medium text-slate-700">{shelf.title}</td>
                     <td className="py-2">{shelf.account || '—'}</td>
                     <td className="py-2">
-                      {shelf.effective_question_count !== null
+                      {(shelf.effective_question_count ?? null) !== null
                         ? toPersianDigits(String(shelf.effective_question_count))
                         : <span className="text-amber-600">در حال همگام‌سازی</span>}
                     </td>
@@ -627,7 +628,7 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant="neutral">
-                  {content.effective_question_count !== null
+                  {(content.effective_question_count ?? null) !== null
                     ? `سوال موثر: ${toPersianDigits(String(content.effective_question_count))}`
                     : 'سوال موثر: در حال همگام‌سازی'}
                 </Badge>

@@ -56,10 +56,16 @@ import {
 } from './lib/answer-sheet-results';
 import {
   buildSubmittedExamSummary,
+  closeQuickMergeMenu,
+  createInitialQuickMergeState,
+  DEFAULT_QUICK_MERGE_INCLUDE_TOPICS,
   getNextExamEntryFocusTarget,
   mergeSingleRowIntoTarget,
   prependSessionSubmission,
+  setQuickMergeIncludeTopicsState,
+  toggleQuickMergeMenu,
   type ExamEntryFocusField,
+  type QuickMergeMenuState,
   type SessionSubmittedExam,
 } from './lib/exam-entry-helpers';
 import {
@@ -86,6 +92,7 @@ import {
   type ExamEntrySidebarTab,
 } from './components/ExamEntrySidebar';
 import { ExamReportCardPrintSheet } from './components/ExamReportCardPrintSheet';
+import { QuickMergePopover } from './components/QuickMergePopover';
 
 export interface ExamEntryPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -169,8 +176,9 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const [rows, setRows] = useState<SubjectDraft[]>(() => [createEmptyRow()]);
   const [draggingRowId, setDraggingRowId] = useState<string | null>(null);
   const [dragOverRowId, setDragOverRowId] = useState<string | null>(null);
-  const [quickMergeRowId, setQuickMergeRowId] = useState<string | null>(null);
-  const [quickMergeIncludeTopics, setQuickMergeIncludeTopics] = useState(false);
+  const [quickMergeState, setQuickMergeState] = useState<QuickMergeMenuState>(
+    createInitialQuickMergeState
+  );
   const [lastMergeUndo, setLastMergeUndo] = useState<MergeUndoSnapshot | null>(null);
 
   const [studentError, setStudentError] = useState<string | undefined>(undefined);
@@ -223,6 +231,14 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       .catch(() => showToast('خطا در بارگذاری لیست دانش‌آموزان', 'error'));
   }, [showToast]);
 
+  const closeQuickMergeIfOpen = useCallback(() => {
+    setQuickMergeState((prev) =>
+      prev.rowId === null && prev.includeSecondaryTopics === DEFAULT_QUICK_MERGE_INCLUDE_TOPICS
+        ? prev
+        : closeQuickMergeMenu()
+    );
+  }, []);
+
   // Outside click handlers for student autocomplete & quick-merge popover
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -231,13 +247,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         setShowSuggestions(false);
       }
       if (quickMergePopoverRef.current && !quickMergePopoverRef.current.contains(target)) {
-        setQuickMergeRowId(null);
+        closeQuickMergeIfOpen();
       }
     };
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setShowSuggestions(false);
-        setQuickMergeRowId(null);
+        closeQuickMergeIfOpen();
         setMobileSidebarOpen(false);
       }
     };
@@ -247,7 +263,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, []);
+  }, [closeQuickMergeIfOpen]);
 
   const handleToggleSidebarCollapsed = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -386,7 +402,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setTopicsDirty(false);
       setRowErrors({});
       setLastMergeUndo(null);
-      setQuickMergeRowId(null);
+      setQuickMergeState(closeQuickMergeMenu());
       setAnswerSheetImport(null);
       setPendingAnswerSheetTransfer(null);
 
@@ -433,8 +449,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setRows(draftRows);
       setRowErrors({});
       setLastMergeUndo(null);
-      setQuickMergeRowId(null);
-      setQuickMergeIncludeTopics(false);
+      setQuickMergeState(closeQuickMergeMenu());
       setDraggingRowId(null);
       setDragOverRowId(null);
       setTopicsDirty(false);
@@ -651,6 +666,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           prev ? { ...prev, ...res.data, topics: recalculatedTopics } : res.data
         );
         setLastMergeUndo(null);
+        setQuickMergeState(closeQuickMergeMenu());
         showToast(
           'پیشنهادهای خودکار شلف بازمحاسبه شد و ردیف‌های ویرایش‌شده دستی حفظ شدند.',
           'success'
@@ -710,7 +726,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
   const removeSubjectRow = (id: string) => {
     setRows((prev) => (prev.length > 1 ? prev.filter((r) => r.id !== id) : [createEmptyRow()]));
-    if (quickMergeRowId === id) setQuickMergeRowId(null);
+    setQuickMergeState((prev) => (prev.rowId === id ? closeQuickMergeMenu() : prev));
     markSessionTopicsDirty();
     setRowErrors((prev) => {
       const next = { ...prev };
@@ -736,8 +752,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         summary,
       });
       setRows(result.rows);
-      setQuickMergeRowId(null);
-      setQuickMergeIncludeTopics(false);
+      setQuickMergeState(closeQuickMergeMenu());
       setDraggingRowId(null);
       setDragOverRowId(null);
       markSessionTopicsDirty();
@@ -858,7 +873,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setRows([createEmptyRow()]);
     setDraggingRowId(null);
     setDragOverRowId(null);
-    setQuickMergeRowId(null);
+    setQuickMergeState(closeQuickMergeMenu());
     setLastMergeUndo(null);
     if (!options?.preserveDate) {
       const [ty, tm, td] = getTodayJalali();
@@ -1615,8 +1630,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
                     const isDraggingThis = draggingRowId === row.id;
                     const isDropTarget = dragOverRowId === row.id && draggingRowId !== row.id;
-                    const isQuickMergeOpen = quickMergeRowId === row.id;
-                    const otherRows = rows.filter((r) => r.id !== row.id);
+                    const isQuickMergeOpen = quickMergeState.rowId === row.id;
 
                     return (
                       <div
@@ -1673,7 +1687,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                               draggable
                               onDragStart={(e) => {
                                 setDraggingRowId(row.id);
-                                setQuickMergeRowId(null);
+                                setQuickMergeState(closeQuickMergeMenu());
                                 e.dataTransfer.effectAllowed = 'move';
                                 e.dataTransfer.setData('text/plain', row.id);
                                 const rowEl = rowElementRefs.current[row.id];
@@ -1916,14 +1930,9 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                             >
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (isQuickMergeOpen) {
-                                    setQuickMergeRowId(null);
-                                  } else {
-                                    setQuickMergeIncludeTopics(false);
-                                    setQuickMergeRowId(row.id);
-                                  }
-                                }}
+                                onClick={() =>
+                                  setQuickMergeState((prev) => toggleQuickMergeMenu(prev, row.id))
+                                }
                                 title="ادغام سریع این ردیف در درس دیگر"
                                 aria-label={`ادغام ردیف ${idx + 1} در درس دیگر`}
                                 aria-expanded={isQuickMergeOpen}
@@ -1938,64 +1947,25 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                               </button>
 
                               {isQuickMergeOpen && (
-                                <div
-                                  data-testid={`quick-merge-menu-${idx}`}
-                                  className="absolute left-0 top-10 z-40 w-64 rounded-xl bg-white border border-slate-200 shadow-lg p-2.5 space-y-2"
-                                >
-                                  <div className="text-[11px] font-bold text-slate-700 px-1 flex items-center justify-between gap-2">
-                                    <span className="truncate">
-                                      ادغام «{row.subject || `ردیف ${toPersianDigits(idx + 1)}`}» در:
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => setQuickMergeRowId(null)}
-                                      aria-label="بستن منوی ادغام"
-                                      className="p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
-                                    >
-                                      <X className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-
-                                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-lg">
-                                    {otherRows.map((target) => {
-                                      const targetIdx = rows.findIndex((r) => r.id === target.id);
-                                      return (
-                                        <button
-                                          key={target.id}
-                                          type="button"
-                                          onClick={() =>
-                                            executeQuickMerge(
-                                              row.id,
-                                              target.id,
-                                              quickMergeIncludeTopics
-                                            )
-                                          }
-                                          className="w-full text-start px-2.5 py-2 text-xs hover:bg-[#445D84]/5 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                                        >
-                                          <span className="font-semibold text-slate-800 truncate">
-                                            {toPersianDigits(targetIdx + 1)}.{' '}
-                                            {target.subject || 'درس بدون عنوان'}
-                                          </span>
-                                          <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
-                                            {toPersianDigits(target.total_q || '0')} سوال
-                                          </span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-
-                                  <label className="flex items-start gap-2 px-1 pt-1 text-[11px] text-slate-600 cursor-pointer select-none">
-                                    <input
-                                      type="checkbox"
-                                      checked={quickMergeIncludeTopics}
-                                      onChange={(e) =>
-                                        setQuickMergeIncludeTopics(e.target.checked)
-                                      }
-                                      className="mt-0.5 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
-                                    />
-                                    <span>مباحث این ردیف هم به درس مقصد اضافه شود</span>
-                                  </label>
-                                </div>
+                                <QuickMergePopover
+                                  sourceRow={row}
+                                  sourceIndex={idx}
+                                  rows={rows}
+                                  includeSecondaryTopics={quickMergeState.includeSecondaryTopics}
+                                  onIncludeSecondaryTopicsChange={(checked) =>
+                                    setQuickMergeState((prev) =>
+                                      setQuickMergeIncludeTopicsState(prev, checked)
+                                    )
+                                  }
+                                  onSelectTarget={(targetId) =>
+                                    executeQuickMerge(
+                                      row.id,
+                                      targetId,
+                                      quickMergeState.includeSecondaryTopics
+                                    )
+                                  }
+                                  onClose={() => setQuickMergeState(closeQuickMergeMenu())}
+                                />
                               )}
                             </div>
                           )}

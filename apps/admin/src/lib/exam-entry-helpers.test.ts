@@ -1,5 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  QuickMergePopover,
+  closeQuickMergeMenu,
+  createInitialQuickMergeState,
+  openQuickMergeMenu,
+  setQuickMergeIncludeTopicsState,
+  toggleQuickMergeMenu,
+} from '@famo/feature-exams';
 import {
   buildSubmittedExamSummary,
   filterShelvesByMode,
@@ -150,4 +160,43 @@ test('filterShelvesByMode returns all shelves or only assigned shelves', () => {
     filterShelvesByMode(shelves, 'assigned').map((s) => s.id),
     [1]
   );
+});
+
+test('feature-exams QuickMergePopover checks topic inclusion by default and resets per new merge', () => {
+  const rows: SubjectDraft[] = [
+    makeDraft({ id: 'r1', subject: 'مطالعات اجتماعی', topic_ids: [101], chapter: 'درس ۴', total_q: '7' }),
+    makeDraft({ id: 'r2', subject: 'مطالعات اجتماعی', topic_ids: [102], chapter: 'درس ۶', total_q: '3' }),
+  ];
+
+  let quickMerge = createInitialQuickMergeState();
+  assert.equal(quickMerge.includeSecondaryTopics, true);
+
+  quickMerge = openQuickMergeMenu('r2');
+  assert.equal(quickMerge.includeSecondaryTopics, true);
+
+  const checkedHtml = renderToStaticMarkup(
+    React.createElement(QuickMergePopover, {
+      sourceRow: rows[1],
+      sourceIndex: 1,
+      rows,
+      includeSecondaryTopics: quickMerge.includeSecondaryTopics,
+      onIncludeSecondaryTopicsChange: () => {},
+      onSelectTarget: () => {},
+      onClose: () => {},
+    })
+  );
+  assert.match(checkedHtml, /مباحث این ردیف هم به درس مقصد اضافه شود/);
+  assert.match(checkedHtml, /<input[^>]*type="checkbox"[^>]*checked=""/);
+
+  // Unchecking affects only the current merge; completing/closing/switching resets to checked.
+  quickMerge = setQuickMergeIncludeTopicsState(quickMerge, false);
+  assert.equal(quickMerge.includeSecondaryTopics, false);
+  quickMerge = closeQuickMergeMenu();
+  assert.equal(quickMerge.includeSecondaryTopics, true);
+
+  quickMerge = openQuickMergeMenu('r1');
+  quickMerge = setQuickMergeIncludeTopicsState(quickMerge, false);
+  quickMerge = toggleQuickMergeMenu(quickMerge, 'r2');
+  assert.equal(quickMerge.rowId, 'r2');
+  assert.equal(quickMerge.includeSecondaryTopics, true);
 });

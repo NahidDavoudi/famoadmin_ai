@@ -308,6 +308,7 @@ export interface LernitoShelf {
   title: string;
   color?: string | null;
   question_count: number;
+  effective_question_count?: number | null;
   is_active: boolean;
   is_assigned?: boolean;
   missing_since?: string | null;
