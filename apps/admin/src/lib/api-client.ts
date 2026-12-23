@@ -14,4 +14,7 @@ export const famoApiClient = createFamoApiClient({
   baseUrl: normalizeBaseOrigin(API.base),
   authUrl: API.authUrl,
   redirectOn401: isProductionDomain,
+  onImpersonationEnded: () => {
+    API.clearImpersonationToken();
+  },
 });

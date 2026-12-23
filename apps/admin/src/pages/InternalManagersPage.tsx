@@ -9,6 +9,7 @@ import {
   Phone,
   Power,
   RefreshCw,
+  LogIn,
 } from 'lucide-react';
 import { isApiError } from '@famo/api-client';
 import {
@@ -44,12 +45,14 @@ export interface InternalManagersPageProps {
   showToast: (message: string, type?: ToastType) => void;
   userRole?: UserRole | null;
   authLoaded?: boolean;
+  onImpersonateManager?: (manager: InternalManagerRecord) => void | Promise<void>;
 }
 
 export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
   showToast,
   userRole,
   authLoaded = true,
+  onImpersonateManager,
 }) => {
   const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
 
@@ -395,6 +398,20 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
             actionsCellClassName="w-64 lg:w-72 shrink-0"
             renderActions={(m) => (
               <div className="flex items-center gap-1.5 flex-wrap">
+                {m.is_active && typeof onImpersonateManager === 'function' && (
+                  <ActionButton
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      void onImpersonateManager(m);
+                    }}
+                    className="min-w-10 min-h-10 p-2 rounded-xl text-amber-600 hover:bg-amber-50"
+                    title="مشاهده پنل مدیر داخلی"
+                    aria-label={`مشاهده پنل مدیر داخلی ${m.full_name}`}
+                  >
+                    <LogIn className="w-4 h-4" />
+                  </ActionButton>
+                )}
                 <ActionButton
                   type="button"
                   variant="secondary"
@@ -468,6 +485,20 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
                   </ActionButton>
                 </div>
                 <div className="pt-2 border-t border-slate-100 flex items-center gap-2 flex-wrap">
+                  {m.is_active && typeof onImpersonateManager === 'function' && (
+                    <ActionButton
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        void onImpersonateManager(m);
+                      }}
+                      icon={<LogIn className="w-3.5 h-3.5" aria-hidden="true" />}
+                      className="px-2.5 py-1.5 text-xs text-amber-700 hover:bg-amber-50"
+                    >
+                      مشاهده پنل
+                    </ActionButton>
+                  )}
                   <ActionButton
                     type="button"
                     variant="secondary"

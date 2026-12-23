@@ -11,16 +11,24 @@ export {
 
 export {
   FamoHttpCore,
+  IMPERSONATION_CHANGE_EVENT,
   buildQueryString,
   normalizeBaseOrigin,
   type FamoApiClientConfig,
   type FetchLike,
+  type ImpersonationMeta,
   type InternalRequestConfig,
   type QueryParamValue,
   type QueryParams,
 } from './http';
 
-export { createFamoApiClient, type FamoApiClient } from './endpoints';
+export {
+  createFamoApiClient,
+  type ConsumeImpersonationResult,
+  type FamoApiClient,
+  type ImpersonationExchangeData,
+  type ImpersonationStartData,
+} from './endpoints';
 
 export type {
   ApiResult,

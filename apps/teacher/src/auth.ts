@@ -8,6 +8,15 @@ import {
 } from '@famo/api-client';
 
 export type AuthUser = Schemas['AuthUserProfile'];
+export type AuthUserWithImpersonation = AuthUser & {
+  impersonation?: boolean;
+  impersonation_admin_id?: number | null;
+  impersonation_target_id?: number | null;
+  impersonation_target_role?: string | null;
+  impersonation_scope?: string | null;
+  impersonation_panel?: string | null;
+  token_exp?: number | null;
+};
 
 const DEFAULT_MAIN_SITE_URL = 'https://famoacademy.ir';
 const DEFAULT_APP_URL = 'https://teacher.famoacademy.ir';
@@ -72,10 +81,10 @@ export function isAllowedRole(role?: string | null): boolean {
   return (ALLOWED_ROLES as readonly string[]).includes(role.trim().toLowerCase());
 }
 
-export async function fetchCurrentUser(): Promise<AuthUser | null> {
+export async function fetchCurrentUser(): Promise<AuthUserWithImpersonation | null> {
   try {
     const { data } = await apiClient.auth.me({ skipAuthRedirect: true });
-    return data ?? null;
+    return (data as AuthUserWithImpersonation) ?? null;
   } catch (err) {
     if (isApiError(err) && (err.isUnauthorized || err.isNotFound)) {
       return null;

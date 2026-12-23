@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ClipboardList, Search } from 'lucide-react';
+import { Keyboard, ClipboardList, Search, UserCog } from 'lucide-react';
 import API from './lib/api';
 import { FeatureApiProvider } from '@famo/feature-core';
 import { adminFeatureApiAdapter } from './lib/feature-api-adapter';
-import { AppShell, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
+import { ActionButton, AppShell, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
 import type { NavGroupId, PageId, UserRole } from './types';
 import { Sidebar } from './components/Sidebar';
 import { PageTabs, type PageTabItem } from './components/PageTabs';
@@ -71,7 +71,14 @@ export default function App() {
     targetRole: string;
     panel: string;
     expiresIn: number;
+    expiresAt?: number;
+    targetName?: string | null;
   } | null>(null);
+  const [impersonationTokenExp, setImpersonationTokenExp] = useState<number | null>(null);
+  const [isImpersonateModalOpen, setIsImpersonateModalOpen] = useState(false);
+  const [impTargetIdInput, setImpTargetIdInput] = useState('');
+  const [impTargetPanel, setImpTargetPanel] = useState<'dash' | 'manager' | 'teacher' | 'admin'>('dash');
+  const [impStarting, setImpStarting] = useState(false);
 
   const studentSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -150,95 +157,108 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Handle impersonation exchange fragment on page load
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const hash = window.location.hash;
-    if (hash.startsWith('#/impersonation/exchange')) {
-      const params = new URLSearchParams(hash.slice('#/impersonation/exchange?'.length));
-      const code = params.get('code');
-      if (code) {
-        // Clean the hash immediately
-        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
-        // Exchange code for token
-        API.impersonationExchange(code)
-          .then((data) => {
-            API.setImpersonationToken(data.token, {
-              targetId: data.target.id,
-              targetRole: data.target.role,
-              panel: data.target.panel,
-              expiresIn: data.expires_in,
-            });
-            setIsImpersonation(true);
-            setImpersonationMeta({
-              targetId: data.target.id,
-              targetRole: data.target.role,
-              panel: data.target.panel,
-              expiresIn: data.expires_in,
-            });
-            showToast('ورود به حالت ایمپرسونیشن موفق بود', 'success');
-          })
-          .catch((err) => {
-            showToast(err.message || 'تبدیل کد ایمپرسونیشن ناموفق بود', 'error');
-          });
-      }
-    }
-  }, []);
-
   useEffect(() => {
     let active = true;
     const isProdHost =
       typeof window !== 'undefined' &&
       window.location.hostname.endsWith('famoacademy.ir');
 
-    API.getMe()
-      .then((u) => {
+    const bootstrapAuth = async () => {
+      if (typeof window !== 'undefined') {
+        const hash = window.location.hash || '';
+        if (hash.startsWith('#/impersonation/exchange')) {
+          const qIdx = hash.indexOf('?');
+          const params = qIdx >= 0 ? new URLSearchParams(hash.slice(qIdx + 1)) : new URLSearchParams();
+          const code = (params.get('code') || '').trim();
+          window.history.replaceState(
+            window.history.state,
+            document.title,
+            window.location.pathname + window.location.search
+          );
+          if (code) {
+            try {
+              const ex = await API.impersonationExchange(code);
+              if (!active) return;
+              API.setImpersonationToken(ex.token, {
+                targetId: ex.target.id,
+                targetRole: ex.target.role,
+                panel: ex.target.panel,
+                expiresIn: ex.expires_in,
+                expiresAt: Date.now() + Math.max(0, Number(ex.expires_in || 0)) * 1000,
+              });
+              showToast('ورود به حالت ایمپرسونیشن موفق بود', 'success');
+            } catch (err) {
+              if (!active) return;
+              API.clearImpersonationToken();
+              showToast((err as Error)?.message || 'تبدیل کد ایمپرسونیشن ناموفق بود', 'error');
+            }
+          }
+        }
+      }
+
+      try {
+        const u = await API.getMe();
         if (!active) return;
         const authenticated = Boolean(u && (u.username || u.role || u.id));
-        if (authenticated) {
+        if (authenticated && u) {
           setIsAuthenticated(true);
-          setUserRole(u?.role ? (u.role.toLowerCase() as UserRole) : null);
-          setUsername(u?.full_name || u?.username || 'مدیر سیستم (فامو)');
-          // Handle impersonation state from response
+          setUserRole(u.role ? (u.role.toLowerCase() as UserRole) : null);
+          setUsername(u.full_name || u.username || 'مدیر سیستم (فامو)');
           if (u.impersonation) {
+            const existingMeta = API.getImpersonationMeta();
+            const targetId = u.impersonation_target_id ?? existingMeta?.targetId ?? u.id;
+            const targetRole = u.impersonation_target_role ?? existingMeta?.targetRole ?? u.role;
+            const panel = u.impersonation_panel ?? existingMeta?.panel ?? 'admin';
+            const tokenExp = typeof u.token_exp === 'number' ? u.token_exp : null;
+            const expiresAt = tokenExp
+              ? tokenExp * 1000
+              : (existingMeta?.expiresAt ?? Date.now() + 900_000);
+            const expiresIn = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
             setIsImpersonation(true);
+            setImpersonationTokenExp(tokenExp);
             setImpersonationMeta({
-              targetId: u.impersonation_target_id ?? 0,
-              targetRole: u.impersonation_target_role ?? '',
-              panel: u.impersonation_panel ?? '',
-              expiresIn: u.token_exp ? Math.max(0, u.token_exp - Math.floor(Date.now() / 1000)) : 0,
+              targetId,
+              targetRole,
+              panel,
+              expiresIn,
+              expiresAt,
+              targetName: u.full_name || u.username || null,
             });
           } else {
             setIsImpersonation(false);
             setImpersonationMeta(null);
+            setImpersonationTokenExp(null);
           }
         } else {
           setIsAuthenticated(false);
           setUserRole(null);
           setIsImpersonation(false);
           setImpersonationMeta(null);
+          setImpersonationTokenExp(null);
           if (isProdHost) {
             window.location.href = API.getLoginRedirectUrl();
           }
         }
-      })
-      .catch(() => {
+      } catch {
         if (!active) return;
         setIsAuthenticated(false);
         setUserRole(null);
         setIsImpersonation(false);
         setImpersonationMeta(null);
+        setImpersonationTokenExp(null);
         if (isProdHost) {
           window.location.href = API.getLoginRedirectUrl();
         }
-      })
-      .finally(() => {
+      } finally {
         if (active) setAuthLoaded(true);
-      });
+      }
+    };
+
+    void bootstrapAuth();
     return () => {
       active = false;
     };
-  }, []);
+  }, [showToast]);
 
   // Keep Sidebar & PageTabs pending testimonials badge synchronized for admin users
   useEffect(() => {
@@ -298,18 +318,31 @@ export default function App() {
   };
 
   const handleStartImpersonation = async (targetId: number, targetPanel: string) => {
-    // Only admin users can start impersonation
-    if (userRole !== 'admin') {
-      showToast('فقط مدیران می‌توانند ایمپرسونیشن را آغاز کنند', 'error');
+    // Only non-impersonating admin users can start impersonation
+    if (userRole !== 'admin' || isImpersonation) {
+      showToast('فقط مدیران در نشست عادی می‌توانند ایمپرسونیشن را آغاز کنند', 'error');
       return;
     }
     try {
       const data = await API.impersonationStart(targetId, targetPanel);
-      // Navigate to exchange URL (opens in same tab)
-      const exchangeUrl = API.getImpersonationExchangeBase(targetPanel) + data.fragment;
-      window.location.href = exchangeUrl;
+      const exchangeBase = API.getImpersonationExchangeBase(targetPanel);
+      // Same-origin exchange avoids SPA hash-only no-reload trap
+      if (typeof window !== 'undefined' && exchangeBase === window.location.origin) {
+        const ex = await API.impersonationExchange(data.code);
+        API.setImpersonationToken(ex.token, {
+          targetId: ex.target.id,
+          targetRole: ex.target.role,
+          panel: ex.target.panel,
+          expiresIn: ex.expires_in,
+          expiresAt: Date.now() + Math.max(0, Number(ex.expires_in || 0)) * 1000,
+          targetName: data.target?.name || null,
+        });
+        window.location.reload();
+        return;
+      }
+      window.location.href = exchangeBase + data.fragment;
     } catch (err) {
-      showToast(err.message || 'شروع ایمپرسونیشن ناموفق بود', 'error');
+      showToast((err as Error).message || 'شروع ایمپرسونیشن ناموفق بود', 'error');
     }
   };
 
@@ -319,10 +352,35 @@ export default function App() {
       API.clearImpersonationToken();
       setIsImpersonation(false);
       setImpersonationMeta(null);
+      setImpersonationTokenExp(null);
       showToast('از حالت ایمپرسونیشن خارج شدید', 'info');
       window.location.reload();
-    } catch (err) {
+    } catch {
       showToast('خطا در خروج از ایمپرسونیشن', 'error');
+    }
+  };
+
+  const handleImpersonationExpired = () => {
+    showToast('نشست ایمپرسونیشن منقضی شد', 'error');
+    API.clearImpersonationToken();
+    setIsImpersonation(false);
+    setImpersonationMeta(null);
+    setImpersonationTokenExp(null);
+    window.location.reload();
+  };
+
+  const handleQuickImpersonateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedId = Number.parseInt(impTargetIdInput.trim(), 10);
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      showToast('شناسه کاربر (user_id) معتبر نیست', 'error');
+      return;
+    }
+    setImpStarting(true);
+    try {
+      await handleStartImpersonation(parsedId, impTargetPanel);
+    } finally {
+      setImpStarting(false);
     }
   };
 
@@ -412,6 +470,93 @@ export default function App() {
     </Modal>
   );
 
+  const impersonateModal = (
+    <Modal
+      isOpen={isImpersonateModalOpen}
+      onClose={() => {
+        if (!impStarting) setIsImpersonateModalOpen(false);
+      }}
+      title="شروع ایمپرسونیشن"
+      subtitle="مشاهده پنل کاربر دیگر به صورت فقط‌خواندنی (۱۵ دقیقه)"
+      icon={<UserCog className="w-5 h-5" />}
+      iconColorClass="bg-amber-500 text-white"
+      size="sm"
+    >
+      <div className="space-y-4">
+        <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 space-y-2">
+          <p className="text-xs font-medium text-slate-600">
+            انتخاب سریع از لیست کاربران (دکمه ورود روی ردیف هر کاربر فعال است):
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ['students', 'دانش‌آموزان'],
+                ['supporters', 'پشتیبان‌ها'],
+                ['instructors', 'اساتید'],
+                ['internal_managers', 'مدیران داخلی'],
+              ] as const
+            ).map(([page, label]) => (
+              <ActionButton
+                key={page}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setIsImpersonateModalOpen(false);
+                  navigateToPage(page);
+                }}
+                className="justify-center text-xs py-2"
+              >
+                {label}
+              </ActionButton>
+            ))}
+          </div>
+        </div>
+
+        <form onSubmit={handleQuickImpersonateSubmit} className="space-y-3 border-t border-slate-200 pt-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              شناسه کاربری (`user_id`)
+            </label>
+            <input
+              type="number"
+              min={1}
+              dir="ltr"
+              value={impTargetIdInput}
+              onChange={(e) => setImpTargetIdInput(e.target.value)}
+              placeholder="مثال: 42"
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">پنل هدف</label>
+            <select
+              value={impTargetPanel}
+              onChange={(e) =>
+                setImpTargetPanel(e.target.value as 'dash' | 'manager' | 'teacher' | 'admin')
+              }
+              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"
+            >
+              <option value="dash">پنل دانش‌آموز (dash)</option>
+              <option value="manager">پنل مدیر داخلی / پشتیبان (manager)</option>
+              <option value="teacher">پنل مدرس (teacher)</option>
+              <option value="admin">پنل ادمین برای پشتیبان (admin)</option>
+            </select>
+          </div>
+          <ActionButton
+            type="submit"
+            loading={impStarting}
+            loadingText="در حال ورود..."
+            className="w-full py-2.5 bg-amber-600 hover:bg-amber-700"
+          >
+            شروع مشاهده فقط‌خواندنی
+          </ActionButton>
+        </form>
+      </div>
+    </Modal>
+  );
+
+  const canStartImpersonation = authLoaded && userRole === 'admin' && !isImpersonation;
   const isProdHost =
     typeof window !== 'undefined' && window.location.hostname.endsWith('famoacademy.ir');
 
@@ -440,6 +585,15 @@ export default function App() {
           searchInputRef={studentSearchRef}
           userRole={userRole}
           authLoaded={authLoaded}
+          onImpersonateStudent={
+            canStartImpersonation
+              ? async (student) => {
+                  if (student.user_id && Number(student.user_id) > 0) {
+                    await handleStartImpersonation(Number(student.user_id), 'dash');
+                  }
+                }
+              : undefined
+          }
         />
       )}
       {currentPage === 'appointments' && (
@@ -452,13 +606,36 @@ export default function App() {
         <TuitionPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
       )}
       {currentPage === 'instructors' && (
-        <InstructorsPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
+        <InstructorsPage
+          showToast={showToast}
+          userRole={userRole}
+          authLoaded={authLoaded}
+          onImpersonateInstructor={
+            canStartImpersonation
+              ? async (instructor) => {
+                  if (instructor.user_id && Number(instructor.user_id) > 0) {
+                    await handleStartImpersonation(Number(instructor.user_id), 'teacher');
+                  }
+                }
+              : undefined
+          }
+        />
       )}
       {currentPage === 'internal_managers' && (
         <InternalManagersPage
           showToast={showToast}
           userRole={userRole}
           authLoaded={authLoaded}
+          onImpersonateManager={
+            canStartImpersonation
+              ? async (manager) => {
+                  const uid = Number(manager.user_id || manager.id);
+                  if (uid > 0) {
+                    await handleStartImpersonation(uid, 'manager');
+                  }
+                }
+              : undefined
+          }
         />
       )}
       {currentPage === 'session_templates' && (
@@ -487,7 +664,20 @@ export default function App() {
       )}
       {currentPage === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
       {currentPage === 'files' && <FilesPage showToast={showToast} userRole={userRole} />}
-      {currentPage === 'supporters' && <SupportersPage showToast={showToast} />}
+      {currentPage === 'supporters' && (
+        <SupportersPage
+          showToast={showToast}
+          onImpersonateSupporter={
+            canStartImpersonation
+              ? async (supporter) => {
+                  if (supporter.user_id && Number(supporter.user_id) > 0) {
+                    await handleStartImpersonation(Number(supporter.user_id), 'manager');
+                  }
+                }
+              : undefined
+          }
+        />
+      )}
       {currentPage === 'admissions' && (
         <AdmissionsPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
       )}
@@ -529,24 +719,32 @@ export default function App() {
             onLogout={handleLogout}
             isImpersonation={isImpersonation}
             impersonationMeta={impersonationMeta}
-            onStartImpersonation={handleStartImpersonation}
+            onOpenImpersonation={() => setIsImpersonateModalOpen(true)}
             onExitImpersonation={handleExitImpersonation}
-            showToast={showToast}
             isAdmin={userRole === 'admin'}
           />
         }
-        overlays={shortcutsModal}
+        overlays={
+          <>
+            {shortcutsModal}
+            {impersonateModal}
+          </>
+        }
+        topBanner={
+          isImpersonation ? (
+            <ImpersonationBanner
+              meta={impersonationMeta}
+              tokenExp={impersonationTokenExp}
+              onExit={handleExitImpersonation}
+              onExpired={handleImpersonationExpired}
+              showToast={showToast}
+            />
+          ) : undefined
+        }
         toasts={toasts}
         onDismissToast={dismissToast}
         panelId="admin"
       >
-        {/* Impersonation Banner */}
-        {isImpersonation && (
-          <ImpersonationBanner
-            onExit={handleExitImpersonation}
-            showToast={showToast}
-          />
-        )}
         <PageTabs
           tabs={visibleGroupTabs}
           active={currentPage}

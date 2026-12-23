@@ -559,7 +559,11 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
                   >
                     <td className="py-2 font-medium text-slate-700">{shelf.title}</td>
                     <td className="py-2">{shelf.account || '—'}</td>
-                    <td className="py-2">{toPersianDigits(String(shelf.question_count ?? 0))}</td>
+                    <td className="py-2">
+                      {shelf.effective_question_count !== null
+                        ? toPersianDigits(String(shelf.effective_question_count))
+                        : <span className="text-amber-600">در حال همگام‌سازی</span>}
+                    </td>
                     <td className="py-2">
                       <Badge variant={shelf.is_active ? 'success' : 'neutral'} size="sm">
                         {shelf.is_active ? 'فعال' : 'غیرفعال'}
@@ -623,7 +627,9 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant="neutral">
-                  {`سوال: ${toPersianDigits(String(content.question_count ?? 0))}`}
+                  {content.effective_question_count !== null
+                    ? `سوال موثر: ${toPersianDigits(String(content.effective_question_count))}`
+                    : 'سوال موثر: در حال همگام‌سازی'}
                 </Badge>
                 <Badge variant="neutral">
                   {`ردیف والد شلف: ${toPersianDigits(String(content.record_count ?? content.records?.length ?? 0))}`}

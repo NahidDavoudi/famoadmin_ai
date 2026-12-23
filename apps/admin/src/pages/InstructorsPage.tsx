@@ -11,6 +11,7 @@ import {
   KeyRound,
   UserCheck,
   UserX,
+  LogIn,
 } from 'lucide-react';
 import { isApiError } from '@famo/api-client';
 import {
@@ -43,6 +44,7 @@ interface InstructorsPageProps {
   showToast: (message: string, type?: ToastType) => void;
   userRole?: UserRole | null;
   authLoaded?: boolean;
+  onImpersonateInstructor?: (instructor: Instructor) => void | Promise<void>;
 }
 
 const MISSING_PHONE_TOOLTIP = 'برای ساخت حساب کاربری، ابتدا شماره موبایل استاد را ثبت کنید';
@@ -51,6 +53,7 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
   showToast,
   userRole,
   authLoaded = true,
+  onImpersonateInstructor,
 }) => {
   const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
 
@@ -440,6 +443,32 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
     );
   };
 
+  const renderImpersonateAction = (inst: Instructor) => {
+    if (
+      !isAdmin ||
+      typeof onImpersonateInstructor !== 'function' ||
+      !instructorHasAccount(inst) ||
+      !inst.user_id ||
+      Number(inst.user_id) <= 0
+    ) {
+      return null;
+    }
+    return (
+      <ActionButton
+        type="button"
+        variant="ghost"
+        onClick={() => {
+          void onImpersonateInstructor(inst);
+        }}
+        className="min-w-10 min-h-10 p-2 rounded-xl text-amber-600 hover:bg-amber-50"
+        title="مشاهده پنل مدرس"
+        aria-label={`مشاهده پنل مدرس ${inst.name}`}
+      >
+        <LogIn className="w-4 h-4" />
+      </ActionButton>
+    );
+  };
+
   return (
     <div id="page-instructors" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -494,6 +523,7 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
             renderActions={(i) => (
               <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                 {renderAccountAction(i)}
+                {renderImpersonateAction(i)}
                 <ActionButton
                   type="button"
                   variant="ghost"
@@ -581,7 +611,10 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
                   </div>
                   {isAdmin && (
                     <div className="pt-2 border-t border-slate-100 flex flex-col gap-1.5">
-                      <div>{renderAccountAction(i)}</div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {renderAccountAction(i)}
+                        {renderImpersonateAction(i)}
+                      </div>
                       {!hasAcc && !phone && (
                         <p className="text-[11px] text-amber-700">{MISSING_PHONE_TOOLTIP}</p>
                       )}

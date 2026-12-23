@@ -38,6 +38,7 @@ export {
 
 export interface InternalManagerRecord {
   id: number;
+  user_id: number;
   full_name: string;
   phone: string;
   username: string;
@@ -95,6 +96,7 @@ export function normalizeInternalManager(raw: Record<string, unknown>): Internal
 
   return {
     id: Number(raw.id) || 0,
+    user_id: Number(raw.user_id ?? raw.id) || 0,
     full_name: fullName,
     phone,
     username,

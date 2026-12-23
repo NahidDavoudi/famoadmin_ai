@@ -830,35 +830,78 @@ class FamoApiClient {
 
   // ───────────────────── Impersonation ─────────────────────
 
-  /** Check if currently in impersonation mode (has valid impersonation token in sessionStorage). */
+  /** Check if currently in impersonation mode (has valid unexpired impersonation token in sessionStorage). */
   isImpersonationMode(): boolean {
     if (typeof window === 'undefined') return false;
     try {
       const token = sessionStorage.getItem(IMPERSONATION_TOKEN_KEY);
-      const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
-      return !!(token && meta);
+      const rawMeta = sessionStorage.getItem(IMPERSONATION_META_KEY);
+      if (!token || !rawMeta) return false;
+      const parsed = JSON.parse(rawMeta) as { expiresAt?: number };
+      if (typeof parsed.expiresAt === 'number' && parsed.expiresAt <= Date.now()) {
+        sessionStorage.removeItem(IMPERSONATION_TOKEN_KEY);
+        sessionStorage.removeItem(IMPERSONATION_META_KEY);
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
   }
 
   /** Get impersonation metadata (target info, expiry). */
-  getImpersonationMeta(): { targetId: number; targetRole: string; panel: string; expiresIn: number } | null {
+  getImpersonationMeta(): {
+    targetId: number;
+    targetRole: string;
+    panel: string;
+    expiresIn: number;
+    expiresAt?: number;
+    targetName?: string | null;
+  } | null {
     if (typeof window === 'undefined') return null;
     try {
       const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
-      return meta ? JSON.parse(meta) : null;
+      if (!meta) return null;
+      const parsed = JSON.parse(meta) as {
+        targetId: number;
+        targetRole: string;
+        panel: string;
+        expiresIn: number;
+        expiresAt?: number;
+        targetName?: string | null;
+      };
+      if (typeof parsed.expiresAt === 'number' && parsed.expiresAt <= Date.now()) {
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
   }
 
   /** Set impersonation token and metadata in sessionStorage. */
-  setImpersonationToken(token: string, meta: { targetId: number; targetRole: string; panel: string; expiresIn: number }): void {
+  setImpersonationToken(
+    token: string,
+    meta: {
+      targetId: number;
+      targetRole: string;
+      panel: string;
+      expiresIn: number;
+      expiresAt?: number;
+      targetName?: string | null;
+    }
+  ): void {
     if (typeof window === 'undefined') return;
+    const normalized = {
+      ...meta,
+      expiresAt:
+        typeof meta.expiresAt === 'number' && Number.isFinite(meta.expiresAt)
+          ? meta.expiresAt
+          : Date.now() + Math.max(0, Number(meta.expiresIn || 0)) * 1000,
+    };
     try {
       sessionStorage.setItem(IMPERSONATION_TOKEN_KEY, token);
-      sessionStorage.setItem(IMPERSONATION_META_KEY, JSON.stringify(meta));
+      sessionStorage.setItem(IMPERSONATION_META_KEY, JSON.stringify(normalized));
     } catch {
       // Ignore storage errors
     }
@@ -911,6 +954,7 @@ class FamoApiClient {
     expires_in: number;
     target: { id: number; role: string; panel: string };
   }> {
+    this.clearImpersonationToken();
     const res = await this.fetch('/auth/impersonation/exchange', {
       method: 'POST',
       body: JSON.stringify({ code }),
@@ -938,13 +982,15 @@ class FamoApiClient {
       await this.fetch('/auth/impersonation/exit', { method: 'POST' });
     } catch {
       // ignore network error on exit
+    } finally {
+      this.clearImpersonationToken();
     }
-    this.clearImpersonationToken();
   }
 
   /** Fetch wrapper that switches to the impersonation Bearer token (no cookies) when active. */
   async fetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
-    const isImpersonation = this.isImpersonationMode();
+    const isExchange = endpoint === '/auth/impersonation/exchange';
+    const isImpersonation = !isExchange && this.isImpersonationMode();
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const defaultHeaders = this.headers(!isFormData);
 
@@ -963,11 +1009,9 @@ class FamoApiClient {
       }
       // Never send cookies during impersonation
       credentials = 'omit';
-    } else {
-      // Normal mode: cookie auth (handled by credentials: 'include')
     }
 
-    return window.fetch(`${this.base}${endpoint}`, {
+    const res = await window.fetch(`${this.base}${endpoint}`, {
       ...options,
       credentials,
       headers: {
@@ -975,6 +1019,12 @@ class FamoApiClient {
         ...((options.headers as Record<string, string>) || {}),
       },
     });
+
+    if (isImpersonation && res.status === 401 && endpoint !== '/auth/impersonation/exit') {
+      this.clearImpersonationToken();
+    }
+
+    return res;
   }
 
   // Public Catalog & Blog (/api/v1/public/*)

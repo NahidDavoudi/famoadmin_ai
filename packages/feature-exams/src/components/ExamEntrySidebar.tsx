@@ -316,7 +316,8 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                     const isAssignFailed = flow?.stage === 'assign_failed' && !isConnected;
                     const isConnectedIncomplete =
                       isConnected && flow?.stage === 'connected_incomplete';
-                    const hasNoSyncedQuestions = (shelf.question_count ?? 0) === 0;
+                    const effectiveCount = shelf.effective_question_count ?? null;
+                    const hasNoSyncedQuestions = effectiveCount === 0;
                     const createdLabel = formatShelfJalaliDateTime(shelf.lernito_created_at);
 
                     const loadingText =
@@ -368,10 +369,12 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                             <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
                               <span
                                 className={`font-medium ${
-                                  hasNoSyncedQuestions ? 'text-amber-700' : 'text-slate-600'
+                                  effectiveCount === null ? 'text-amber-700' : hasNoSyncedQuestions ? 'text-amber-700' : 'text-slate-600'
                                 }`}
                               >
-                                {toPersianDigits(shelf.question_count)} سوال
+                                {effectiveCount !== null
+                                  ? `${toPersianDigits(effectiveCount)} سوال`
+                                  : 'در حال همگام‌سازی'}
                               </span>
                               {shelf.account && (
                                 <>

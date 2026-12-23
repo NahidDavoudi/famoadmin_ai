@@ -16,6 +16,7 @@ import {
   Wallet,
   Contact,
   TriangleAlert,
+  UserCheck,
 } from 'lucide-react';
 import {
   useFeatureApi,
@@ -70,6 +71,7 @@ export interface StudentsPageProps {
   searchInputRef?: React.RefObject<HTMLInputElement | null>;
   userRole?: UserRole | null;
   authLoaded?: boolean;
+  onImpersonateStudent?: (student: Student) => void | Promise<void>;
 }
 
 const FIELDS: AcademicField[] = [
@@ -89,6 +91,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   searchInputRef,
   userRole = null,
   authLoaded = true,
+  onImpersonateStudent,
 }) => {
   const API = useFeatureApi();
   const allowCreateEdit = canCreateOrEditStudent(userRole);
@@ -628,6 +631,22 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
         icon: Contact,
         group: 'view',
         onSelect: () => setParentContactsStudent(s),
+      });
+    }
+    if (
+      typeof onImpersonateStudent === 'function' &&
+      s.user_id &&
+      Number(s.user_id) > 0 &&
+      isActive
+    ) {
+      menuItems.push({
+        id: 'impersonate',
+        label: 'مشاهده پنل دانش‌آموز',
+        icon: UserCheck,
+        group: 'view',
+        onSelect: () => {
+          void onImpersonateStudent(s);
+        },
       });
     }
     if (allowAssignment) {

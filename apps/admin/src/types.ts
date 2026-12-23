@@ -101,6 +101,8 @@ export interface Supporter {
   description?: string | null;
   is_active?: boolean | number;
   chat_id: string | number | null;
+  user_id?: number | null;
+  username?: string | null;
   created_at?: string;
   /** Enriched from GET /api/v1/public/supporters if available */
   avatar?: string | null;

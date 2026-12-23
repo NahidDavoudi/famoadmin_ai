@@ -1,4 +1,9 @@
-import { FamoHttpCore, type FamoApiClientConfig, type QueryParams } from './http';
+import {
+  FamoHttpCore,
+  type FamoApiClientConfig,
+  type ImpersonationMeta,
+  type QueryParams,
+} from './http';
 import type {
   ApiResult,
   CanonicalAppointmentStatus,
@@ -30,6 +35,26 @@ function asQuery<T>(params?: T): QueryParams | undefined {
 type OpData<K extends keyof operations> = OperationData<operations[K]>;
 type OpBody<K extends keyof operations> = OperationJsonBody<operations[K]>;
 type OpQuery<K extends keyof operations> = CanonicalQuery<operations[K]>;
+
+export interface ImpersonationStartData {
+  code: string;
+  fragment: string;
+  exchange_url: string;
+  expires_in: number;
+  target: { id: number; role: string; name?: string | null; panel: string };
+}
+
+export interface ImpersonationExchangeData {
+  token: string;
+  expires_in: number;
+  target: { id: number; role: string; panel: string };
+  impersonation: boolean;
+}
+
+export type ConsumeImpersonationResult =
+  | { handled: false }
+  | { handled: true; ok: true; data: ImpersonationExchangeData; meta: ImpersonationMeta }
+  | { handled: true; ok: false; error: unknown };
 
 /**
  * Creates a typed, cookie-authenticated Famo Academy API client.
@@ -70,11 +95,77 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
   const del = <TData>(path: string, query?: QueryParams, options?: RequestOptions) =>
     core.request<TData>({ method: 'DELETE', path, query, ...options });
 
+  const exitImpersonation = async (): Promise<void> => {
+    try {
+      await post<OpData<'authImpersonationExit'>>('/api/v1/auth/impersonation/exit', undefined, {
+        skipAuthRedirect: true,
+      });
+    } catch {
+      // Ignore network errors while exiting; always drop local impersonation state
+    } finally {
+      core.clearImpersonationToken();
+    }
+  };
+
+  const consumeImpersonationHash = async (): Promise<ConsumeImpersonationResult> => {
+    if (typeof window === 'undefined') {
+      return { handled: false };
+    }
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#/impersonation/exchange')) {
+      return { handled: false };
+    }
+    const queryIdx = hash.indexOf('?');
+    const params = queryIdx >= 0 ? new URLSearchParams(hash.slice(queryIdx + 1)) : new URLSearchParams();
+    const code = (params.get('code') || '').trim();
+    try {
+      window.history.replaceState(
+        window.history.state,
+        document.title,
+        `${window.location.pathname}${window.location.search}`,
+      );
+    } catch {
+      // Ignore history error in restricted environments
+    }
+    if (!code) {
+      return { handled: false };
+    }
+
+    core.clearImpersonationToken();
+    try {
+      const res = await post<ImpersonationExchangeData>(
+        '/api/v1/auth/impersonation/exchange',
+        { code },
+        { skipAuthRedirect: true },
+      );
+      const data = res.data;
+      const meta: ImpersonationMeta = {
+        targetId: data.target.id,
+        targetRole: data.target.role,
+        panel: data.target.panel,
+        expiresIn: data.expires_in,
+        expiresAt: Date.now() + Math.max(0, Number(data.expires_in || 0)) * 1000,
+      };
+      core.setImpersonationToken(data.token, meta);
+      return { handled: true, ok: true, data, meta };
+    } catch (error) {
+      core.clearImpersonationToken();
+      return { handled: true, ok: false, error };
+    }
+  };
+
   return {
     baseUrl: core.baseUrl,
     authUrl: core.authUrl,
     getAuthRedirectUrl: (targetUrl?: string) => core.getAuthRedirectUrl(targetUrl),
     resetAuthRedirectGuard: () => core.resetAuthRedirectGuard(),
+    isImpersonationMode: () => core.isImpersonationMode(),
+    getImpersonationMeta: () => core.getImpersonationMeta(),
+    setImpersonationToken: (token: string, meta: ImpersonationMeta) =>
+      core.setImpersonationToken(token, meta),
+    clearImpersonationToken: () => core.clearImpersonationToken(),
+    consumeImpersonationHash,
+    exitImpersonation,
     request: <TData>(req: Parameters<FamoHttpCore['request']>[0]): Promise<ApiResult<TData>> =>
       core.request<TData>(req),
 
@@ -136,14 +227,17 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
 
       // Impersonation
       impersonationStart: (body: { target_id: number; target_panel: string }, options?: RequestOptions) =>
-        post<OpData<'authImpersonationStart'>>('/api/v1/auth/impersonation/start', body, options),
+        post<ImpersonationStartData>('/api/v1/auth/impersonation/start', body, options),
       impersonationExchange: (body: { code: string }, options?: RequestOptions) =>
-        post<OpData<'authImpersonationExchange'>>('/api/v1/auth/impersonation/exchange', body, {
+        post<ImpersonationExchangeData>('/api/v1/auth/impersonation/exchange', body, {
           skipAuthRedirect: true,
           ...options,
         }),
       impersonationExit: (options?: RequestOptions) =>
-        post<OpData<'authImpersonationExit'>>('/api/v1/auth/impersonation/exit', undefined, options),
+        post<OpData<'authImpersonationExit'>>('/api/v1/auth/impersonation/exit', undefined, {
+          skipAuthRedirect: true,
+          ...options,
+        }),
     },
 
     // ───────────────────── Public ─────────────────────

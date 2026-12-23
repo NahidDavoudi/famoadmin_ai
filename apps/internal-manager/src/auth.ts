@@ -9,6 +9,15 @@ import {
 } from '@famo/api-client';
 
 export type AuthUser = Schemas['AuthUserProfile'];
+export type AuthUserWithImpersonation = AuthUser & {
+  impersonation?: boolean;
+  impersonation_admin_id?: number | null;
+  impersonation_target_id?: number | null;
+  impersonation_target_role?: string | null;
+  impersonation_scope?: string | null;
+  impersonation_panel?: string | null;
+  token_exp?: number | null;
+};
 
 const DEFAULT_MAIN_SITE_URL = 'https://famoacademy.ir';
 const DEFAULT_APP_URL = 'https://manager.famoacademy.ir';
@@ -106,6 +115,11 @@ export const apiClient = createFamoApiClient({
   },
   onForbidden: (error) => {
     // 403 ALWAYS displays "دسترسی ندارید" and NEVER triggers auth redirect.
+    // During read-only impersonation, mutating requests return 403 from AuthMiddleware.
+    // Keep the impersonation view mounted so toast/inline error shows without locking the screen.
+    if (apiClient.isImpersonationMode()) {
+      return;
+    }
     notifyForbidden(error);
   },
 });
@@ -120,14 +134,14 @@ export function isAllowedRole(role?: string | null): boolean {
 }
 
 export type AuthBootstrapResult =
-  | { status: 'authenticated'; user: AuthUser }
-  | { status: 'forbidden'; user: AuthUser | null }
+  | { status: 'authenticated'; user: AuthUserWithImpersonation }
+  | { status: 'forbidden'; user: AuthUserWithImpersonation | null }
   | { status: 'unauthenticated'; user: null };
 
-export async function fetchCurrentUser(): Promise<AuthUser | null> {
+export async function fetchCurrentUser(): Promise<AuthUserWithImpersonation | null> {
   try {
     const { data } = await apiClient.auth.me({ skipAuthRedirect: true });
-    return data ?? null;
+    return (data as AuthUserWithImpersonation) ?? null;
   } catch (err) {
     if (isApiError(err) && (err.isUnauthorized || err.isNotFound)) {
       return null;
@@ -143,9 +157,9 @@ export async function resolveInitialAuth(): Promise<AuthBootstrapResult> {
       return { status: 'unauthenticated', user: null };
     }
     if (!isAllowedRole(data.role)) {
-      return { status: 'forbidden', user: data };
+      return { status: 'forbidden', user: data as AuthUserWithImpersonation };
     }
-    return { status: 'authenticated', user: data };
+    return { status: 'authenticated', user: data as AuthUserWithImpersonation };
   } catch (err) {
     if (isApiError(err) && err.isForbidden) {
       return { status: 'forbidden', user: null };

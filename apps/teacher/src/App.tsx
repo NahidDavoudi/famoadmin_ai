@@ -11,18 +11,21 @@ import {
   ActionButton,
   AppShell,
   Badge,
+  ImpersonationBanner,
+  type ImpersonationBannerMeta,
   type SidebarNavItem,
   type ToastItem,
   type ToastType,
 } from '@famo/ui';
 import {
   APP_CONFIG,
+  apiClient,
   fetchCurrentUser,
   getLoginRedirectUrl,
   isAllowedRole,
   isProductionDomain,
   logoutSession,
-  type AuthUser,
+  type AuthUserWithImpersonation,
 } from './auth';
 import {
   clearTodayCachedCheckin,
@@ -73,7 +76,9 @@ export default function App() {
     typeof window !== 'undefined' ? resolvePageFromPath(window.location.pathname) : 'classes'
   );
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUserWithImpersonation | null>(null);
+  const [impersonationMeta, setImpersonationMeta] = useState<ImpersonationBannerMeta | null>(null);
+  const [impersonationTokenExp, setImpersonationTokenExp] = useState<number | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -141,11 +146,22 @@ export default function App() {
       return;
     }
 
-    fetchCurrentUser()
-      .then((me) => {
+    const bootstrapAuth = async () => {
+      try {
+        const exchangeResult = await apiClient.consumeImpersonationHash();
+        if (!active) return;
+        if (exchangeResult.handled && !exchangeResult.ok) {
+          showToast('تبدیل کد ایمپرسونیشن ناموفق بود', 'error');
+        } else if (exchangeResult.handled && exchangeResult.ok) {
+          showToast('ورود به حالت ایمپرسونیشن موفق بود', 'success');
+        }
+
+        const me = await fetchCurrentUser();
         if (!active) return;
 
         if (!me) {
+          setImpersonationMeta(null);
+          setImpersonationTokenExp(null);
           if (isProductionDomain) {
             window.location.href = getLoginRedirectUrl(initialHrefRef.current);
             return;
@@ -155,6 +171,21 @@ export default function App() {
         }
 
         setUser(me);
+        if (me.impersonation) {
+          const existing = apiClient.getImpersonationMeta();
+          setImpersonationTokenExp(typeof me.token_exp === 'number' ? me.token_exp : null);
+          setImpersonationMeta({
+            targetId: me.impersonation_target_id ?? existing?.targetId ?? me.id,
+            targetRole: me.impersonation_target_role ?? existing?.targetRole ?? me.role,
+            panel: me.impersonation_panel ?? existing?.panel ?? 'teacher',
+            expiresIn: existing?.expiresIn ?? 900,
+            expiresAt: existing?.expiresAt,
+            targetName: me.full_name || me.username || null,
+          });
+        } else {
+          setImpersonationMeta(null);
+          setImpersonationTokenExp(null);
+        }
 
         if (!isAllowedRole(me.role)) {
           // Scrub any QR token from the URL even when rejecting a non-teacher role
@@ -178,20 +209,22 @@ export default function App() {
         }
 
         setAuthStatus('authenticated');
-      })
-      .catch(() => {
+      } catch {
         if (!active) return;
         if (isProductionDomain) {
           window.location.href = getLoginRedirectUrl(initialHrefRef.current);
           return;
         }
         setAuthStatus('unauthenticated');
-      });
+      }
+    };
+
+    void bootstrapAuth();
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [showToast]);
 
   const navigateTo = useCallback((page: TeacherPageId) => {
     setActivePage(page);
@@ -207,7 +240,27 @@ export default function App() {
     window.location.href = getLoginRedirectUrl(initialHrefRef.current);
   };
 
+  const handleExitImpersonation = useCallback(async () => {
+    await apiClient.exitImpersonation();
+    setImpersonationMeta(null);
+    setImpersonationTokenExp(null);
+    showToast('از حالت ایمپرسونیشن خارج شدید', 'info');
+    window.location.reload();
+  }, [showToast]);
+
+  const handleImpersonationExpired = useCallback(() => {
+    showToast('نشست ایمپرسونیشن منقضی شد', 'error');
+    apiClient.clearImpersonationToken();
+    setImpersonationMeta(null);
+    setImpersonationTokenExp(null);
+    window.location.reload();
+  }, [showToast]);
+
   const handleLogout = async () => {
+    if (apiClient.isImpersonationMode()) {
+      await handleExitImpersonation();
+      return;
+    }
     clearTodayCachedCheckin();
     await logoutSession();
     showToast('از حساب کاربری خارج شدید', 'info');
@@ -328,6 +381,16 @@ export default function App() {
       activeItemId={activePage}
       onNavigate={navigateTo}
       onLogout={handleLogout}
+      topBanner={
+        impersonationMeta ? (
+          <ImpersonationBanner
+            meta={impersonationMeta}
+            tokenExp={impersonationTokenExp}
+            onExit={handleExitImpersonation}
+            onExpired={handleImpersonationExpired}
+          />
+        ) : undefined
+      }
       toasts={toasts}
       onDismissToast={dismissToast}
       contentMaxWidthClass="max-w-5xl"

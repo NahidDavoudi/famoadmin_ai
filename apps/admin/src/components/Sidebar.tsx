@@ -12,8 +12,6 @@ import {
 import { Sidebar as SharedSidebar, toPersianDigits, type SidebarNavItem } from '@famo/ui';
 import type { NavGroupId, UserRole } from '../types';
 import { getVisibleNavGroups } from '../lib/navigation';
-import API from '../lib/api';
-import type { ToastItem, ToastType } from '@famo/ui';
 
 interface SidebarProps {
   activeGroup: NavGroupId;
@@ -34,12 +32,10 @@ interface SidebarProps {
   /** Impersonation state */
   isImpersonation?: boolean;
   impersonationMeta?: { targetId: number; targetRole: string; panel: string; expiresIn: number } | null;
-  /** Callback to start impersonation for a target user */
-  onStartImpersonation?: (targetId: number, targetPanel: string) => Promise<void>;
+  /** Callback to open impersonation start dialog */
+  onOpenImpersonation?: () => void;
   /** Callback to exit impersonation */
   onExitImpersonation?: () => Promise<void>;
-  /** Show toast callback */
-  showToast?: (message: string, type: ToastType) => void;
   /** Whether the current user is admin (needed for impersonation UI) */
   isAdmin?: boolean;
 }
@@ -70,9 +66,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapsedDesktop,
   isImpersonation = false,
   impersonationMeta,
-  onStartImpersonation,
+  onOpenImpersonation,
   onExitImpersonation,
-  showToast,
   isAdmin = false,
 }) => {
   const visibleNavItems = useMemo<SidebarNavItem<NavGroupId>[]>(() => {
@@ -102,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   // Footer extra for impersonation actions
   const footerExtra = React.useMemo(() => {
-    if (isImpersonation && impersonationMeta && onExitImpersonation && showToast) {
+    if (isImpersonation && impersonationMeta && onExitImpersonation) {
       return (
         <div className="border-t border-white/10 p-3 space-y-2">
           <div className="text-xs text-white/60 text-center">
@@ -111,7 +106,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onExitImpersonation}
-            className="w-full px-3 py-2 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors"
+            className="w-full px-3 py-2 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors cursor-pointer"
           >
             خروج از ایمپرسونیشن
           </button>
@@ -120,7 +115,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
 
     // Only show impersonation start button for admin users
-    if (!isImpersonation && isAdmin && onStartImpersonation && showToast) {
+    if (!isImpersonation && isAdmin && onOpenImpersonation) {
       return (
         <div className="border-t border-white/10 p-3 space-y-2">
           <div className="text-xs text-white/60 text-center">
@@ -128,11 +123,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => {
-              // TODO: Open a modal to select target user
-              showToast('برای شروع ایمپرسونیشن، از صفحه کاربران استفاده کنید', 'info');
-            }}
-            className="w-full px-3 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors flex items-center justify-center gap-2"
+            onClick={onOpenImpersonation}
+            className="w-full px-3 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <UserCog className="w-4 h-4" aria-hidden="true" />
             <span>شروع ایمپرسونیشن</span>
@@ -142,7 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     }
 
     return undefined;
-  }, [isImpersonation, impersonationMeta, onStartImpersonation, onExitImpersonation, showToast, isAdmin]);
+  }, [isImpersonation, impersonationMeta, onOpenImpersonation, onExitImpersonation, isAdmin]);
 
   return (
     <SharedSidebar

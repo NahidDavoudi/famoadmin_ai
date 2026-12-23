@@ -129,6 +129,36 @@ function sanitizeExtraHeaders(extra?: Record<string, string>): Record<string, st
 
 const IMPERSONATION_TOKEN_KEY = 'famo_imp_token';
 const IMPERSONATION_META_KEY = 'famo_imp_meta';
+export const IMPERSONATION_CHANGE_EVENT = 'famo:impersonation-change';
+
+export interface ImpersonationMeta {
+  targetId: number;
+  targetRole: string;
+  panel: string;
+  expiresIn: number;
+  expiresAt?: number;
+  targetName?: string | null;
+}
+
+function getSessionStorage(): Storage | null {
+  try {
+    if (typeof sessionStorage !== 'undefined') return sessionStorage;
+    if (typeof window !== 'undefined' && window.sessionStorage) return window.sessionStorage;
+  } catch {
+    // Ignore storage access errors
+  }
+  return null;
+}
+
+function dispatchImpersonationChange(): void {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(new Event(IMPERSONATION_CHANGE_EVENT));
+    } catch {
+      // Ignore environments without Event constructor
+    }
+  }
+}
 
 export class FamoHttpCore {
   public readonly baseUrl: string;
@@ -159,48 +189,76 @@ export class FamoHttpCore {
     return buildAuthRedirectUrl(this.authUrl, targetUrl);
   }
 
-  /** Check if currently in impersonation mode (has valid impersonation token in sessionStorage). */
+  /** Check if currently in impersonation mode (has valid unexpired impersonation token). */
   public isImpersonationMode(): boolean {
-    if (typeof window === 'undefined') return false;
+    const storage = getSessionStorage();
+    if (!storage) return this.impersonationMode;
     try {
-      const token = sessionStorage.getItem(IMPERSONATION_TOKEN_KEY);
-      const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
-      return !!(token && meta);
+      const token = storage.getItem(IMPERSONATION_TOKEN_KEY);
+      const rawMeta = storage.getItem(IMPERSONATION_META_KEY);
+      if (!token || !rawMeta) return false;
+      const parsed = JSON.parse(rawMeta) as Partial<ImpersonationMeta>;
+      if (typeof parsed.expiresAt === 'number' && parsed.expiresAt <= Date.now()) {
+        storage.removeItem(IMPERSONATION_TOKEN_KEY);
+        storage.removeItem(IMPERSONATION_META_KEY);
+        this.impersonationMode = false;
+        return false;
+      }
+      return true;
     } catch {
       return false;
     }
   }
 
   /** Set impersonation token and metadata in sessionStorage. */
-  public setImpersonationToken(token: string, meta: { targetId: number; targetRole: string; panel: string; expiresIn: number }): void {
-    if (typeof window === 'undefined') return;
-    try {
-      sessionStorage.setItem(IMPERSONATION_TOKEN_KEY, token);
-      sessionStorage.setItem(IMPERSONATION_META_KEY, JSON.stringify(meta));
-      this.impersonationMode = true;
-    } catch {
-      // Ignore storage errors
+  public setImpersonationToken(token: string, meta: ImpersonationMeta): void {
+    const storage = getSessionStorage();
+    const normalizedMeta: ImpersonationMeta = {
+      ...meta,
+      expiresAt:
+        typeof meta.expiresAt === 'number' && Number.isFinite(meta.expiresAt)
+          ? meta.expiresAt
+          : Date.now() + Math.max(0, Number(meta.expiresIn || 0)) * 1000,
+    };
+    this.impersonationMode = true;
+    if (storage) {
+      try {
+        storage.setItem(IMPERSONATION_TOKEN_KEY, token);
+        storage.setItem(IMPERSONATION_META_KEY, JSON.stringify(normalizedMeta));
+      } catch {
+        // Ignore storage errors
+      }
     }
+    dispatchImpersonationChange();
   }
 
   /** Clear impersonation token and metadata from sessionStorage. */
   public clearImpersonationToken(): void {
-    if (typeof window === 'undefined') return;
-    try {
-      sessionStorage.removeItem(IMPERSONATION_TOKEN_KEY);
-      sessionStorage.removeItem(IMPERSONATION_META_KEY);
-      this.impersonationMode = false;
-    } catch {
-      // Ignore storage errors
+    const storage = getSessionStorage();
+    this.impersonationMode = false;
+    if (storage) {
+      try {
+        storage.removeItem(IMPERSONATION_TOKEN_KEY);
+        storage.removeItem(IMPERSONATION_META_KEY);
+      } catch {
+        // Ignore storage errors
+      }
     }
+    dispatchImpersonationChange();
   }
 
   /** Get current impersonation metadata (target info, expiry). */
-  public getImpersonationMeta(): { targetId: number; targetRole: string; panel: string; expiresIn: number } | null {
-    if (typeof window === 'undefined') return null;
+  public getImpersonationMeta(): ImpersonationMeta | null {
+    const storage = getSessionStorage();
+    if (!storage) return null;
     try {
-      const meta = sessionStorage.getItem(IMPERSONATION_META_KEY);
-      return meta ? JSON.parse(meta) : null;
+      const raw = storage.getItem(IMPERSONATION_META_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as ImpersonationMeta;
+      if (typeof parsed.expiresAt === 'number' && parsed.expiresAt <= Date.now()) {
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
@@ -213,8 +271,9 @@ export class FamoHttpCore {
     const isFormData =
       typeof FormData !== 'undefined' && config.body instanceof FormData;
 
-    // Determine if we're in impersonation mode
-    const inImpersonation = this.impersonationMode || this.isImpersonationMode();
+    // Determine if we're in impersonation mode (skip impersonation header on public code exchange)
+    const isExchangeEndpoint = normalizedPath === '/api/v1/auth/impersonation/exchange';
+    const inImpersonation = !isExchangeEndpoint && (this.impersonationMode || this.isImpersonationMode());
 
     const headers: Record<string, string> = {
       ...sanitizeExtraHeaders(config.headers),
@@ -225,13 +284,14 @@ export class FamoHttpCore {
 
     if (inImpersonation) {
       // Impersonation mode: use Bearer token from sessionStorage, no cookies
-      const token = typeof window !== 'undefined' ? sessionStorage.getItem(IMPERSONATION_TOKEN_KEY) : null;
+      const storage = getSessionStorage();
+      const token = storage ? storage.getItem(IMPERSONATION_TOKEN_KEY) : null;
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
       // Never send cookies during impersonation
       credentials = 'omit';
-    } else {
+    } else if (!isExchangeEndpoint) {
       // Normal mode: cookie auth
       headers['X-Auth-Mode'] = 'cookie';
     }

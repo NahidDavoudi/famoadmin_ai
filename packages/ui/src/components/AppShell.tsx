@@ -34,6 +34,8 @@ export interface AppShellProps<TId extends string = string> {
   contentMaxWidthClass?: string;
   /** Optional modals or overlays rendered at shell root */
   overlays?: React.ReactNode;
+  /** Optional persistent banner rendered flush at the top of the main content area */
+  topBanner?: React.ReactNode;
   /** Optional toast notifications rendered in bottom-right ToastStack */
   toasts?: ToastItem[];
   onDismissToast?: (id: string) => void;
@@ -69,6 +71,7 @@ export function AppShell<TId extends string = string>({
   children,
   contentMaxWidthClass = 'max-w-7xl',
   overlays,
+  topBanner,
   toasts,
   onDismissToast,
   id = 'mainPanel',
@@ -142,6 +145,7 @@ export function AppShell<TId extends string = string>({
           isDesktopCollapsed ? 'md:mr-[76px]' : 'md:mr-72'
         } pt-16 md:pt-0 transition-[margin] duration-300 ease-out`}
       >
+        {topBanner}
         <div className={`p-4 md:p-8 mx-auto ${contentMaxWidthClass}`}>{children}</div>
       </main>
 

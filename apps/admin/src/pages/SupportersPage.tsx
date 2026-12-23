@@ -41,6 +41,7 @@ import { StudentAssignmentModal } from '../components/StudentAssignmentModal';
 
 interface SupportersPageProps {
   showToast: (message: string, type?: ToastType) => void;
+  onImpersonateSupporter?: (supporter: Supporter) => void | Promise<void>;
 }
 
 const FIELDS: AcademicField[] = [
@@ -82,7 +83,10 @@ const INITIAL_FILL_OUTCOME_STYLES: Record<
   },
 };
 
-export const SupportersPage: React.FC<SupportersPageProps> = ({ showToast }) => {
+export const SupportersPage: React.FC<SupportersPageProps> = ({
+  showToast,
+  onImpersonateSupporter,
+}) => {
   const [activeTab, setActiveTab] = useState<SupportersTab>('supporters');
 
   // Supporters Tab State
@@ -746,42 +750,63 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({ showToast }) => 
                 rowKey={(s) => s.id}
                 ariaLabel="جدول پشتیبان‌ها"
                 actionsHeader="عملیات"
-                actionsHeaderClassName="w-28 lg:w-36 text-center"
-                actionsCellClassName="w-28 lg:w-36 shrink-0"
-                renderActions={(s) => (
-                  <div className="flex items-center justify-center gap-1 shrink-0">
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => loadSupporterAssignedStudents(s)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-[#445D84] hover:bg-slate-100"
-                      title="مشاهده دانش‌آموزان این پشتیبان"
-                      aria-label={`دانش‌آموزان پشتیبان ${s.name}`}
-                    >
-                      <Users className="w-4 h-4" />
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => openEdit(s)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
-                      title="ویرایش"
-                      aria-label={`ویرایش پشتیبان ${s.name}`}
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setDeleteTarget(s)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
-                      title="حذف"
-                      aria-label={`حذف پشتیبان ${s.name}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </ActionButton>
-                  </div>
-                )}
+                actionsHeaderClassName="w-36 lg:w-44 text-center"
+                actionsCellClassName="w-36 lg:w-44 shrink-0"
+                renderActions={(s) => {
+                  const canImpersonate =
+                    typeof onImpersonateSupporter === 'function' &&
+                    s.user_id &&
+                    Number(s.user_id) > 0 &&
+                    Number(s.is_active ?? 1) === 1;
+                  return (
+                    <div className="flex items-center justify-center gap-1 shrink-0">
+                      {canImpersonate && (
+                        <ActionButton
+                          type="button"
+                          variant="ghost"
+                          onClick={() => {
+                            void onImpersonateSupporter(s);
+                          }}
+                          className="min-w-11 min-h-11 p-2.5 rounded-xl text-amber-600 hover:bg-amber-50"
+                          title="مشاهده پنل پشتیبان"
+                          aria-label={`مشاهده پنل پشتیبان ${s.name}`}
+                        >
+                          <UserCheck className="w-4 h-4" />
+                        </ActionButton>
+                      )}
+                      <ActionButton
+                        type="button"
+                        variant="ghost"
+                        onClick={() => loadSupporterAssignedStudents(s)}
+                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-[#445D84] hover:bg-slate-100"
+                        title="مشاهده دانش‌آموزان این پشتیبان"
+                        aria-label={`دانش‌آموزان پشتیبان ${s.name}`}
+                      >
+                        <Users className="w-4 h-4" />
+                      </ActionButton>
+                      <ActionButton
+                        type="button"
+                        variant="ghost"
+                        onClick={() => openEdit(s)}
+                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
+                        title="ویرایش"
+                        aria-label={`ویرایش پشتیبان ${s.name}`}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </ActionButton>
+                      <ActionButton
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setDeleteTarget(s)}
+                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
+                        title="حذف"
+                        aria-label={`حذف پشتیبان ${s.name}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </ActionButton>
+                    </div>
+                  );
+                }}
               />
             </div>
           )}

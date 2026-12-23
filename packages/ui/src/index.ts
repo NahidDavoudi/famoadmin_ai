@@ -67,6 +67,11 @@ export {
   AccessDeniedCard,
   type AccessDeniedCardProps,
 } from './components/AccessDeniedCard';
+export {
+  ImpersonationBanner,
+  type ImpersonationBannerMeta,
+  type ImpersonationBannerProps,
+} from './components/ImpersonationBanner';
 
 // Shared UI Utilities (Jalali, Tehran Timezone, Money Input, Table Sort)
 export {

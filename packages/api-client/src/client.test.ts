@@ -205,4 +205,133 @@ describe('@famo/api-client core behavior', () => {
       '?page=1&per_page=20&active=false',
     );
   });
+
+  it('exchanges URL fragment code, sends Bearer with omit credentials, and revokes on exit', async () => {
+    const store = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+      clear: () => { store.clear(); },
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() { return store.size; },
+    } as Storage;
+
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const prevDocument = (globalThis as { document?: unknown }).document;
+    const prevStorage = (globalThis as { sessionStorage?: unknown }).sessionStorage;
+
+    let replacedUrl = '';
+    const calls: Array<{ url: string; method: string; credentials?: RequestCredentials; auth?: string; cookieMode?: string }> = [];
+
+    (globalThis as { sessionStorage: Storage }).sessionStorage = mockStorage;
+    (globalThis as { document: unknown }).document = { title: 'Famo Test' };
+    (globalThis as { window: unknown }).window = {
+      sessionStorage: mockStorage,
+      location: {
+        pathname: '/',
+        search: '?tab=today',
+        hash: '#/impersonation/exchange?code=abc123code',
+      },
+      history: {
+        state: null,
+        replaceState: (_s: unknown, _t: string, nextUrl: string) => {
+          replacedUrl = nextUrl;
+        },
+      },
+    };
+
+    try {
+      const mockFetch: FetchLike = async (input, init) => {
+        const h = (init?.headers ?? {}) as Record<string, string>;
+        calls.push({
+          url: String(input),
+          method: init?.method ?? 'GET',
+          credentials: init?.credentials,
+          auth: h['Authorization'],
+          cookieMode: h['X-Auth-Mode'],
+        });
+
+        if (String(input).endsWith('/auth/impersonation/exchange')) {
+          return jsonResponse({
+            success: true,
+            data: {
+              token: 'imp.jwt.token',
+              expires_in: 900,
+              target: { id: 7, role: 'teacher', panel: 'teacher' },
+              impersonation: true,
+            },
+            pagination: null,
+            error: null,
+          });
+        }
+        if (String(input).endsWith('/auth/me')) {
+          return jsonResponse({
+            success: true,
+            data: { id: 7, username: 'teacher1', role: 'teacher', impersonation: true },
+            pagination: null,
+            error: null,
+          });
+        }
+        if (String(input).endsWith('/auth/impersonation/exit')) {
+          return jsonResponse({ success: true, data: { message: 'ended' }, pagination: null, error: null });
+        }
+        return jsonResponse({ success: true, data: null, pagination: null, error: null });
+      };
+
+      const client = createFamoApiClient({ fetch: mockFetch });
+      const exchangeResult = await client.consumeImpersonationHash();
+
+      assert.equal(replacedUrl, '/?tab=today');
+      assert.equal(exchangeResult.handled, true);
+      if (exchangeResult.handled) {
+        assert.equal(exchangeResult.ok, true);
+      }
+      assert.equal(client.isImpersonationMode(), true);
+      assert.equal(store.get('famo_imp_token'), 'imp.jwt.token');
+
+      await client.auth.me();
+      assert.equal(calls[1].url, 'https://api.famoacademy.ir/api/v1/auth/me');
+      assert.equal(calls[1].credentials, 'omit');
+      assert.equal(calls[1].auth, 'Bearer imp.jwt.token');
+      assert.equal(calls[1].cookieMode, undefined);
+
+      await client.exitImpersonation();
+      assert.equal(calls[2].url, 'https://api.famoacademy.ir/api/v1/auth/impersonation/exit');
+      assert.equal(calls[2].method, 'POST');
+      assert.equal(calls[2].credentials, 'omit');
+      assert.equal(calls[2].auth, 'Bearer imp.jwt.token');
+      assert.equal(client.isImpersonationMode(), false);
+      assert.equal(store.has('famo_imp_token'), false);
+    } finally {
+      (globalThis as { window?: unknown }).window = prevWindow;
+      (globalThis as { document?: unknown }).document = prevDocument;
+      (globalThis as { sessionStorage?: unknown }).sessionStorage = prevStorage;
+    }
+  });
+
+  it('clears impersonation state on 401 without redirecting to auth portal', async () => {
+    let endedCount = 0;
+    let redirectCount = 0;
+    const mockFetch: FetchLike = async () =>
+      jsonResponse({ success: false, data: null, pagination: null, error: { code: 'UNAUTHORIZED', message: 'expired' } }, 401);
+
+    const client = createFamoApiClient({
+      fetch: mockFetch,
+      redirectOn401: true,
+      onUnauthorized: () => { redirectCount += 1; },
+      onImpersonationEnded: () => { endedCount += 1; },
+    });
+    client.setImpersonationToken('expired.imp.jwt', {
+      targetId: 9,
+      targetRole: 'internal_manager',
+      panel: 'manager',
+      expiresIn: 600,
+    });
+
+    await assert.rejects(() => client.auth.me(), ApiError);
+    assert.equal(endedCount, 1);
+    assert.equal(redirectCount, 0);
+    assert.equal(client.isImpersonationMode(), false);
+  });
 });

@@ -17,7 +17,9 @@ import {
   AppShell,
   AuthLoadingScreen,
   Badge,
+  ImpersonationBanner,
   Modal,
+  type ImpersonationBannerMeta,
   PageTabs,
   type PageTabItem,
   type SidebarNavItem,
@@ -31,12 +33,13 @@ import { StudentsPage } from '@famo/feature-students';
 import { TuitionPage } from '@famo/feature-tuition';
 import {
   APP_CONFIG,
+  apiClient,
   getLoginRedirectUrl,
   logoutSession,
   redirectOnceToAuth,
   resolveInitialAuth,
   subscribeForbidden,
-  type AuthUser,
+  type AuthUserWithImpersonation,
 } from './auth';
 import { managerFeatureApiAdapter } from './lib/feature-api-adapter';
 import { TodaySessionPage } from './pages/TodaySessionPage';
@@ -186,7 +189,9 @@ export default function App() {
   );
   const [activeExamTab, setActiveExamTab] = useState<ManagerExamTabId>(initialRoute.examTab);
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUserWithImpersonation | null>(null);
+  const [impersonationMeta, setImpersonationMeta] = useState<ImpersonationBannerMeta | null>(null);
+  const [impersonationTokenExp, setImpersonationTokenExp] = useState<number | null>(null);
   const effectiveRole = normalizeUserRole(user?.role);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -280,15 +285,28 @@ export default function App() {
       return;
     }
 
-    resolveInitialAuth()
-      .then((result) => {
+    const bootstrapAuth = async () => {
+      try {
+        const exchangeResult = await apiClient.consumeImpersonationHash();
+        if (!active) return;
+        if (exchangeResult.handled && !exchangeResult.ok) {
+          showToast('تبدیل کد ایمپرسونیشن ناموفق بود', 'error');
+        } else if (exchangeResult.handled && exchangeResult.ok) {
+          showToast('ورود به حالت ایمپرسونیشن موفق بود', 'success');
+        }
+
+        const result = await resolveInitialAuth();
         if (!active) return;
         if (result.status === 'forbidden') {
           setUser(result.user);
+          setImpersonationMeta(null);
+          setImpersonationTokenExp(null);
           setAuthStatus('forbidden');
           return;
         }
         if (result.status === 'unauthenticated') {
+          setImpersonationMeta(null);
+          setImpersonationTokenExp(null);
           if (isProductionDomain) {
             redirectOnceToAuth();
             return;
@@ -297,16 +315,33 @@ export default function App() {
           return;
         }
         setUser(result.user);
+        if (result.user.impersonation) {
+          const existing = apiClient.getImpersonationMeta();
+          setImpersonationTokenExp(typeof result.user.token_exp === 'number' ? result.user.token_exp : null);
+          setImpersonationMeta({
+            targetId: result.user.impersonation_target_id ?? existing?.targetId ?? result.user.id,
+            targetRole: result.user.impersonation_target_role ?? existing?.targetRole ?? result.user.role,
+            panel: result.user.impersonation_panel ?? existing?.panel ?? 'manager',
+            expiresIn: existing?.expiresIn ?? 900,
+            expiresAt: existing?.expiresAt,
+            targetName: result.user.full_name || result.user.username || null,
+          });
+        } else {
+          setImpersonationMeta(null);
+          setImpersonationTokenExp(null);
+        }
         setAuthStatus('authenticated');
-      })
-      .catch(() => {
+      } catch {
         if (!active) return;
         if (isProductionDomain) {
           redirectOnceToAuth();
           return;
         }
         setAuthStatus('unauthenticated');
-      });
+      }
+    };
+
+    void bootstrapAuth();
 
     return () => {
       active = false;
@@ -345,7 +380,27 @@ export default function App() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [activeGroup, authStatus, navigateToGroup]);
 
+  const handleExitImpersonation = useCallback(async () => {
+    await apiClient.exitImpersonation();
+    setImpersonationMeta(null);
+    setImpersonationTokenExp(null);
+    showToast('از حالت ایمپرسونیشن خارج شدید', 'info');
+    window.location.reload();
+  }, [showToast]);
+
+  const handleImpersonationExpired = useCallback(() => {
+    showToast('نشست ایمپرسونیشن منقضی شد', 'error');
+    apiClient.clearImpersonationToken();
+    setImpersonationMeta(null);
+    setImpersonationTokenExp(null);
+    window.location.reload();
+  }, [showToast]);
+
   const handleLogout = async () => {
+    if (apiClient.isImpersonationMode()) {
+      await handleExitImpersonation();
+      return;
+    }
     await logoutSession();
     showToast('از حساب کاربری خارج شدید', 'info');
     window.location.assign(getLoginRedirectUrl());
@@ -540,6 +595,16 @@ export default function App() {
         onOpenShortcuts={() => setIsShortcutsOpen(true)}
         onLogout={handleLogout}
         overlays={shortcutsModal}
+        topBanner={
+          impersonationMeta ? (
+            <ImpersonationBanner
+              meta={impersonationMeta}
+              tokenExp={impersonationTokenExp}
+              onExit={handleExitImpersonation}
+              onExpired={handleImpersonationExpired}
+            />
+          ) : undefined
+        }
         toasts={toasts}
         onDismissToast={dismissToast}
         panelId="internal-manager"
