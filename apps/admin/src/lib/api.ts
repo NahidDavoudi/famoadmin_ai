@@ -1581,7 +1581,7 @@ class FamoApiClient {
   // Instructors (/api/v1/instructors*)
   async getInstructors(): Promise<ApiEnvelope<Instructor[]>> {
     return this.requestJson<Instructor[]>(
-      '/instructors?per_page=100',
+      '/instructors?per_page=100&perPage=100',
       {},
       'خطا در بارگذاری اساتید'
     );
@@ -1685,7 +1685,7 @@ class FamoApiClient {
   // Supporters (/api/v1/supporters*)
   async getSupporters(): Promise<ApiEnvelope<Supporter[]>> {
     const [supportersRes, publicRes, perfRes] = await Promise.allSettled([
-      this.requestJson<Supporter[]>('/supporters?per_page=100', {}, 'خطا در بارگذاری پشتیبان‌ها'),
+      this.requestJson<Supporter[]>('/supporters?per_page=100&perPage=100', {}, 'خطا در بارگذاری پشتیبان‌ها'),
       this.requestJson<PublicSupporter[]>('/public/supporters', {}, ''),
       this.requestJson<{
         items?: Array<{

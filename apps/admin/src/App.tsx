@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ClipboardList, Search, UserCog } from 'lucide-react';
+import { Keyboard, ClipboardList, Search } from 'lucide-react';
 import API from './lib/api';
 import { FeatureApiProvider } from '@famo/feature-core';
 import { adminFeatureApiAdapter } from './lib/feature-api-adapter';
-import { ActionButton, AppShell, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
+import { AppShell, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
+import { ImpersonationModal } from './components/ImpersonationModal';
 import type { NavGroupId, PageId, UserRole } from './types';
 import { Sidebar } from './components/Sidebar';
 import { PageTabs, type PageTabItem } from './components/PageTabs';
@@ -76,9 +77,6 @@ export default function App() {
   } | null>(null);
   const [impersonationTokenExp, setImpersonationTokenExp] = useState<number | null>(null);
   const [isImpersonateModalOpen, setIsImpersonateModalOpen] = useState(false);
-  const [impTargetIdInput, setImpTargetIdInput] = useState('');
-  const [impTargetPanel, setImpTargetPanel] = useState<'dash' | 'manager' | 'teacher' | 'admin'>('dash');
-  const [impStarting, setImpStarting] = useState(false);
 
   const studentSearchRef = useRef<HTMLInputElement | null>(null);
 
@@ -369,21 +367,6 @@ export default function App() {
     window.location.reload();
   };
 
-  const handleQuickImpersonateSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const parsedId = Number.parseInt(impTargetIdInput.trim(), 10);
-    if (!Number.isInteger(parsedId) || parsedId <= 0) {
-      showToast('شناسه کاربر (user_id) معتبر نیست', 'error');
-      return;
-    }
-    setImpStarting(true);
-    try {
-      await handleStartImpersonation(parsedId, impTargetPanel);
-    } finally {
-      setImpStarting(false);
-    }
-  };
-
   const visibleGroupTabs = useMemo<PageTabItem<PageId>[]>(() => {
     return getVisibleTabsForGroup(activeGroup, userRole, authLoaded).map((tab) => {
       if (tab.id === 'testimonials' && pendingTestimonialsCount > 0) {
@@ -471,89 +454,11 @@ export default function App() {
   );
 
   const impersonateModal = (
-    <Modal
+    <ImpersonationModal
       isOpen={isImpersonateModalOpen}
-      onClose={() => {
-        if (!impStarting) setIsImpersonateModalOpen(false);
-      }}
-      title="شروع ایمپرسونیشن"
-      subtitle="مشاهده پنل کاربر دیگر به صورت فقط‌خواندنی (۱۵ دقیقه)"
-      icon={<UserCog className="w-5 h-5" />}
-      iconColorClass="bg-amber-500 text-white"
-      size="sm"
-    >
-      <div className="space-y-4">
-        <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200/70 space-y-2">
-          <p className="text-xs font-medium text-slate-600">
-            انتخاب سریع از لیست کاربران (دکمه ورود روی ردیف هر کاربر فعال است):
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            {(
-              [
-                ['students', 'دانش‌آموزان'],
-                ['supporters', 'پشتیبان‌ها'],
-                ['instructors', 'اساتید'],
-                ['internal_managers', 'مدیران داخلی'],
-              ] as const
-            ).map(([page, label]) => (
-              <ActionButton
-                key={page}
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setIsImpersonateModalOpen(false);
-                  navigateToPage(page);
-                }}
-                className="justify-center text-xs py-2"
-              >
-                {label}
-              </ActionButton>
-            ))}
-          </div>
-        </div>
-
-        <form onSubmit={handleQuickImpersonateSubmit} className="space-y-3 border-t border-slate-200 pt-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">
-              شناسه کاربری (`user_id`)
-            </label>
-            <input
-              type="number"
-              min={1}
-              dir="ltr"
-              value={impTargetIdInput}
-              onChange={(e) => setImpTargetIdInput(e.target.value)}
-              placeholder="مثال: 42"
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">پنل هدف</label>
-            <select
-              value={impTargetPanel}
-              onChange={(e) =>
-                setImpTargetPanel(e.target.value as 'dash' | 'manager' | 'teacher' | 'admin')
-              }
-              className="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"
-            >
-              <option value="dash">پنل دانش‌آموز (dash)</option>
-              <option value="manager">پنل مدیر داخلی / پشتیبان (manager)</option>
-              <option value="teacher">پنل مدرس (teacher)</option>
-              <option value="admin">پنل ادمین برای پشتیبان (admin)</option>
-            </select>
-          </div>
-          <ActionButton
-            type="submit"
-            loading={impStarting}
-            loadingText="در حال ورود..."
-            className="w-full py-2.5 bg-amber-600 hover:bg-amber-700"
-          >
-            شروع مشاهده فقط‌خواندنی
-          </ActionButton>
-        </form>
-      </div>
-    </Modal>
+      onClose={() => setIsImpersonateModalOpen(false)}
+      onStart={handleStartImpersonation}
+    />
   );
 
   const canStartImpersonation = authLoaded && userRole === 'admin' && !isImpersonation;
