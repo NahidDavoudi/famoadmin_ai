@@ -167,9 +167,24 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     return toEnvelope(res, res.data as unknown as { username: string; password: string });
   },
 
-  async resetStudentPassword(id) {
-    const res = await apiClient.students.resetPassword(id);
-    return toEnvelope(res, res.data as unknown as { new_password: string });
+  async resetStudentPassword(id, payload) {
+    const trimmedPassword = payload?.password?.trim();
+    const res = await apiClient.students.resetPassword(
+      id,
+      trimmedPassword ? { password: trimmedPassword } : undefined
+    );
+    return toEnvelope(
+      res,
+      res.data as unknown as {
+        id?: number;
+        name?: string;
+        phone?: string;
+        username?: string | null;
+        temporary_password?: string;
+        new_password?: string;
+        password?: string;
+      }
+    );
   },
 
   async getCourses() {

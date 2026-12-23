@@ -5,6 +5,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { FamoHttpCore } from '@famo/api-client';
 import {
   FeatureApiProvider,
+  OneTimePasswordModal,
+  ResetPasswordModal,
+  canManageStudentAccount,
   type FeatureApiAdapter,
   type TuitionTermDetails,
 } from '@famo/feature-core';
@@ -428,4 +431,38 @@ test('HTTP 403 triggers onForbidden and NEVER redirects to auth; HTTP 401 redire
 
   assert.equal(redirectCount, 1, 'Multiple 401 responses must redirect at most ONCE');
   assert.match(lastRedirectUrl, /^https:\/\/auth\.famoacademy\.ir/);
+});
+
+test('Shared ResetPasswordModal & OneTimePasswordModal render cleanly and student account management is admin-only', () => {
+  assert.equal(canManageStudentAccount('admin'), true);
+  assert.equal(canManageStudentAccount('internal_manager'), false);
+  assert.equal(canManageStudentAccount('supporter'), false);
+
+  const resetHtml = renderToStaticMarkup(
+    React.createElement(ResetPasswordModal, {
+      isOpen: true,
+      recipientName: 'دانش‌آموز تستی',
+      submitting: false,
+      onClose: () => {},
+      onSubmit: () => {},
+    })
+  );
+  assert.match(resetHtml, /بازنشانی رمز عبور/);
+  assert.match(resetHtml, /رمز تصادفی/);
+  assert.match(resetHtml, /رمز دلخواه/);
+
+  const otpHtml = renderToStaticMarkup(
+    React.createElement(OneTimePasswordModal, {
+      payload: {
+        password: 'TempPass#10',
+        username: '09121234567',
+        recipientName: 'دانش‌آموز تستی',
+        title: 'رمز عبور دانش‌آموز بازنشانی شد',
+      },
+      onClose: () => {},
+    })
+  );
+  assert.match(otpHtml, /TempPass#10/);
+  assert.match(otpHtml, /09121234567/);
+  assert.match(otpHtml, /کپی رمز/);
 });

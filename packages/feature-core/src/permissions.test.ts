@@ -68,11 +68,11 @@ test('RBAC matrix: Tuition permissions (admin vs internal_manager vs supporter v
 });
 
 test('RBAC matrix: Students & Courses permissions', () => {
-  // internal_manager: create, edit, active/inactive, delete, account/reset, full courses management
+  // internal_manager: create, edit, active/inactive, delete, full courses management (account create/reset remain admin-only)
   assert.equal(canCreateOrEditStudent('internal_manager'), true);
   assert.equal(canToggleStudentStatus('internal_manager'), true);
   assert.equal(canDeleteStudent('internal_manager'), true);
-  assert.equal(canManageStudentAccount('internal_manager'), true);
+  assert.equal(canManageStudentAccount('internal_manager'), false);
   assert.equal(canViewStudentCourses('internal_manager'), true);
   assert.equal(canManageStudentCourses('internal_manager'), true);
 

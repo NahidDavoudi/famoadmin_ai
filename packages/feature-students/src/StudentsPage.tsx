@@ -29,6 +29,10 @@ import {
   canViewParentContacts,
   resolveStudentParentSummary,
   StudentParentContactsModal,
+  ResetPasswordModal,
+  OneTimePasswordModal,
+  extractOneTimePasswordResponse,
+  type OneTimePasswordPayload,
 } from '@famo/feature-core';
 import { formatGregorianToJalali, toPersianDigits } from '@famo/ui';
 import { useTableSort, type TableSortConfig, type TableSortState } from '@famo/ui';
@@ -90,7 +94,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const allowCreateEdit = canCreateOrEditStudent(userRole);
   const allowToggleStatus = canToggleStudentStatus(userRole);
   const allowDelete = canDeleteStudent(userRole);
-  const allowAccountMgmt = canManageStudentAccount(userRole);
+  const allowAccountMgmt = authLoaded && canManageStudentAccount(userRole);
   const allowViewCourses = canViewStudentCourses(userRole);
   const allowAssignment = canManageStudentAssignment(userRole);
   const allowTuitionStatement = canAccessTuition(userRole);
@@ -138,6 +142,9 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const [tuitionStudent, setTuitionStudent] = useState<Student | null>(null);
   const [assignmentStudent, setAssignmentStudent] = useState<Student | null>(null);
   const [parentContactsStudent, setParentContactsStudent] = useState<Student | null>(null);
+  const [resetPasswordStudent, setResetPasswordStudent] = useState<Student | null>(null);
+  const [resetPasswordSubmitting, setResetPasswordSubmitting] = useState(false);
+  const [oneTimePassword, setOneTimePassword] = useState<OneTimePasswordPayload | null>(null);
 
   // Confirmation Dialog State
   const [confirmState, setConfirmState] = useState<{
@@ -404,7 +411,8 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
           const res = await API.createStudentAccount(student.id);
           setConfirmState((prev) => ({ ...prev, isOpen: false }));
           await fetchStudents(page);
-          const pwd = res.data?.password ? ` (رمز: ${res.data.password})` : '';
+          const { password } = extractOneTimePasswordResponse(res.data);
+          const pwd = password ? ` (رمز: ${password})` : '';
           showToast(`حساب کاربری ایجاد شد${pwd}`, 'success');
         } catch (err) {
           showToast((err as Error).message || 'خطا در ایجاد حساب کاربری', 'error');
@@ -414,22 +422,45 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   };
 
   const handleResetPassword = (student: Student) => {
-    setConfirmState({
-      isOpen: true,
-      title: 'بازنشانی رمز عبور',
-      message: `رمز عبور حساب «${student.name}» بازنشانی شود؟`,
-      variant: 'primary',
-      onConfirm: async () => {
-        try {
-          const res = await API.resetStudentPassword(student.id);
-          setConfirmState((prev) => ({ ...prev, isOpen: false }));
-          const newPwd = res.data?.new_password || '1234';
-          showToast(`رمز عبور به ${newPwd} بازنشانی شد`, 'success');
-        } catch (err) {
-          showToast((err as Error).message || 'خطا در بازنشانی رمز عبور', 'error');
-        }
-      },
-    });
+    if (!allowAccountMgmt) {
+      showToast('دسترسی ندارید', 'error');
+      return;
+    }
+    setResetPasswordStudent(student);
+  };
+
+  const handleResetPasswordSubmit = async (payload: { password?: string }) => {
+    if (!resetPasswordStudent || resetPasswordSubmitting) return;
+    if (!allowAccountMgmt) {
+      showToast('دسترسی ندارید', 'error');
+      return;
+    }
+
+    const target = resetPasswordStudent;
+    setResetPasswordSubmitting(true);
+    try {
+      const res = await API.resetStudentPassword(target.id, payload);
+      const { password, username } = extractOneTimePasswordResponse(res.data);
+      const displayPassword = password || payload.password || null;
+
+      setResetPasswordStudent(null);
+
+      if (displayPassword) {
+        setOneTimePassword({
+          password: displayPassword,
+          username: username || target.phone || null,
+          recipientName: target.name,
+          title: 'رمز عبور دانش‌آموز بازنشانی شد',
+          subtitle: 'رمز عبور جدید حساب کاربری دانش‌آموز',
+        });
+      } else {
+        showToast(`رمز عبور «${target.name}» بازنشانی شد`, 'success');
+      }
+    } catch (err) {
+      showToast((err as Error).message || 'خطا در بازنشانی رمز عبور', 'error');
+    } finally {
+      setResetPasswordSubmitting(false);
+    }
   };
 
   const handleDeleteStudent = (student: Student) => {
@@ -1265,6 +1296,21 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
             [studentId]: contacts,
           }));
         }}
+      />
+
+      <ResetPasswordModal
+        isOpen={Boolean(resetPasswordStudent)}
+        recipientName={resetPasswordStudent?.name || ''}
+        submitting={resetPasswordSubmitting}
+        onClose={() => {
+          if (!resetPasswordSubmitting) setResetPasswordStudent(null);
+        }}
+        onSubmit={handleResetPasswordSubmit}
+      />
+
+      <OneTimePasswordModal
+        payload={oneTimePassword}
+        onClose={() => setOneTimePassword(null)}
       />
     </div>
   );

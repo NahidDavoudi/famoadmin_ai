@@ -778,7 +778,7 @@ export interface paths {
         put?: never;
         /**
          * Reset student user account password (admin only)
-         * @description Generates a cryptographically random temporary password (`temporary_password`, shown once to the admin), updates the student's `password_hash`, and revokes all prior JWT sessions for the linked user via Redis (`jwt:user_epoch:{user_id}`).
+         * @description Generates a cryptographically random temporary password or applies an optional admin-supplied custom password (6-100 chars), updates the student's `password_hash`, revokes all prior JWT sessions for the linked user via Redis (`jwt:user_epoch:{user_id}`), and returns the password once in `temporary_password`.
          */
         post: operations["studentResetPassword"];
         delete?: never;
@@ -7772,7 +7772,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** Format: password */
+                    password?: string | null;
+                };
+            };
+        };
         responses: {
             /** @description Password reset; returns student profile with one-time `temporary_password` */
             200: {
@@ -7785,7 +7792,8 @@ export interface operations {
                             id?: number;
                             name?: string;
                             phone?: string;
-                            /** @description One-time random temporary password generated for this reset */
+                            username?: string | null;
+                            /** @description One-time temporary or admin-set password for this reset */
                             temporary_password?: string;
                         };
                     };
@@ -7793,6 +7801,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationError"];
             429: components["responses"]["RateLimited"];
             500: components["responses"]["InternalError"];
         };

@@ -24,7 +24,7 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
   deleteStudent: (id) => API.deleteStudent(id),
   toggleStudentStatus: (id) => API.toggleStudentStatus(id),
   createStudentAccount: (id) => API.createStudentAccount(id),
-  resetStudentPassword: (id) => API.resetStudentPassword(id),
+  resetStudentPassword: (id, payload) => API.resetStudentPassword(id, payload),
   getCourses: () => API.getCourses(),
   getStudentSubscriptions: (studentId, onlyActive) =>
     API.getStudentSubscriptions(studentId, onlyActive),

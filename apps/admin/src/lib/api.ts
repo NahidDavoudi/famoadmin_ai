@@ -1195,10 +1195,27 @@ class FamoApiClient {
     );
   }
 
-  async resetStudentPassword(id: number): Promise<ApiEnvelope<{ new_password: string }>> {
-    return this.requestJson<{ new_password: string }>(
+  async resetStudentPassword(
+    id: number,
+    payload?: { password?: string }
+  ): Promise<
+    ApiEnvelope<{
+      id?: number;
+      name?: string;
+      phone?: string;
+      username?: string | null;
+      temporary_password?: string;
+      new_password?: string;
+      password?: string;
+    }>
+  > {
+    const trimmedPassword = payload?.password?.trim();
+    return this.requestJson(
       `/students/${id}/reset-password`,
-      { method: 'POST' },
+      {
+        method: 'POST',
+        ...(trimmedPassword ? { body: JSON.stringify({ password: trimmedPassword }) } : {}),
+      },
       'خطا در بازنشانی رمز عبور'
     );
   }

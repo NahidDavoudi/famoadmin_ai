@@ -104,9 +104,9 @@ export function canDeleteStudent(role?: UserRole | string | null): boolean {
   return isAdminOrInternalManager(role);
 }
 
-/** Create student portal account & reset password — allowed for `admin` and `internal_manager`. */
+/** Create student portal account & reset password — restricted strictly to `admin` (matches backend `$requireAdmin`). */
 export function canManageStudentAccount(role?: UserRole | string | null): boolean {
-  return isAdminOrInternalManager(role);
+  return isAdminRole(role);
 }
 
 /** View student courses/subscriptions. */

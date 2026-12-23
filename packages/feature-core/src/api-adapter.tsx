@@ -119,8 +119,21 @@ export interface FeatureApiAdapter {
   ): Promise<ApiEnvelope<Student>>;
   deleteStudent(id: number): Promise<ApiEnvelope<null>>;
   toggleStudentStatus(id: number): Promise<ApiEnvelope<{ id: number; status: number }>>;
-  createStudentAccount(id: number): Promise<ApiEnvelope<{ username: string; password: string }>>;
-  resetStudentPassword(id: number): Promise<ApiEnvelope<{ new_password: string }>>;
+  createStudentAccount(id: number): Promise<ApiEnvelope<{ username?: string; password?: string; temporary_password?: string }>>;
+  resetStudentPassword(
+    id: number,
+    payload?: { password?: string }
+  ): Promise<
+    ApiEnvelope<{
+      id?: number;
+      name?: string;
+      phone?: string;
+      username?: string | null;
+      temporary_password?: string;
+      new_password?: string;
+      password?: string;
+    }>
+  >;
 
   getCourses(): Promise<ApiEnvelope<Course[]>>;
   getStudentSubscriptions(studentId: number, onlyActive?: boolean): Promise<ApiEnvelope<Subscription[]>>;

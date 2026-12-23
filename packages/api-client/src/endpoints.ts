@@ -236,10 +236,14 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
           undefined,
           options,
         ),
-      resetPassword: (id: number, options?: RequestOptions) =>
+      resetPassword: (
+        id: number,
+        body?: OpBody<'studentResetPassword'>,
+        options?: RequestOptions,
+      ) =>
         post<OpData<'studentResetPassword'>>(
           `/api/v1/students/${encodeId(id)}/reset-password`,
-          undefined,
+          body,
           options,
         ),
       toggleStatus: (id: number, options?: RequestOptions) =>

@@ -2101,18 +2101,33 @@ paths:
       tags: [Students]
       summary: Reset student user account password (admin only)
       description: >
-        Generates a cryptographically random temporary password (`temporary_password`, shown once
-        to the admin), updates the student's `password_hash`, and revokes all prior JWT sessions
-        for the linked user via Redis (`jwt:user_epoch:{user_id}`).
+        Generates a cryptographically random temporary password or applies an optional
+        admin-supplied custom password (6-100 chars), updates the student's `password_hash`,
+        revokes all prior JWT sessions for the linked user via Redis (`jwt:user_epoch:{user_id}`),
+        and returns the password once in `temporary_password`.
       operationId: studentResetPassword
       security:
         - bearerAuth: []
+        - cookieAuth: []
       parameters:
         - name: id
           in: path
           required: true
           schema:
             type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password:
+                  type: string
+                  format: password
+                  nullable: true
+                  minLength: 6
+                  maxLength: 100
       responses:
         "200":
           description: Password reset; returns student profile with one-time `temporary_password`
@@ -2131,13 +2146,18 @@ paths:
                             type: string
                           phone:
                             type: string
+                          username:
+                            type: string
+                            nullable: true
                           temporary_password:
                             type: string
-                            description: One-time random temporary password generated for this reset
+                            description: One-time temporary or admin-set password for this reset
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":

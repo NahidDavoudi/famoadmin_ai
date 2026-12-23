@@ -19,4 +19,13 @@ export {
   type StudentParentContactsModalProps,
   type ParentContactStudentTarget,
 } from './components/StudentParentContactsModal';
+export {
+  OneTimePasswordModal,
+  type OneTimePasswordModalProps,
+} from './components/OneTimePasswordModal';
+export {
+  ResetPasswordModal,
+  type ResetPasswordModalProps,
+} from './components/ResetPasswordModal';
+export * from './lib/one-time-password';
 export { formatActivityJalaliDateTime } from './lib/date-format';

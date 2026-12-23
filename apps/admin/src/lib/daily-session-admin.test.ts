@@ -84,6 +84,15 @@ describe('One-time password lifecycle & secret hygiene', () => {
       extractOneTimePasswordResponse({ account: { temporary_password: 'Temp$1234', username: 't1' } }),
       { password: 'Temp$1234', username: 't1' }
     );
+    assert.deepEqual(
+      extractOneTimePasswordResponse({
+        id: 12,
+        name: 'دانش‌آموز تستی',
+        phone: '09120009988',
+        temporary_password: 'StuTemp#98',
+      }),
+      { password: 'StuTemp#98', username: '09120009988' }
+    );
     assert.deepEqual(extractOneTimePasswordResponse(null), { password: null, username: null });
   });
 
@@ -118,6 +127,14 @@ describe('One-time password lifecycle & secret hygiene', () => {
     );
     assert.equal(
       describeApiMutation('POST', '/api/v1/admin/internal-managers/5/reset-password', secretBody),
+      null
+    );
+    assert.equal(
+      describeApiMutation('POST', '/students/14/reset-password', secretBody),
+      null
+    );
+    assert.equal(
+      describeApiMutation('POST', '/api/v1/students/14/reset-password', secretBody),
       null
     );
 
