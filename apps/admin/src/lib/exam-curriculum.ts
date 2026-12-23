@@ -88,7 +88,7 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
     safeTrim(src.title ?? src.name ?? src.shelf_title ?? src.label) ||
     (id > 0 ? `شلف #${id}` : 'شلف بدون عنوان');
   const questionCount = safeNumber(
-    src.record_count ?? src.question_count ?? src.questions_count ?? src.total_questions ?? src.count,
+    src.question_count ?? src.questions_count ?? src.total_questions ?? src.count ?? src.record_count,
     0
   );
   const rawActive = src.is_active ?? src.active;
