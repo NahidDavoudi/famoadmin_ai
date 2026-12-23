@@ -1153,6 +1153,41 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
           undefined,
           options,
         ),
+      markStudentAbsent: (id: number, studentId: number, options?: RequestOptions) =>
+        post<unknown>(
+          `/api/v1/daily-sessions/${encodeId(id)}/students/${encodeId(studentId)}/absent`,
+          undefined,
+          options,
+        ),
+      markStudentPresent: (id: number, studentId: number, options?: RequestOptions) =>
+        post<unknown>(
+          `/api/v1/daily-sessions/${encodeId(id)}/students/${encodeId(studentId)}/present`,
+          undefined,
+          options,
+        ),
+      startStudentExam: (id: number, studentId: number, options?: RequestOptions) =>
+        post<unknown>(
+          `/api/v1/daily-sessions/${encodeId(id)}/students/${encodeId(studentId)}/exam/start`,
+          undefined,
+          options,
+        ),
+      finishStudentExam: (id: number, studentId: number, options?: RequestOptions) =>
+        post<unknown>(
+          `/api/v1/daily-sessions/${encodeId(id)}/students/${encodeId(studentId)}/exam/finish`,
+          undefined,
+          options,
+        ),
+      resetStudentExam: (
+        id: number,
+        studentId: number,
+        body?: { target?: 'not_started' | 'in_progress' },
+        options?: RequestOptions,
+      ) =>
+        post<unknown>(
+          `/api/v1/daily-sessions/${encodeId(id)}/students/${encodeId(studentId)}/exam/reset`,
+          body,
+          options,
+        ),
       addClassroom: (
         id: number,
         body: CanonicalDailySessionClassroomAdd,

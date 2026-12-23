@@ -49,7 +49,7 @@ import {
   type SessionTemplateOption,
 } from '../lib/daily-session';
 import { CheckinQrCard } from '../components/CheckinQrCard';
-import { ExamTodayBoard } from '../components/ExamTodayBoard';
+import { TodaySessionStatsCards } from '../components/TodaySessionStatsCards';
 import {
   TeacherStatusPanel,
   type ManualCheckinRequest,
@@ -544,6 +544,89 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     [runBoardMutation]
   );
 
+  const handleMarkAbsent = useCallback(
+    async (studentId: number) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.markStudentAbsent(sessionId, studentId);
+        },
+        {
+          successMessage: 'غیبت شاگرد ثبت شد',
+          errorFallback: 'خطا در ثبت غیبت شاگرد',
+          cellKey: `att-${studentId}`,
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleMarkPresent = useCallback(
+    async (studentId: number) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.markStudentPresent(sessionId, studentId);
+        },
+        {
+          successMessage: 'غیبت شاگرد لغو شد و وضعیت به حاضر برگشت',
+          errorFallback: 'خطا در لغو غیبت شاگرد',
+          cellKey: `att-${studentId}`,
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleExamStart = useCallback(
+    async (studentId: number) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.startStudentExam(sessionId, studentId);
+        },
+        {
+          successMessage: 'ورود به آزمون ثبت شد',
+          errorFallback: 'خطا در ثبت ورود به آزمون',
+          cellKey: `exam-${studentId}`,
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleExamFinish = useCallback(
+    async (studentId: number) => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.finishStudentExam(sessionId, studentId);
+        },
+        {
+          successMessage: 'خروج و اتمام آزمون ثبت شد',
+          errorFallback: 'خطا در ثبت اتمام آزمون',
+          cellKey: `exam-${studentId}`,
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
+  const handleExamReset = useCallback(
+    async (studentId: number, target: 'not_started' | 'in_progress') => {
+      await runBoardMutation(
+        async (sessionId) => {
+          await apiClient.dailySessions.resetStudentExam(sessionId, studentId, { target });
+        },
+        {
+          successMessage:
+            target === 'in_progress'
+              ? 'وضعیت به در حال آزمون برگردانده شد'
+              : 'ورود به آزمون لغو شد',
+          errorFallback: 'خطا در به‌روزرسانی وضعیت آزمون',
+          cellKey: `exam-${studentId}`,
+        }
+      );
+    },
+    [runBoardMutation]
+  );
+
   const handleAddClassroom = useCallback(
     async (classroomId: number, field: string) => {
       await runBoardMutation(
@@ -723,7 +806,6 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
             شروع جلسه‌ی امروز
           </ActionButton>
         </div>
-        <ExamTodayBoard showToast={showToast} />
       </div>
     );
   }
@@ -839,27 +921,35 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           1. Referral Matrix FIRST & FULL WIDTH (no side column stealing half the page)
           2. Check-in QR + Teacher Arrival Status stacked BELOW as a two-card row */}
       <div className="space-y-5">
-        <div className="grid grid-cols-1 2xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.38fr)] gap-5 items-start">
-          <ReferralMatrix
-            students={board.students}
-            classrooms={board.classrooms}
-            referralsById={board.referralsById}
-            isSessionClosed={isSessionClosed}
-            busyCellKey={busyCellKey}
-            mutating={mutating}
-            activeField={activeField}
-            onActiveFieldChange={setActiveField}
-            onRefer={handleRefer}
-            onCancelReferral={handleCancelReferral}
-            onRemoveStudent={handleRemoveStudent}
-            onRemoveClassroom={handleRemoveClassroom}
-            onEditClassroomTeacher={(col) => setEditingTeacherClassroom(col)}
-            onOpenAddStudent={() => setAddStudentModalOpen(true)}
-            onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
-            showInlineManagementButtons={false}
-          />
-          <ExamTodayBoard showToast={showToast} />
-        </div>
+        <TodaySessionStatsCards
+          board={board}
+          roster={teacherRoster}
+          activeField={activeField}
+        />
+
+        <ReferralMatrix
+          students={board.students}
+          classrooms={board.classrooms}
+          referralsById={board.referralsById}
+          isSessionClosed={isSessionClosed}
+          busyCellKey={busyCellKey}
+          mutating={mutating}
+          activeField={activeField}
+          onActiveFieldChange={setActiveField}
+          onRefer={handleRefer}
+          onCancelReferral={handleCancelReferral}
+          onMarkAbsent={handleMarkAbsent}
+          onMarkPresent={handleMarkPresent}
+          onExamStart={handleExamStart}
+          onExamFinish={handleExamFinish}
+          onExamReset={handleExamReset}
+          onRemoveStudent={handleRemoveStudent}
+          onRemoveClassroom={handleRemoveClassroom}
+          onEditClassroomTeacher={(col) => setEditingTeacherClassroom(col)}
+          onOpenAddStudent={() => setAddStudentModalOpen(true)}
+          onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
+          showInlineManagementButtons={false}
+        />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           <CheckinQrCard
@@ -885,11 +975,14 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
       >
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-600 tabular-nums">
-            <span>تعداد شاگردان امروز: {toPersianDigits(board.students.length)}</span>
+            <span>
+              شاگردان امروز: {toPersianDigits(board.students.filter((s) => s.attendance_status !== 'absent').length)} حاضر از{' '}
+              {toPersianDigits(board.students.length)}
+            </span>
             <span>• ارجاع‌شده: {toPersianDigits(closeSummary.referredCount)}</span>
             <span>• در حال رفع اشکال: {toPersianDigits(closeSummary.inProgressCount)}</span>
             <span>• تمام‌شده: {toPersianDigits(closeSummary.completedCount)}</span>
-            <span>• غایب: {toPersianDigits(closeSummary.noShowCount)}</span>
+            <span>• غایب ارجاع: {toPersianDigits(closeSummary.noShowCount)}</span>
           </div>
           {!isSessionClosed && !isOffline && (
             <p className="inline-flex items-center gap-1 text-[11px] text-slate-400">

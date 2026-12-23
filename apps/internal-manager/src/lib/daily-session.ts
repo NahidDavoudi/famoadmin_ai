@@ -31,6 +31,10 @@ export interface DailySessionInfo {
   closed_at: string | null;
 }
 
+export type StudentAttendanceStatus = 'present' | 'absent';
+
+export type ExamCellDisplayStatus = 'absent' | 'not_started' | 'in_progress' | 'completed';
+
 export interface SessionStudent {
   student_id: number;
   name: string;
@@ -39,6 +43,10 @@ export interface SessionStudent {
   phone?: string | null;
   source?: string | null;
   report_card_ready: boolean;
+  attendance_status: StudentAttendanceStatus;
+  absent_at: string | null;
+  exam_started_at: string | null;
+  exam_ended_at: string | null;
 }
 
 export type SessionTeacherMode = 'default' | 'official_substitute' | 'guest';
@@ -166,6 +174,58 @@ export interface ReferralCellView {
   canRefer: boolean;
   canCancel: boolean;
   referral: SessionReferral | null;
+}
+
+export interface ExamCellView {
+  status: ExamCellDisplayStatus;
+  label: string;
+  timeLabel: string | null;
+  ariaLabel: string;
+  iconName: 'play' | 'clock' | 'check' | 'x';
+  containerClass: string;
+  interactive: boolean;
+  canStart: boolean;
+  canFinish: boolean;
+  canResetToInProgress: boolean;
+  canResetToNotStarted: boolean;
+}
+
+export interface ReferralBreakdown {
+  total: number;
+  referred: number;
+  inProgress: number;
+  completed: number;
+  noShow: number;
+}
+
+export interface SubjectSessionStat extends ReferralBreakdown {
+  key: string;
+  name: string;
+  classroomIds: number[];
+  teacherNames: string[];
+}
+
+export interface TodaySessionStatsSummary {
+  scopeField: string | null;
+  students: {
+    total: number;
+    present: number;
+    absent: number;
+  };
+  exam: {
+    notStarted: number;
+    inProgress: number;
+    completed: number;
+    enteredTotal: number;
+  };
+  remedial: ReferralBreakdown;
+  counseling: ReferralBreakdown;
+  overallReferrals: ReferralBreakdown;
+  subjects: SubjectSessionStat[];
+  teachers: {
+    total: number;
+    checkedIn: number;
+  };
 }
 
 export interface MutationErrorResolution {
@@ -300,6 +360,8 @@ export function normalizeSessionInfo(raw: unknown): DailySessionInfo | null {
 export function normalizeSessionStudent(raw: Record<string, unknown>): SessionStudent | null {
   const studentId = Number(raw.student_id ?? raw.id ?? 0);
   if (!Number.isInteger(studentId) || studentId <= 0) return null;
+  const attRaw = safeStr(raw.attendance_status ?? 'present').toLowerCase();
+  const attendanceStatus: StudentAttendanceStatus = attRaw === 'absent' ? 'absent' : 'present';
   return {
     student_id: studentId,
     name: safeStr(raw.name ?? raw.student_name ?? raw.full_name) || `دانش‌آموز #${studentId}`,
@@ -313,7 +375,26 @@ export function normalizeSessionStudent(raw: Record<string, unknown>): SessionSt
     report_card_ready: toBool(
       raw.report_card_ready !== undefined ? raw.report_card_ready : raw.has_report_card
     ),
+    attendance_status: attendanceStatus,
+    absent_at: safeStr(raw.absent_at ?? '') || null,
+    exam_started_at: safeStr(raw.exam_started_at ?? '') || null,
+    exam_ended_at: safeStr(raw.exam_ended_at ?? '') || null,
   };
+}
+
+/**
+ * Orders session students so present students appear first (Persian alphabetical)
+ * and absent students appear at the very bottom of the table.
+ */
+export function sortSessionStudents(students: readonly SessionStudent[]): SessionStudent[] {
+  return [...students].sort((a, b) => {
+    const aAbsent = a.attendance_status === 'absent' ? 1 : 0;
+    const bAbsent = b.attendance_status === 'absent' ? 1 : 0;
+    if (aAbsent !== bAbsent) return aAbsent - bAbsent;
+    const nameCmp = a.name.localeCompare(b.name, 'fa');
+    if (nameCmp !== 0) return nameCmp;
+    return a.student_id - b.student_id;
+  });
 }
 
 export function buildGuestCheckinKey(
@@ -496,10 +577,12 @@ export function normalizeFullBoardResponse(
   const session = normalizeSessionInfo(obj) ?? fallbackSession ?? null;
   if (!session) return null;
 
-  const students = extractArray(obj.students, ['items', 'students'])
-    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
-    .map(normalizeSessionStudent)
-    .filter((s): s is SessionStudent => s !== null);
+  const students = sortSessionStudents(
+    extractArray(obj.students, ['items', 'students'])
+      .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+      .map(normalizeSessionStudent)
+      .filter((s): s is SessionStudent => s !== null)
+  );
 
   const classrooms = extractArray(obj.classrooms, ['items', 'classrooms'])
     .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
@@ -558,10 +641,12 @@ export function mergeBoardIncrementalUpdate(
   // Students and classrooms are active snapshots returned by the board endpoint;
   // replace only when explicitly included as arrays, otherwise preserve previous lists.
   const nextStudents = Array.isArray(obj.students)
-    ? obj.students
-        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
-        .map(normalizeSessionStudent)
-        .filter((s): s is SessionStudent => s !== null)
+    ? sortSessionStudents(
+        obj.students
+          .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+          .map(normalizeSessionStudent)
+          .filter((s): s is SessionStudent => s !== null)
+      )
     : prev.students;
 
   const nextClassrooms = Array.isArray(obj.classrooms)
@@ -650,11 +735,26 @@ export function resolveCellReferral(
  */
 export function getReferralCellView(
   referral: SessionReferral | null,
-  options: { isSessionClosed?: boolean } = {}
+  options: { isSessionClosed?: boolean; isStudentAbsent?: boolean } = {}
 ): ReferralCellView {
   const isClosed = Boolean(options.isSessionClosed);
+  const isAbsent = Boolean(options.isStudentAbsent);
   const status: CellDisplayStatus =
     !referral || referral.status === 'cancelled' ? 'empty' : referral.status;
+
+  if (isAbsent && status === 'empty') {
+    return {
+      status: 'empty',
+      label: 'غایب',
+      ariaLabel: 'دانش‌آموز غایب است — امکان ارجاع غیرفعال است',
+      iconName: 'x',
+      containerClass: 'bg-slate-100/80 text-slate-400 border-slate-200',
+      interactive: false,
+      canRefer: false,
+      canCancel: false,
+      referral: null,
+    };
+  }
 
   switch (status) {
     case 'referred':
@@ -663,13 +763,16 @@ export function getReferralCellView(
         label: 'ارجاع‌شده',
         ariaLabel: isClosed
           ? 'وضعیت: ارجاع‌شده (جلسه بسته شده)'
-          : 'وضعیت: ارجاع‌شده — کلیک برای لغو ارجاع',
+          : isAbsent
+            ? 'وضعیت: ارجاع‌شده (دانش‌آموز غایب است)'
+            : 'وضعیت: ارجاع‌شده — کلیک برای لغو ارجاع',
         iconName: 'clock',
-        containerClass:
-          'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200/80',
-        interactive: !isClosed,
+        containerClass: isAbsent
+          ? 'bg-slate-100 text-slate-400 border-slate-200'
+          : 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200/80',
+        interactive: !isClosed && !isAbsent,
         canRefer: false,
-        canCancel: !isClosed,
+        canCancel: !isClosed && !isAbsent,
         referral,
       };
     case 'in_progress':
@@ -724,6 +827,255 @@ export function getReferralCellView(
         referral: null,
       };
   }
+}
+
+/**
+ * Computes the accessible cell view model for the first "آزمون" column inside ReferralMatrix.
+ */
+export function getExamCellView(
+  student: Pick<SessionStudent, 'attendance_status' | 'exam_started_at' | 'exam_ended_at'>,
+  options: { isSessionClosed?: boolean } = {}
+): ExamCellView {
+  const isClosed = Boolean(options.isSessionClosed);
+  if (student.attendance_status === 'absent') {
+    return {
+      status: 'absent',
+      label: 'غایب',
+      timeLabel: null,
+      ariaLabel: 'دانش‌آموز غایب است — آزمون غیرفعال است',
+      iconName: 'x',
+      containerClass: 'bg-slate-100/80 text-slate-400 border-slate-200',
+      interactive: false,
+      canStart: false,
+      canFinish: false,
+      canResetToInProgress: false,
+      canResetToNotStarted: false,
+    };
+  }
+
+  if (!student.exam_started_at) {
+    return {
+      status: 'not_started',
+      label: 'ورود به آزمون',
+      timeLabel: null,
+      ariaLabel: isClosed ? 'آزمون (جلسه بسته شده)' : 'کلیک برای ثبت ورود به آزمون',
+      iconName: 'play',
+      containerClass: isClosed
+        ? 'bg-slate-50/50 text-slate-300 border-dashed border-slate-200'
+        : 'bg-white text-slate-600 border-dashed border-slate-300 hover:border-[#445D84] hover:text-[#445D84] hover:bg-[#445D84]/5',
+      interactive: !isClosed,
+      canStart: !isClosed,
+      canFinish: false,
+      canResetToInProgress: false,
+      canResetToNotStarted: false,
+    };
+  }
+
+  const startLabel = formatTimePersian(student.exam_started_at);
+
+  if (!student.exam_ended_at) {
+    return {
+      status: 'in_progress',
+      label: 'در حال آزمون',
+      timeLabel: `ورود ${startLabel}`,
+      ariaLabel: isClosed
+        ? `در حال آزمون (ورود ${startLabel})`
+        : `در حال آزمون (ورود ${startLabel}) — کلیک برای ثبت خروج یا لغو`,
+      iconName: 'clock',
+      containerClass: isClosed
+        ? 'bg-blue-50 text-blue-800 border-blue-200'
+        : 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100/80',
+      interactive: !isClosed,
+      canStart: false,
+      canFinish: !isClosed,
+      canResetToInProgress: false,
+      canResetToNotStarted: !isClosed,
+    };
+  }
+
+  const endLabel = formatTimePersian(student.exam_ended_at);
+  return {
+    status: 'completed',
+    label: 'اتمام آزمون',
+    timeLabel: `${startLabel} تا ${endLabel}`,
+    ariaLabel: isClosed
+      ? `اتمام آزمون (${startLabel} تا ${endLabel})`
+      : `اتمام آزمون (${startLabel} تا ${endLabel}) — کلیک برای ویرایش`,
+    iconName: 'check',
+    containerClass: isClosed
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/80',
+    interactive: !isClosed,
+    canStart: false,
+    canFinish: false,
+    canResetToInProgress: !isClosed,
+    canResetToNotStarted: !isClosed,
+  };
+}
+
+export function isCounselingClassroomName(name: string): boolean {
+  const normalized = safeStr(name).replace(/\s+/g, ' ');
+  return normalized.includes('مشاوره');
+}
+
+function emptyBreakdown(): ReferralBreakdown {
+  return { total: 0, referred: 0, inProgress: 0, completed: 0, noShow: 0 };
+}
+
+function addReferralToBreakdown(target: ReferralBreakdown, status: ReferralStatus): void {
+  if (status === 'cancelled') return;
+  if (status === 'no_show') {
+    target.noShow += 1;
+    return;
+  }
+  target.total += 1;
+  if (status === 'referred') target.referred += 1;
+  else if (status === 'in_progress') target.inProgress += 1;
+  else if (status === 'completed') target.completed += 1;
+}
+
+/**
+ * Computes summary stats for Today's Session (attendance, exam, counseling, and per-subject remedial counts).
+ * Deduplicates classrooms shared across academic fields so referrals are never double-counted.
+ */
+export function computeTodaySessionStats(
+  board: DailySessionBoardState,
+  roster: readonly TeacherRosterItem[],
+  scopeField: string | null = null
+): TodaySessionStatsSummary {
+  const cleanField = scopeField && scopeField.trim() !== '' ? scopeField.trim() : null;
+
+  const scopedStudents = cleanField
+    ? board.students.filter((s) => s.field === cleanField)
+    : board.students;
+  const scopedStudentIds = new Set(scopedStudents.map((s) => s.student_id));
+
+  let presentCount = 0;
+  let absentCount = 0;
+  let examNotStarted = 0;
+  let examInProgress = 0;
+  let examCompleted = 0;
+
+  for (const student of scopedStudents) {
+    if (student.attendance_status === 'absent') {
+      absentCount += 1;
+      continue;
+    }
+    presentCount += 1;
+    if (!student.exam_started_at) {
+      examNotStarted += 1;
+    } else if (!student.exam_ended_at) {
+      examInProgress += 1;
+    } else {
+      examCompleted += 1;
+    }
+  }
+
+  const scopedClassrooms = cleanField
+    ? board.classrooms.filter((c) => c.field === cleanField)
+    : board.classrooms;
+
+  interface ClassroomGroupAccumulator {
+    key: string;
+    name: string;
+    isCounseling: boolean;
+    sortOrder: number;
+    classroomIds: Set<number>;
+    teacherNames: Set<string>;
+    breakdown: ReferralBreakdown;
+  }
+
+  const groupsByKey = new Map<string, ClassroomGroupAccumulator>();
+  const classroomIdToGroupKey = new Map<number, string>();
+
+  const sortedClassrooms = [...scopedClassrooms].sort(
+    (a, b) => a.sort_order - b.sort_order || a.classroom_id - b.classroom_id
+  );
+
+  for (const cls of sortedClassrooms) {
+    const cleanName = safeStr(cls.name).replace(/\s+/g, ' ') || `کلاس #${cls.classroom_id}`;
+    const isCounseling = isCounselingClassroomName(cleanName);
+    const key = isCounseling ? '__counseling__' : cleanName;
+
+    let group = groupsByKey.get(key);
+    if (!group) {
+      group = {
+        key,
+        name: isCounseling ? 'مشاوره' : cleanName,
+        isCounseling,
+        sortOrder: cls.sort_order,
+        classroomIds: new Set<number>(),
+        teacherNames: new Set<string>(),
+        breakdown: emptyBreakdown(),
+      };
+      groupsByKey.set(key, group);
+    }
+
+    group.classroomIds.add(cls.classroom_id);
+    if (cls.teacher_name) {
+      group.teacherNames.add(cls.teacher_name);
+    }
+    classroomIdToGroupKey.set(cls.classroom_id, key);
+  }
+
+  const remedial = emptyBreakdown();
+  const counseling = emptyBreakdown();
+  const overallReferrals = emptyBreakdown();
+
+  for (const ref of Object.values(board.referralsById)) {
+    if (ref.status === 'cancelled') continue;
+    if (cleanField && !scopedStudentIds.has(ref.student_id)) continue;
+
+    const groupKey = classroomIdToGroupKey.get(ref.classroom_id);
+    if (!groupKey) continue;
+
+    const group = groupsByKey.get(groupKey);
+    if (!group) continue;
+
+    addReferralToBreakdown(group.breakdown, ref.status);
+    addReferralToBreakdown(overallReferrals, ref.status);
+    if (group.isCounseling) {
+      addReferralToBreakdown(counseling, ref.status);
+    } else {
+      addReferralToBreakdown(remedial, ref.status);
+    }
+  }
+
+  const subjects: SubjectSessionStat[] = Array.from(groupsByKey.values())
+    .filter((g) => !g.isCounseling)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'fa'))
+    .map((g) => ({
+      key: g.key,
+      name: g.name,
+      classroomIds: Array.from(g.classroomIds),
+      teacherNames: Array.from(g.teacherNames),
+      ...g.breakdown,
+    }));
+
+  const checkedInTeachers = roster.filter((t) => Boolean(t.checkin)).length;
+
+  return {
+    scopeField: cleanField,
+    students: {
+      total: scopedStudents.length,
+      present: presentCount,
+      absent: absentCount,
+    },
+    exam: {
+      notStarted: examNotStarted,
+      inProgress: examInProgress,
+      completed: examCompleted,
+      enteredTotal: examInProgress + examCompleted,
+    },
+    remedial,
+    counseling,
+    overallReferrals,
+    subjects,
+    teachers: {
+      total: roster.length,
+      checkedIn: checkedInTeachers,
+    },
+  };
 }
 
 /**

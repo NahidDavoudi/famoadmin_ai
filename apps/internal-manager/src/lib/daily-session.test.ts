@@ -1,10 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { ApiError } from '@famo/api-client';
 import { isAllowedRole } from '../auth';
+import { ReferralMatrix } from '../components/ReferralMatrix';
+import { TodaySessionStatsCards } from '../components/TodaySessionStatsCards';
 import {
   buildTeacherRoster,
   computeCloseSessionSummary,
+  computeTodaySessionStats,
+  getExamCellView,
   getReferralCellView,
   mergeBoardIncrementalUpdate,
   normalizeCheckinQrResponse,
@@ -12,8 +18,10 @@ import {
   resolveCellReferral,
   resolveMutationError,
   selectDefaultTemplateId,
+  sortSessionStudents,
   type DailySessionBoardState,
   type SessionReferral,
+  type SessionStudent,
 } from './daily-session';
 
 describe('Internal Manager role authorization', () => {
@@ -398,6 +406,209 @@ describe('Per-session teacher overrides & guest teacher manual check-in', () => 
     assert.equal(guestRow.name, 'دکتر مهمان');
     assert.equal(guestRow.checkin?.method, 'manual');
     assert.equal(guestRow.checkin?.recorded_by_name, 'مدیر داخلی سارا');
+  });
+});
+
+describe('Student absence ordering, exam column states, and summary stats cards', () => {
+  const makeStudent = (overrides: Partial<SessionStudent> & { student_id: number; name: string }): SessionStudent => ({
+    grade: 12,
+    field: 'تجربی',
+    report_card_ready: true,
+    attendance_status: 'present',
+    absent_at: null,
+    exam_started_at: null,
+    exam_ended_at: null,
+    ...overrides,
+  });
+
+  it('orders present students first and absent students at the very bottom', () => {
+    const sorted = sortSessionStudents([
+      makeStudent({ student_id: 1, name: 'آرش کریمی', attendance_status: 'absent', absent_at: '2026-12-23 07:00:00' }),
+      makeStudent({ student_id: 2, name: 'بهرام رضایی', attendance_status: 'present' }),
+      makeStudent({ student_id: 3, name: 'امیر محمدی', attendance_status: 'present' }),
+      makeStudent({ student_id: 4, name: 'پویا حسینی', attendance_status: 'absent', absent_at: '2026-12-23 07:10:00' }),
+    ]);
+
+    assert.deepEqual(
+      sorted.map((s) => s.student_id),
+      [3, 2, 1, 4]
+    );
+  });
+
+  it('computes ExamCellView states for absent, not_started, in_progress, completed, and closed sessions', () => {
+    const absentView = getExamCellView(
+      makeStudent({ student_id: 1, name: 'غایب', attendance_status: 'absent' })
+    );
+    assert.equal(absentView.status, 'absent');
+    assert.equal(absentView.interactive, false);
+    assert.equal(absentView.canStart, false);
+
+    const notStarted = getExamCellView(makeStudent({ student_id: 2, name: 'حاضر' }));
+    assert.equal(notStarted.status, 'not_started');
+    assert.equal(notStarted.label, 'ورود به آزمون');
+    assert.equal(notStarted.canStart, true);
+
+    const inProgress = getExamCellView(
+      makeStudent({ student_id: 3, name: 'در آزمون', exam_started_at: '2026-12-23 06:30:00' })
+    );
+    assert.equal(inProgress.status, 'in_progress');
+    assert.equal(inProgress.label, 'در حال آزمون');
+    assert.equal(inProgress.canFinish, true);
+    assert.equal(inProgress.canResetToNotStarted, true);
+    assert.ok(inProgress.timeLabel?.includes('ورود'));
+
+    const completed = getExamCellView(
+      makeStudent({
+        student_id: 4,
+        name: 'تمام‌شده',
+        exam_started_at: '2026-12-23 06:30:00',
+        exam_ended_at: '2026-12-23 08:00:00',
+      })
+    );
+    assert.equal(completed.status, 'completed');
+    assert.equal(completed.label, 'اتمام آزمون');
+    assert.equal(completed.canResetToInProgress, true);
+    assert.ok(completed.timeLabel?.includes('تا'));
+
+    const closedCompleted = getExamCellView(
+      makeStudent({
+        student_id: 4,
+        name: 'تمام‌شده',
+        exam_started_at: '2026-12-23 06:30:00',
+        exam_ended_at: '2026-12-23 08:00:00',
+      }),
+      { isSessionClosed: true }
+    );
+    assert.equal(closedCompleted.interactive, false);
+    assert.equal(closedCompleted.canResetToInProgress, false);
+  });
+
+  it('computes today session stats with deduplicated classrooms across fields, counseling separate from subjects, and per-field filtering', () => {
+    const board = normalizeFullBoardResponse({
+      session: { id: 77, session_date: '2026-12-23', status: 'open' },
+      students: [
+        { student_id: 1, name: 'سارا', grade: 12, field: 'تجربی', attendance_status: 'present', exam_started_at: '2026-12-23 05:00:00', exam_ended_at: '2026-12-23 06:30:00' },
+        { student_id: 2, name: 'رضا', grade: 12, field: 'ریاضی', attendance_status: 'present', exam_started_at: '2026-12-23 05:30:00', exam_ended_at: null },
+        { student_id: 3, name: 'نگین', grade: 12, field: 'تجربی', attendance_status: 'absent', absent_at: '2026-12-23 05:10:00' },
+      ],
+      classrooms: [
+        // Classroom 5 (فیزیک) and Classroom 8 (مشاوره) appear in BOTH تجربی and ریاضی
+        { classroom_id: 5, name: 'فیزیک', field: 'تجربی', sort_order: 1, instructor_id: 20, teacher_name: 'استاد فیزیک' },
+        { classroom_id: 6, name: 'شیمی', field: 'تجربی', sort_order: 2, instructor_id: 22, teacher_name: 'استاد شیمی' },
+        { classroom_id: 8, name: 'مشاوره', field: 'تجربی', sort_order: 3, instructor_id: 24, teacher_name: 'مشاور فامو' },
+        { classroom_id: 5, name: 'فیزیک', field: 'ریاضی', sort_order: 1, instructor_id: 20, teacher_name: 'استاد فیزیک' },
+        { classroom_id: 8, name: 'مشاوره', field: 'ریاضی', sort_order: 2, instructor_id: 24, teacher_name: 'مشاور فامو' },
+      ],
+      referrals: [
+        { id: 1, student_id: 1, classroom_id: 5, status: 'completed', updated_at: '2026-12-23 07:00:00' },
+        { id: 2, student_id: 2, classroom_id: 5, status: 'in_progress', updated_at: '2026-12-23 07:10:00' },
+        { id: 3, student_id: 1, classroom_id: 6, status: 'referred', updated_at: '2026-12-23 07:15:00' },
+        { id: 4, student_id: 1, classroom_id: 8, status: 'completed', updated_at: '2026-12-23 07:20:00' },
+        { id: 5, student_id: 2, classroom_id: 8, status: 'referred', updated_at: '2026-12-23 07:25:00' },
+        { id: 6, student_id: 2, classroom_id: 6, status: 'cancelled', updated_at: '2026-12-23 07:30:00' },
+      ],
+      checkins: [
+        { id: 91, instructor_id: 20, instructor_name: 'استاد فیزیک', method: 'qr', checked_in_at: '2026-12-23 05:00:00' },
+      ],
+      server_time: '2026-12-23 07:31:00',
+    })!;
+
+    const roster = buildTeacherRoster(board.classrooms, board.checkinsByInstructorId);
+
+    const allStats = computeTodaySessionStats(board, roster, null);
+    assert.deepEqual(allStats.students, { total: 3, present: 2, absent: 1 });
+    assert.deepEqual(allStats.exam, { notStarted: 0, inProgress: 1, completed: 1, enteredTotal: 2 });
+    assert.deepEqual(allStats.remedial, { total: 3, referred: 1, inProgress: 1, completed: 1, noShow: 0 });
+    assert.deepEqual(allStats.counseling, { total: 2, referred: 1, inProgress: 0, completed: 1, noShow: 0 });
+    assert.deepEqual(allStats.teachers, { total: 3, checkedIn: 1 });
+
+    // Physics must be counted ONCE across both fields (1 completed + 1 in_progress = 2, NOT 4!)
+    const physicsStat = allStats.subjects.find((s) => s.name === 'فیزیک');
+    assert.ok(physicsStat);
+    assert.equal(physicsStat.total, 2);
+    assert.equal(physicsStat.completed, 1);
+    assert.equal(physicsStat.inProgress, 1);
+    // Counseling must NOT be duplicated inside subjects
+    assert.equal(allStats.subjects.find((s) => s.name === 'مشاوره'), undefined);
+
+    // Scoped to تجربی only: only student 1 & 3 (student 2 is ریاضی)
+    const tajrobiStats = computeTodaySessionStats(board, roster, 'تجربی');
+    assert.deepEqual(tajrobiStats.students, { total: 2, present: 1, absent: 1 });
+    assert.deepEqual(tajrobiStats.counseling, { total: 1, referred: 0, inProgress: 0, completed: 1, noShow: 0 });
+    assert.equal(tajrobiStats.subjects.find((s) => s.name === 'فیزیک')?.total, 1);
+
+    // Render TodaySessionStatsCards cleanly
+    const cardsHtml = renderToStaticMarkup(
+      React.createElement(TodaySessionStatsCards, {
+        board,
+        roster,
+        activeField: 'تجربی',
+      })
+    );
+    assert.match(cardsHtml, /تعداد مشاوره‌ها/);
+    assert.match(cardsHtml, /فیزیک/);
+    assert.match(cardsHtml, /شیمی/);
+  });
+
+  it('renders Exam as the first column before classrooms and places absent students grayed out at bottom', () => {
+    const noopAsync = async () => {};
+    const html = renderToStaticMarkup(
+      React.createElement(ReferralMatrix, {
+        students: [
+          makeStudent({ student_id: 1, name: 'آرش غایب', attendance_status: 'absent', absent_at: '2026-12-23 06:00:00' }),
+          makeStudent({ student_id: 2, name: 'بهرام حاضر', attendance_status: 'present', exam_started_at: '2026-12-23 06:15:00' }),
+        ],
+        classrooms: [
+          {
+            classroom_id: 5,
+            name: 'فیزیک',
+            field: 'تجربی',
+            sort_order: 1,
+            instructor_id: 20,
+            teacher_name: 'استاد فیزیک',
+            default_instructor_id: 20,
+            default_teacher_name: 'استاد فیزیک',
+            override_instructor_id: null,
+            override_teacher_name: null,
+            guest_teacher_name: null,
+            is_guest_teacher: false,
+            teacher_mode: 'default',
+          },
+        ],
+        referralsById: {},
+        isSessionClosed: false,
+        busyCellKey: null,
+        mutating: false,
+        activeField: 'تجربی',
+        onActiveFieldChange: () => {},
+        onRefer: noopAsync,
+        onCancelReferral: noopAsync,
+        onMarkAbsent: noopAsync,
+        onMarkPresent: noopAsync,
+        onExamStart: noopAsync,
+        onExamFinish: noopAsync,
+        onExamReset: noopAsync,
+        onRemoveStudent: noopAsync,
+        onRemoveClassroom: noopAsync,
+        onOpenAddStudent: () => {},
+        onOpenAddClassroom: () => {},
+      })
+    );
+
+    const examHeaderIdx = html.indexOf('کنترل ورود و خروج');
+    const physicsHeaderIdx = html.indexOf('فیزیک');
+    assert.ok(examHeaderIdx > -1 && physicsHeaderIdx > -1);
+    assert.ok(examHeaderIdx < physicsHeaderIdx, 'Exam column header must precede classroom columns');
+
+    const presentRowIdx = html.indexOf('بهرام حاضر');
+    const absentRowIdx = html.indexOf('آرش غایب');
+    assert.ok(presentRowIdx > -1 && absentRowIdx > -1);
+    assert.ok(presentRowIdx < absentRowIdx, 'Absent student row must appear after present students');
+
+    assert.match(html, /ثبت غیبت/);
+    assert.match(html, /لغو غیبت/);
+    assert.match(html, /در حال آزمون/);
+    assert.match(html, /data-student-absent="true"/);
   });
 });
 
