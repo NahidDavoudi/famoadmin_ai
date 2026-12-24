@@ -47,7 +47,7 @@ import type {
   UserRole,
 } from '@famo/feature-core';
 import { useFeatureApi, StudentParentContactsModal } from '@famo/feature-core';
-import { JalaliDatePicker, DataTable, type Column, ActionButton, FieldError } from '@famo/ui';
+import { JalaliDatePicker, DataTable, PageTabs, useHasOuterTabGroup, type Column, type PageTabItem, ActionButton, FieldError } from '@famo/ui';
 import { useTableSort, type TableSortConfig, type TableSortState } from '@famo/ui';
 import {
   formatGregorianToJalali,
@@ -356,16 +356,35 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
 
         setItems(mergedItems);
 
+        if (studentsRes.status === 'rejected' && previewRes.status === 'fulfilled') {
+          showToast(
+            (studentsRes.reason as Error)?.message || 'خطا در دریافت لیست دانش‌آموزان',
+            'error'
+          );
+        }
+
         if (apptsRes.status === 'fulfilled') {
           setAllAppointments(apptsRes.value.data || []);
         } else {
           setAllAppointments([]);
+          if (previewRes.status === 'fulfilled') {
+            showToast(
+              (apptsRes.reason as Error)?.message || 'خطا در دریافت لیست نوبت‌ها',
+              'error'
+            );
+          }
         }
 
         if (logRes.status === 'fulfilled') {
           setSmsLogs(logRes.value.data?.items || []);
         } else {
           setSmsLogs([]);
+          if (previewRes.status === 'fulfilled') {
+            showToast(
+              (logRes.reason as Error)?.message || 'خطا در دریافت گزارش پیامک نوبت‌ها',
+              'error'
+            );
+          }
         }
 
         if (showRefreshToast && previewRes.status === 'fulfilled') {
@@ -970,22 +989,43 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
     [weekDays, selectedDayIso]
   );
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+  const appointmentViewTabs: PageTabItem<AppointmentMainTab>[] = useMemo(
+    () => [
+      {
+        id: 'appointments',
+        label: `جدول نوبت‌دهی (${toPersianDigits(summary.total)})`,
+        icon: Clock,
+      },
+      {
+        id: 'list',
+        label: 'لیست نوبت‌ها',
+        icon: ClipboardList,
+      },
+      ...extraTabs.map((tab) => ({
+        id: tab.id,
+        label: tab.label,
+      })),
+    ],
+    [summary.total, extraTabs]
+  );
+
   return (
     <div
       id="page-appointments"
-      className="space-y-4 pb-24 max-w-full overflow-x-hidden"
+      className="space-y-4 pb-24 max-w-full"
     >
-      {/* Top Bar: Week Navigation + Mode Switch (Appointments Sheet vs List) + SMS Log */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-3 sm:p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Top Bar: Week Navigation + SMS Log & Server Refresh */}
+      <div className="bg-slate-50/90 rounded-2xl border border-slate-200/80 p-3 sm:p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           {/* Week Navigation */}
-          <div className="flex items-center gap-1 bg-slate-100/90 border border-slate-200/70 rounded-xl p-1">
+          <div className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1 bg-white border border-slate-200/80 rounded-xl p-1 shadow-2xs min-w-0 max-w-full">
             <button
               type="button"
               onClick={() => handleShiftWeek(-7)}
               aria-label="هفته قبل"
               title="هفته قبل"
-              className="min-w-[40px] min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-primary transition-colors cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] sm:min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-slate-50 hover:text-primary transition-colors cursor-pointer shrink-0"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1002,10 +1042,10 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                 setNewWeekErrors({});
                 setIsNewWeekModalOpen(true);
               }}
-              className="min-h-[40px] px-3 py-1 rounded-lg hover:bg-white transition-colors text-center cursor-pointer whitespace-nowrap"
+              className="flex-1 sm:flex-initial min-w-0 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-3 py-1 rounded-lg hover:bg-slate-50 transition-colors text-center cursor-pointer truncate"
               title="تغییر بازه هفته"
             >
-              <span className="text-xs sm:text-sm font-bold text-slate-800 tabular-nums">
+              <span className="text-[11px] sm:text-sm font-bold text-slate-800 tabular-nums whitespace-nowrap">
                 {toPersianDigits(currentWeek.start_date_jalali)} تا{' '}
                 {toPersianDigits(currentWeek.end_date_jalali)}
               </span>
@@ -1016,61 +1056,18 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
               onClick={() => handleShiftWeek(7)}
               aria-label="هفته بعد"
               title="هفته بعد"
-              className="min-w-[40px] min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-primary transition-colors cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] sm:min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-slate-50 hover:text-primary transition-colors cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Sub-navigation: Appointments Spreadsheet vs Paginated List */}
-          <div className="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 border border-slate-200/70">
-            <button
-              type="button"
-              onClick={() => switchMainTab('appointments')}
-              className={`min-h-[40px] flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'appointments'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>جدول نوبت‌دهی ({toPersianDigits(summary.total)})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMainTab('list')}
-              className={`min-h-[40px] flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                activeTab === 'list'
-                  ? 'bg-primary text-white'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <ClipboardList className="w-3.5 h-3.5" />
-              <span>لیست نوبت‌ها</span>
-            </button>
-            {extraTabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => switchMainTab(tab.id)}
-                className={`min-h-[40px] flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  activeTab === tab.id
-                    ? 'bg-primary text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            ))}
-          </div>
-
           {/* Right Quick Utilities: SMS Logs + Server Refresh */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setIsLogDrawerOpen(true)}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               aria-label="لاگ پیامک"
             >
               <History className="w-4 h-4 text-primary" />
@@ -1090,9 +1087,9 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                 }
               }}
               disabled={isLoading || listLoading}
-              aria-label="بروزرسانی از سرور"
-              title="بروزرسانی از سرور"
-              className="min-w-[40px] min-h-[40px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+              aria-label="به‌روزرسانی از سرور"
+              title="به‌روزرسانی از سرور"
+              className="min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-4 h-4 ${isLoading || listLoading ? 'animate-spin text-primary' : ''}`}
@@ -1102,6 +1099,15 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
         </div>
       </div>
 
+      <PageTabs<AppointmentMainTab>
+        tabs={appointmentViewTabs}
+        active={activeTab}
+        onChange={switchMainTab}
+        ariaLabel="بخش‌های نوبت‌دهی"
+        idPrefix="appointments-subtab"
+        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
+        panelClassName="p-0 sm:p-0 overflow-hidden"
+      >
       {activeTab === 'appointments' ? (
         /* ======================================================================
            Excel-Like Fast Appointment Scheduling View
@@ -1110,7 +1116,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
            3. Spreadsheet Table (Student Name + Time Input HH:MM)
            4. Primary "ارسال" Button (Saves times & sends SMS)
            ====================================================================== */
-        <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+        <div>
           {/* Control Strip: Day Selector + Field Tabs + Search + Send Button */}
           <div className="p-3.5 sm:p-4 border-b border-slate-200/80 space-y-3.5 bg-slate-50/50">
             {/* Step 1: Select Day of the Week */}
@@ -1675,7 +1681,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
         </div>
       ) : activeTab === 'list' ? (
         /* Paginated & Sortable Appointments List View (GET /api/v1/appointments) */
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+        <div>
           {listLoading ? (
             <div className="p-4 space-y-3">
               {[1, 2, 3, 4, 5].map((n) => (
@@ -1785,7 +1791,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
           {listTotalPages > 1 && (
             <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span className="tabular-nums">
-                کل {toPersianDigits(listTotal)} رکورد • صفحه {toPersianDigits(listPage)} از{' '}
+                کل {toPersianDigits(listTotal)} مورد • صفحه {toPersianDigits(listPage)} از{' '}
                 {toPersianDigits(listTotalPages)}
               </span>
               <div className="flex items-center gap-1.5">
@@ -1814,8 +1820,11 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
           )}
         </div>
       ) : (
-        extraTabs.find((t) => t.id === activeTab)?.render({ items, showToast }) ?? null
+        <div className="p-4">
+          {extraTabs.find((t) => t.id === activeTab)?.render({ items, showToast }) ?? null}
+        </div>
       )}
+      </PageTabs>
 
       {/* Shared Parent Contacts CRUD Modal (single source of truth with StudentsPage) */}
       <StudentParentContactsModal

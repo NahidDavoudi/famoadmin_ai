@@ -47,7 +47,7 @@ import type {
   ToastType,
   UserRole,
 } from '@famo/feature-core';
-import { Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, Badge, RowActions, type Column, type RowActionItem } from '@famo/ui';
+import { Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, Badge, RowActions, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
 import { StudentSubscriptionsModal } from './components/StudentSubscriptionsModal';
 import { StudentAssignmentModal } from './components/StudentAssignmentModal';
 import { StudentTuitionStatementModal } from '@famo/feature-tuition';
@@ -201,7 +201,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
         );
         if (guard && !guard.isLatest()) return;
 
-        setStudents(res.data || []);
+        setStudents(Array.isArray(res.data) ? res.data : []);
         setPage(res.pagination?.page || targetPage);
         setTotalPages(res.pagination?.total_pages || 1);
         setTotalRecords(res.pagination?.total || 0);
@@ -210,7 +210,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
         if ((err as Error)?.name === 'AbortError' || (guard && !guard.isLatest())) {
           return;
         }
-        showToast('خطا در بارگذاری دانش‌آموزان', 'error');
+        showToast((err as Error)?.message || 'خطا در بارگذاری دانش‌آموزان', 'error');
       } finally {
         if (!guard || guard.isLatest()) {
           setLoading(false);
@@ -741,16 +741,23 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
     );
   };
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+
   return (
-    <div id="page-students" className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-primary">دانش‌آموزان</h1>
+    <div id="page-students" className="space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        {hasOuterGroupHeader ? (
+          <h2 className="text-lg sm:text-xl font-bold text-primary">دانش‌آموزان</h2>
+        ) : (
+          <h1 className="text-2xl font-bold text-primary">دانش‌آموزان</h1>
+        )}
         {allowCreateEdit && (
           <ActionButton
             type="button"
             onClick={openAddModal}
             icon={<Plus className="w-4 h-4" aria-hidden="true" />}
-            className="w-full sm:w-auto px-4 py-2.5"
+            aria-label="افزودن دانش‌آموز"
+            className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
           >
             <span>افزودن دانش‌آموز</span>
           </ActionButton>

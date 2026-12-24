@@ -274,7 +274,7 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
       {/* Page Header + Manual Refresh */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-extrabold text-slate-900">کلاس‌های من</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-primary">کلاس‌های من</h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 mt-1 tabular-nums">
             <span className="inline-flex items-center gap-1">
               <CalendarDays className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
@@ -294,13 +294,14 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
           disabled={!isOnline || refreshing}
           aria-busy={refreshing}
           onClick={() => void fetchReferrals('manual')}
+          aria-label="به‌روزرسانی دستی"
           className="min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.98] text-slate-800 text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
         >
           <RefreshCw
             className={`w-4 h-4 text-accent shrink-0 ${refreshing ? 'animate-spin' : ''}`}
             aria-hidden="true"
           />
-          <span>به‌روزرسانی دستی</span>
+          <span>به‌روزرسانی</span>
         </button>
       </div>
 

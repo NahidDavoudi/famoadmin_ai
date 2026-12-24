@@ -39,14 +39,17 @@ import {
   normalizeFullBoardResponse,
   normalizeSessionInfo,
   normalizeTemplateOptions,
+  resolveCatalogResourceError,
   resolveMutationError,
   selectDefaultTemplateId,
+  summarizeCatalogErrors,
   type CatalogClassroom,
   type CatalogInstructor,
   type CatalogStudent,
   type DailySessionBoardState,
   type SessionClassroom,
   type SessionTemplateOption,
+  type TodayCatalogErrors,
 } from '../lib/daily-session';
 import { CheckinQrCard } from '../components/CheckinQrCard';
 import { TodaySessionStatsCards } from '../components/TodaySessionStatsCards';
@@ -132,6 +135,8 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
   const [catalogStudents, setCatalogStudents] = useState<CatalogStudent[]>([]);
   const [catalogClassrooms, setCatalogClassrooms] = useState<CatalogClassroom[]>([]);
   const [catalogInstructors, setCatalogInstructors] = useState<CatalogInstructor[]>([]);
+  const [catalogErrors, setCatalogErrors] = useState<TodayCatalogErrors>({});
+  const [boardError, setBoardError] = useState<string | null>(null);
 
   const [activeField, setActiveField] = useState<string>('تجربی');
   const [lastUpdatedLabel, setLastUpdatedLabel] = useState<string | null>(null);
@@ -155,26 +160,57 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
   const pollInFlightRef = useRef(false);
 
   const loadReferenceCatalogs = useCallback(async () => {
-    try {
-      const [studentsRes, classroomsRes, instructorsRes] = await Promise.allSettled([
-        apiClient.students.listAll(),
-        apiClient.tutoring.listClassrooms(),
-        apiClient.instructors.list({ per_page: 100 }),
-      ]);
+    const [studentsRes, classroomsRes, instructorsRes] = await Promise.allSettled([
+      apiClient.students.listAll(),
+      apiClient.tutoring.listClassrooms(),
+      apiClient.instructors.list({ per_page: 100 }),
+    ]);
 
-      if (studentsRes.status === 'fulfilled') {
-        setCatalogStudents(normalizeCatalogStudents(studentsRes.value.data));
-      }
-      if (classroomsRes.status === 'fulfilled') {
-        setCatalogClassrooms(normalizeCatalogClassrooms(classroomsRes.value.data));
-      }
-      if (instructorsRes.status === 'fulfilled') {
-        setCatalogInstructors(normalizeCatalogInstructors(instructorsRes.value.data));
-      }
-    } catch {
-      // Non-fatal reference catalog load error
+    const nextErrors: TodayCatalogErrors = {};
+
+    if (studentsRes.status === 'fulfilled') {
+      setCatalogStudents(normalizeCatalogStudents(studentsRes.value.data));
+    } else {
+      nextErrors.students = resolveCatalogResourceError('students', studentsRes.reason);
     }
-  }, []);
+
+    if (classroomsRes.status === 'fulfilled') {
+      setCatalogClassrooms(normalizeCatalogClassrooms(classroomsRes.value.data));
+    } else {
+      nextErrors.classrooms = resolveCatalogResourceError('classrooms', classroomsRes.reason);
+    }
+
+    if (instructorsRes.status === 'fulfilled') {
+      setCatalogInstructors(normalizeCatalogInstructors(instructorsRes.value.data));
+    } else {
+      nextErrors.instructors = resolveCatalogResourceError('instructors', instructorsRes.reason);
+    }
+
+    setCatalogErrors((prev) => ({
+      ...prev,
+      students: nextErrors.students,
+      classrooms: nextErrors.classrooms,
+      instructors: nextErrors.instructors,
+    }));
+
+    const combinedError = summarizeCatalogErrors(nextErrors);
+    if (combinedError) {
+      showToast(combinedError, 'error');
+    }
+  }, [showToast]);
+
+  const loadTemplatesCatalog = useCallback(async (): Promise<SessionTemplateOption[]> => {
+    try {
+      const res = await apiClient.sessionTemplates.list({ is_active: true });
+      setCatalogErrors((prev) => ({ ...prev, templates: undefined }));
+      return normalizeTemplateOptions(res.data);
+    } catch (err) {
+      const msg = resolveCatalogResourceError('templates', err);
+      setCatalogErrors((prev) => ({ ...prev, templates: msg }));
+      showToast(msg, 'error');
+      return [];
+    }
+  }, [showToast]);
 
   /**
    * Full board reload WITHOUT `since` (used on initial load, after every mutation,
@@ -188,6 +224,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
         const normalized = normalizeFullBoardResponse(res.data, boardRef.current?.session);
         if (!normalized) return false;
         setBoard(normalized);
+        setBoardError(null);
         setLastUpdatedLabel(formatClockNowPersian());
         setIsOffline(false);
         return true;
@@ -198,7 +235,9 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
         } else if (resolved.status === 404) {
           clearCachedTodaySession();
           setBoard(null);
-        } else if (!options.silent) {
+          setBoardError(null);
+        } else if (resolved.isForbidden || !options.silent) {
+          setBoardError(resolved.message);
           showToast(resolved.message, 'error');
         }
         return false;
@@ -236,11 +275,19 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           : normalizeFullBoardResponse(res.data, prev.session) ?? prev;
       });
       setLastUpdatedLabel(formatClockNowPersian());
+      setBoardError(null);
       setIsOffline(false);
     } catch (err) {
       const resolved = resolveMutationError(err);
       if (resolved.isNetworkError) {
         setIsOffline(true);
+      } else if (resolved.isForbidden) {
+        setBoardError((prev) => {
+          if (prev !== resolved.message) {
+            showToast(resolved.message, 'error');
+          }
+          return resolved.message;
+        });
       }
     } finally {
       pollInFlightRef.current = false;
@@ -253,10 +300,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     const bootstrap = async () => {
       setInitializing(true);
       try {
-        const templatesPromise = apiClient.sessionTemplates
-          .list({ is_active: true })
-          .then((res) => normalizeTemplateOptions(res.data))
-          .catch(() => [] as SessionTemplateOption[]);
+        const templatesPromise = loadTemplatesCatalog();
 
         const cachedSessionId = readCachedTodaySession(todayIso);
 
@@ -284,7 +328,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     return () => {
       active = false;
     };
-  }, [todayIso, todayWeekday, loadReferenceCatalogs, fetchFullBoard]);
+  }, [todayIso, todayWeekday, loadTemplatesCatalog, loadReferenceCatalogs, fetchFullBoard]);
 
   // Periodic polling every 12 seconds when session is open
   const activeSessionId = board?.session.id ?? null;
@@ -712,6 +756,23 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     return computeCloseSessionSummary(board.referralsById);
   }, [board]);
 
+  const catalogBannerError = useMemo(
+    () => summarizeCatalogErrors(catalogErrors),
+    [catalogErrors]
+  );
+
+  const handleRetryResourceLoads = useCallback(async () => {
+    const tasks: Array<Promise<unknown>> = [loadReferenceCatalogs()];
+    if (!boardRef.current) {
+      tasks.push(loadTemplatesCatalog().then((loaded) => setTemplates(loaded)));
+    } else {
+      tasks.push(fetchFullBoard(boardRef.current.session.id));
+    }
+    await Promise.all(tasks);
+  }, [loadReferenceCatalogs, loadTemplatesCatalog, fetchFullBoard]);
+
+  const isSessionClosed = board?.session.status === 'closed';
+
   if (initializing) {
     return (
       <div className="space-y-6">
@@ -751,6 +812,27 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           </div>
         )}
 
+        {(boardError || catalogBannerError) && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-semibold shadow-xs"
+          >
+            <div className="flex items-center gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" aria-hidden="true" />
+              <span>{[boardError, catalogBannerError].filter(Boolean).join(' • ')}</span>
+            </div>
+            <ActionButton
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleRetryResourceLoads()}
+              className="px-3 py-1.5 text-xs"
+            >
+              تلاش مجدد
+            </ActionButton>
+          </div>
+        )}
+
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 sm:p-8 max-w-2xl space-y-6">
           <div className="space-y-2">
             <h2 className="text-base font-bold text-slate-800">شروع جلسه‌ی روزانه</h2>
@@ -783,11 +865,17 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
                 </option>
               ))}
             </select>
-            {templates.length === 0 && (
-              <p className="text-xs text-slate-500">
-                الگوی فعالی در لیست دریافت نشد؛ سرور در صورت وجود الگوی پیش‌فرض روز هفته را اعمال
-                می‌کند.
+            {catalogErrors.templates ? (
+              <p role="alert" className="text-xs font-medium text-rose-700">
+                {catalogErrors.templates}
               </p>
+            ) : (
+              templates.length === 0 && (
+                <p className="text-xs text-slate-500">
+                  الگوی فعالی در لیست دریافت نشد؛ سرور در صورت وجود الگوی پیش‌فرض روز هفته را اعمال
+                  می‌کند.
+                </p>
+              )
             )}
           </div>
 
@@ -809,8 +897,6 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
       </div>
     );
   }
-
-  const isSessionClosed = board.session.status === 'closed';
 
   // State 2: Active (or Closed) Today Session — All 5 Operational Sections
   return (
@@ -872,9 +958,10 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
                 aria-hidden="true"
               />
             }
-            className="px-3.5 py-2.5 text-xs"
+            aria-label="به‌روزرسانی دستی"
+            className="px-3.5 py-2.5 text-xs whitespace-nowrap"
           >
-            به‌روزرسانی دستی
+            به‌روزرسانی
           </ActionButton>
         </div>
       </div>
@@ -914,6 +1001,28 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           <span>
             جلسه‌ی امروز بسته شده است. جدول و وضعیت‌ها فقط به‌صورت خواندنی نمایش داده می‌شوند.
           </span>
+        </div>
+      )}
+
+      {/* Local Resource / Permission Error Banner */}
+      {(boardError || catalogBannerError) && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 shadow-xs"
+        >
+          <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" aria-hidden="true" />
+            <span>{[boardError, catalogBannerError].filter(Boolean).join(' • ')}</span>
+          </div>
+          <ActionButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleRetryResourceLoads()}
+            className="px-3 py-1.5 text-xs"
+          >
+            تلاش مجدد
+          </ActionButton>
         </div>
       )}
 
@@ -1038,6 +1147,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
         isOpen={addStudentModalOpen}
         catalogStudents={catalogStudents}
         sessionStudents={board.students}
+        studentsError={catalogErrors.students}
         submitting={mutating}
         onClose={() => setAddStudentModalOpen(false)}
         onAddStudent={handleAddStudent}
@@ -1048,6 +1158,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
         defaultField={activeField}
         catalogClassrooms={catalogClassrooms}
         sessionClassrooms={board.classrooms}
+        classroomsError={catalogErrors.classrooms}
         submitting={mutating}
         onClose={() => setAddClassroomModalOpen(false)}
         onAddClassroom={handleAddClassroom}

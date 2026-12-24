@@ -60,7 +60,7 @@ import {
   RadialGauge,
   StudentExamTrendChart,
 } from './components/Charts';
-import { ActionButton, DataTable, RowActions, type Column, type RowActionItem, JalaliDatePicker, ConfirmModal } from '@famo/ui';
+import { ActionButton, DataTable, PageTabs, RowActions, useHasOuterTabGroup, type Column, type PageTabItem, type RowActionItem, JalaliDatePicker, ConfirmModal } from '@famo/ui';
 import { ExamShareLinksModal } from './components/ExamShareLinksModal';
 import { ExamCommentsSection } from './components/ExamCommentsSection';
 import { EditExamResultModal } from './components/EditExamResultModal';
@@ -516,7 +516,9 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
       setLoading(false);
       API.getExamDates()
         .then((res) => setDates(res.data?.dates || []))
-        .catch(() => {});
+        .catch((err) => {
+          showToast((err as Error)?.message || 'خطا در بارگذاری تاریخ‌های آزمون', 'error');
+        });
     } else if (initialUrlState.view === 'list') {
       setLoading(false);
       loadExamsList(listSortCtrl.page, {
@@ -570,7 +572,9 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
     if (dates.length === 0) {
       API.getExamDates()
         .then((res) => setDates(res.data?.dates || []))
-        .catch(() => {});
+        .catch((err) => {
+          showToast((err as Error)?.message || 'خطا در بارگذاری تاریخ‌های آزمون', 'error');
+        });
     }
   };
 
@@ -907,6 +911,22 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   };
 
   const activeExamDate = selectedDate || details?.exam_date || '';
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+  const isTopTabbedView = view === 'dates' || view === 'list' || view === 'weekly_ranking';
+  const examViewTabs: PageTabItem<'dates' | 'list' | 'weekly_ranking'>[] = [
+    { id: 'dates', label: 'بر اساس تاریخ' },
+    { id: 'list', label: 'فهرست نتایج', icon: ListFilter },
+    { id: 'weekly_ranking', label: 'رتبه‌بندی هفتگی', icon: Award },
+  ];
+  const handleSelectExamViewTab = (tabId: 'dates' | 'list' | 'weekly_ranking') => {
+    if (tabId === 'dates') {
+      void loadDates(monthFilter);
+    } else if (tabId === 'list') {
+      void handleOpenListView();
+    } else {
+      void handleOpenWeeklyRanking();
+    }
+  };
 
   const effectiveTrendPoints: StudentExamTrendPoint[] =
     trendPoints.length > 0
@@ -936,74 +956,33 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
             : `نتایج ${details?.student?.name || ''} - آزمون ${formatJalaliLong(activeExamDate)}`;
 
   return (
-    <div id="page-exams" className="space-y-6">
-      <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-            <ClipboardList className="w-6 h-6 shrink-0" aria-hidden="true" />
-            <span>{pageTitle}</span>
-          </h1>
-
-          {(view === 'dates' || view === 'list' || view === 'weekly_ranking') && (
-            <div
-              role="tablist"
-              aria-label="حالت نمایش آزمون‌ها"
-              className="inline-flex flex-wrap items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === 'dates'}
-                onClick={() => loadDates(monthFilter)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  view === 'dates'
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                آزمون‌ها بر اساس تاریخ
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === 'list'}
-                onClick={handleOpenListView}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  view === 'list'
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ListFilter className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>فهرست ردیف‌های نتایج</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={view === 'weekly_ranking'}
-                onClick={() => handleOpenWeeklyRanking()}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  view === 'weekly_ranking'
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>رتبه‌بندی هفتگی و چاپ</span>
-              </button>
-            </div>
+    <div id="page-exams" className="space-y-5">
+      <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div className="min-w-0">
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <ClipboardList className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{pageTitle}</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <ClipboardList className="w-6 h-6 shrink-0" aria-hidden="true" />
+              <span>{pageTitle}</span>
+            </h1>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           {view === 'students' && selectedDate && (
             <ActionButton
               type="button"
               onClick={() => handleOpenWeeklyRanking(selectedDate)}
-              icon={<Award className="w-4 h-4" />}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+              icon={<Award className="w-4 h-4" aria-hidden="true" />}
+              aria-label="رتبه‌بندی و چاپ این هفته"
+              title="رتبه‌بندی و چاپ این هفته"
+              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
             >
-              <span>رتبه‌بندی و چاپ این هفته</span>
+              <span>رتبه‌بندی</span>
             </ActionButton>
           )}
           {view === 'details' && details && (
@@ -1018,18 +997,22 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     examDate: activeExamDate,
                   })
                 }
-                icon={<Share2 className="w-4 h-4" />}
-                className="px-4 py-2"
+                icon={<Share2 className="w-4 h-4" aria-hidden="true" />}
+                aria-label="اشتراک با والدین / پیامک"
+                title="اشتراک با والدین / پیامک"
+                className="px-3.5 py-2 whitespace-nowrap"
               >
-                <span>اشتراک با والدین / پیامک</span>
+                <span>اشتراک</span>
               </ActionButton>
               <ActionButton
                 type="button"
                 onClick={handlePrintReportCard}
-                icon={<Printer className="w-4 h-4" />}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                icon={<Printer className="w-4 h-4" aria-hidden="true" />}
+                aria-label="چاپ کارنامه"
+                title="چاپ کارنامه"
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
               >
-                <span>چاپ کارنامه</span>
+                <span>چاپ</span>
               </ActionButton>
               {canDelete && details.student?.id && activeExamDate && (
                 <ActionButton
@@ -1042,10 +1025,12 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                       details.student?.name
                     )
                   }
-                  icon={<Trash2 className="w-4 h-4" />}
-                  className="px-4 py-2 text-red-600 border-red-200 hover:bg-red-50"
+                  icon={<Trash2 className="w-4 h-4" aria-hidden="true" />}
+                  aria-label="حذف این آزمون"
+                  title="حذف این آزمون"
+                  className="px-3.5 py-2 text-red-600 border-red-200 hover:bg-red-50 whitespace-nowrap"
                 >
-                  <span>حذف این آزمون</span>
+                  <span>حذف</span>
                 </ActionButton>
               )}
             </>
@@ -1055,10 +1040,12 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               type="button"
               variant="secondary"
               onClick={() => setStandardizeOpen(true)}
-              icon={<Database className="w-4 h-4" />}
-              className="px-3.5 py-2"
+              icon={<Database className="w-4 h-4" aria-hidden="true" />}
+              aria-label="استانداردسازی داده‌های قبلی"
+              title="استانداردسازی داده‌های قبلی"
+              className="px-3.5 py-2 whitespace-nowrap"
             >
-              <span>استانداردسازی داده‌های قبلی</span>
+              <span>استانداردسازی</span>
             </ActionButton>
           )}
           {view !== 'details' && view !== 'weekly_ranking' && (
@@ -1073,10 +1060,12 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   examDate: selectedDate,
                 })
               }
-              icon={<Link2 className="w-4 h-4" />}
-              className="px-3.5 py-2"
+              icon={<Link2 className="w-4 h-4" aria-hidden="true" />}
+              aria-label="لینک‌های اشتراک کارنامه"
+              title="لینک‌های اشتراک کارنامه"
+              className="px-3.5 py-2 whitespace-nowrap"
             >
-              <span>لینک‌های اشتراک کارنامه</span>
+              <span>لینک‌ها</span>
             </ActionButton>
           )}
           {view !== 'dates' && view !== 'list' && view !== 'weekly_ranking' && (
@@ -1086,16 +1075,24 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               loading={loading}
               loadingText="در حال بازگشت..."
               onClick={handleGoBack}
-              icon={<ChevronRight className="w-4 h-4" />}
-              className="px-4 py-2"
-            >
-              <span>
-                {view === 'students'
+              icon={<ChevronRight className="w-4 h-4" aria-hidden="true" />}
+              aria-label={
+                view === 'students'
                   ? 'بازگشت به لیست آزمون‌ها'
                   : selectedDate
                     ? 'بازگشت به شرکت‌کنندگان'
-                    : 'بازگشت به فهرست نتایج'}
-              </span>
+                    : 'بازگشت به فهرست نتایج'
+              }
+              title={
+                view === 'students'
+                  ? 'بازگشت به لیست آزمون‌ها'
+                  : selectedDate
+                    ? 'بازگشت به شرکت‌کنندگان'
+                    : 'بازگشت به فهرست نتایج'
+              }
+              className="px-3.5 py-2 whitespace-nowrap"
+            >
+              <span>بازگشت</span>
             </ActionButton>
           )}
           {view === 'dates' && (
@@ -1112,10 +1109,11 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   type="button"
                   variant="secondary"
                   onClick={() => setMonthFilter('')}
-                  icon={<X className="w-4 h-4" />}
-                  className="px-3.5 py-2"
+                  icon={<X className="w-4 h-4" aria-hidden="true" />}
+                  aria-label="حذف فیلتر ماه"
+                  className="px-3.5 py-2 whitespace-nowrap"
                 >
-                  <span>پاک کردن فیلتر</span>
+                  <span>حذف فیلتر</span>
                 </ActionButton>
               )}
             </>
@@ -1123,14 +1121,23 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
         </div>
       </div>
 
-      {loading ? (
-        <div className="space-y-3 no-print">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="h-16 rounded-xl bg-slate-200 animate-pulse" />
-          ))}
-        </div>
-      ) : view === 'dates' ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs">
+      {isTopTabbedView ? (
+        <PageTabs<'dates' | 'list' | 'weekly_ranking'>
+          tabs={examViewTabs}
+          active={view as 'dates' | 'list' | 'weekly_ranking'}
+          onChange={handleSelectExamViewTab}
+          ariaLabel="حالت نمایش آزمون‌ها"
+          idPrefix="exams-view-tab"
+          variant={hasOuterGroupHeader ? 'sub' : 'primary'}
+        >
+          {loading ? (
+            <div className="space-y-3 no-print">
+              {[1, 2, 3].map((n) => (
+                <div key={n} className="h-16 rounded-xl bg-slate-200 animate-pulse" />
+              ))}
+            </div>
+          ) : view === 'dates' ? (
+            <div className="bg-white rounded-xl border border-slate-200/80">
           <DataTable<ExamDateSummary>
             tableAriaLabel="جدول آزمون‌های برگزار شده"
             data={dates}
@@ -1161,6 +1168,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   key: 'exam_date',
                   header: 'تاریخ آزمون',
                   priority: 'primary',
+                  isMobileTitle: true,
                   cellClassName: 'min-w-0 whitespace-normal break-words',
                   cell: (exam) => (
                     <div className="flex items-center gap-2 min-w-0">
@@ -1223,7 +1231,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                         return handleSelectDate(exam.exam_date);
                       }}
                       icon={<Users className="w-4 h-4" />}
-                      className="rounded-lg text-blue-600 hover:bg-blue-50 font-medium text-xs shrink-0"
+                      className="min-h-11 md:min-h-0 px-3 md:px-2.5 rounded-lg text-blue-600 hover:bg-blue-50 font-medium text-xs shrink-0 whitespace-nowrap"
                     >
                       <span>مشاهده شرکت‌کنندگان</span>
                     </ActionButton>
@@ -1627,6 +1635,22 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
             )}
           </div>
         </div>
+      ) : (
+        <WeeklyRankingView
+          examDates={dates}
+          studentDirectory={studentDirectory}
+          initialWeekDate={rankingWeekDate}
+          onWeekDateChange={handleWeeklyRankingDateChange}
+          showToast={showToast}
+        />
+      )}
+        </PageTabs>
+      ) : loading ? (
+        <div className="space-y-3 no-print">
+          {[1, 2, 3].map((n) => (
+            <div key={n} className="h-16 rounded-xl bg-slate-200 animate-pulse" />
+          ))}
+        </div>
       ) : view === 'students' ? (
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs">
           <DataTable<ExamStudentSummary>
@@ -1793,14 +1817,6 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
             </div>
           )}
         </div>
-      ) : view === 'weekly_ranking' ? (
-        <WeeklyRankingView
-          examDates={dates}
-          studentDirectory={studentDirectory}
-          initialWeekDate={rankingWeekDate}
-          onWeekDateChange={handleWeeklyRankingDateChange}
-          showToast={showToast}
-        />
       ) : (
         details && (
           <div id="printable-report-card" className="w-full max-w-full">

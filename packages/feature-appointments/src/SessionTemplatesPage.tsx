@@ -26,6 +26,7 @@ import {
   PageTabs,
   RowActions,
   toPersianDigits,
+  useHasOuterTabGroup,
   type Column,
   type PageTabItem,
   type RowActionItem,
@@ -106,6 +107,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
   const canManage = authLoaded && canManageSessionTemplates(userRole);
   const canEditClassrooms = authLoaded && userRole === 'admin';
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
   const [activeSubTab, setActiveSubTab] = useState<'templates' | 'classrooms'>('templates');
   const [loading, setLoading] = useState(true);
   const [forbidden, setForbidden] = useState(false);
@@ -168,7 +170,10 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
         API.getSessionTemplates(),
         API.getStudentsList(),
         API.getSessionClassrooms(),
-        API.getInstructors().catch(() => ({ success: false, data: [] })),
+        API.getInstructors().catch((err) => {
+          showToast((err as Error)?.message || 'خطا در بارگذاری لیست مدرسین', 'error');
+          return { success: false, data: [] };
+        }),
       ]);
 
       const rawTemplates = normalizeSessionTemplatesList(templatesRes.data);
@@ -726,28 +731,35 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
   );
 
   return (
-    <div id="page-session-templates" className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div id="page-session-templates" className="space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-            <CalendarDays className="w-6 h-6" aria-hidden="true" />
-            <span>الگوهای حضور</span>
-          </h1>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <CalendarDays className="w-5 h-5" aria-hidden="true" />
+              <span>الگوهای حضور</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <CalendarDays className="w-6 h-6" aria-hidden="true" />
+              <span>الگوهای حضور</span>
+            </h1>
+          )}
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             مدیریت فهرست دانش‌آموزان پیش‌فرض (پنجشنبه و جمعه)، ستون‌ها و کلاس‌های رفع اشکال
           </p>
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
           <ActionButton
             type="button"
             variant="secondary"
             onClick={loadAll}
             disabled={loading || saving}
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />}
-            className="px-3.5 py-2.5"
+            className="px-3.5 py-2.5 whitespace-nowrap"
           >
-            بروزرسانی
+            به‌روزرسانی
           </ActionButton>
           {activeSubTab === 'templates' ? (
             <ActionButton
@@ -757,9 +769,10 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
               loadingText="در حال ذخیره..."
               disabled={loading}
               icon={<Save className="w-4 h-4" aria-hidden="true" />}
-              className="flex-1 sm:flex-initial px-5 py-2.5"
+              aria-label={activeDraft.id ? 'ذخیره الگو' : 'ایجاد و ذخیره الگو'}
+              className="flex-1 sm:flex-initial px-4 py-2.5 whitespace-nowrap"
             >
-              {activeDraft.id ? 'ذخیره الگو' : 'ایجاد و ذخیره الگو'}
+              ذخیره الگو
             </ActionButton>
           ) : (
             canEditClassrooms && (
@@ -768,9 +781,10 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                 onClick={openCreateClassroomModal}
                 disabled={loading}
                 icon={<Plus className="w-4 h-4" aria-hidden="true" />}
-                className="flex-1 sm:flex-initial px-5 py-2.5"
+                aria-label="افزودن کلاس جدید"
+                className="flex-1 sm:flex-initial px-4 py-2.5 whitespace-nowrap"
               >
-                افزودن کلاس جدید
+                افزودن کلاس
               </ActionButton>
             )
           )}
@@ -783,7 +797,9 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
         active={activeSubTab}
         onChange={setActiveSubTab}
         ariaLabel="زیربخش‌های الگوهای حضور"
-      />
+        idPrefix="templates-subtab"
+        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
+      >
 
       {activeSubTab === 'classrooms' ? (
         <section className="space-y-4">
@@ -1295,7 +1311,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
       )}
         </>
       )}
-
+      </PageTabs>
       {/* Shared Classroom Create/Edit Modal */}
       <ClassroomFormModal
         isOpen={classroomModalOpen}

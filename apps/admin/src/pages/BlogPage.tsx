@@ -29,7 +29,7 @@ import {
   type FieldErrors,
 } from '../lib/form-validation';
 import type { BlogPost, BlogSortKey, SortOrder, ToastType } from '../types';
-import { Badge, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, type Column, type RowActionItem } from '@famo/ui';
+import { Badge, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
 
 const BLOG_SORT_CONFIG: TableSortConfig<BlogSortKey> = {
   allowedKeys: ['published_at', 'title', 'views', 'status'],
@@ -267,14 +267,23 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
     }
   };
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+
   if (isEditingView) {
     return (
-      <div id="page-blog-editor" className="space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-            <Newspaper className="w-6 h-6" aria-hidden="true" />
-            <span>{editingPostId ? 'ویرایش پست وبلاگ' : 'افزودن پست جدید'}</span>
-          </h1>
+      <div id="page-blog-editor" className="space-y-5">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <Newspaper className="w-5 h-5" aria-hidden="true" />
+              <span>{editingPostId ? 'ویرایش پست وبلاگ' : 'افزودن پست جدید'}</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <Newspaper className="w-6 h-6" aria-hidden="true" />
+              <span>{editingPostId ? 'ویرایش پست وبلاگ' : 'افزودن پست جدید'}</span>
+            </h1>
+          )}
           <ActionButton
             type="button"
             variant="secondary"
@@ -284,9 +293,10 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
               setErrors({});
             }}
             icon={<ArrowRight className="w-4 h-4" />}
-            className="px-4 py-2.5"
+            aria-label="بازگشت به فهرست"
+            className="px-4 py-2.5 whitespace-nowrap"
           >
-            <span>بازگشت به لیست</span>
+            <span>بازگشت</span>
           </ActionButton>
         </div>
 
@@ -665,17 +675,24 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
   ];
 
   return (
-    <div id="page-blog" className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-          <Newspaper className="w-6 h-6" aria-hidden="true" />
-          <span>مدیریت وبلاگ</span>
-        </h1>
+    <div id="page-blog" className="space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        {hasOuterGroupHeader ? (
+          <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+            <Newspaper className="w-5 h-5" aria-hidden="true" />
+            <span>مدیریت وبلاگ</span>
+          </h2>
+        ) : (
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+            <Newspaper className="w-6 h-6" aria-hidden="true" />
+            <span>مدیریت وبلاگ</span>
+          </h1>
+        )}
         <ActionButton
           type="button"
           onClick={() => openEditor()}
           icon={<Plus className="w-4 h-4" />}
-          className="w-full sm:w-auto px-4 py-2.5"
+          className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
         >
           <span>افزودن پست</span>
         </ActionButton>

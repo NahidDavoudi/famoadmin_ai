@@ -269,7 +269,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
       )}
 
       <div>
-        <h1 className="text-xl font-extrabold text-slate-900">ورود مدرس</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-primary">ورود مدرس</h1>
         <p className="text-xs text-slate-600 mt-1">
           ثبت حضور روزانه از طریق اسکن کد QR پویا با دوربین گوشی
         </p>

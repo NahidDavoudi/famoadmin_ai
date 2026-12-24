@@ -51,7 +51,7 @@ import type {
   ToastType,
   UserRole,
 } from '../types';
-import { Badge, DataTable, RowActions, type Column, type RowActionItem, ConfirmModal, ActionButton } from '@famo/ui';
+import { Badge, DataTable, RowActions, useHasOuterTabGroup, type Column, type RowActionItem, ConfirmModal, ActionButton } from '@famo/ui';
 import { AdmissionFormModal } from '../components/AdmissionFormModal';
 
 interface AdmissionsPageProps {
@@ -97,6 +97,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
   authLoaded = true,
 }) => {
   const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
+  const hasOuterGroupHeader = useHasOuterTabGroup();
   const [todayJy] = getTodayJalali();
 
   const [items, setItems] = useState<AdmissionRecord[]>([]);
@@ -669,12 +670,19 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
       </div>
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2.5">
-            <Award className="w-7 h-7" aria-hidden="true" />
-            <span>مدیریت قبولی‌ها</span>
-          </h1>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <Award className="w-5 h-5" aria-hidden="true" />
+              <span>مدیریت قبولی‌ها</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2.5">
+              <Award className="w-7 h-7" aria-hidden="true" />
+              <span>مدیریت قبولی‌ها</span>
+            </h1>
+          )}
           <p className="text-xs text-slate-500 mt-1">
             ثبت، ویرایش، کنترل رضایت‌نامه و انتشار افتخارات و قبولی‌های دانش‌آموزان
           </p>
@@ -687,7 +695,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
             setIsFormOpen(true);
           }}
           icon={<Plus className="w-4 h-4" aria-hidden="true" />}
-          className="w-full sm:w-auto px-4 py-2.5"
+          className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
         >
           <span>افزودن قبولی</span>
         </ActionButton>

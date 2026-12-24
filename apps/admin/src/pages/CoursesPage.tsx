@@ -19,7 +19,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import API from '../lib/api';
-import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, type Column, type RowActionItem } from '@famo/ui';
+import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, PageTabs, RowActions, toPersianDigits, useHasOuterTabGroup, type Column, type PageTabItem, type RowActionItem } from '@famo/ui';
 import { validateCourseForm, type FieldErrors } from '../lib/form-validation';
 import {
   SUBSCRIPTION_STATUS_OPTIONS,
@@ -146,7 +146,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
   const loadStudentsDirectory = useCallback(async () => {
     try {
       const res = await API.getStudents({ page: 1, perPage: 200 });
-      setStudentsList(res.data || []);
+      setStudentsList(Array.isArray(res.data) ? res.data : []);
     } catch {
       // Student list is optional for dropdown enrichment
     }
@@ -806,27 +806,51 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     );
   };
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+  const coursesSubTabs: PageTabItem<'courses' | 'subscriptions'>[] = useMemo(
+    () => [
+      {
+        id: 'courses',
+        label: `دوره‌ها (${toPersianDigits(courses.length)})`,
+        icon: BookOpen,
+      },
+      {
+        id: 'subscriptions',
+        label: `اشتراک‌ها (${toPersianDigits(subTotalRecords || subscriptions.length)})`,
+        icon: Users,
+      },
+    ],
+    [courses.length, subTotalRecords, subscriptions.length]
+  );
+
   return (
-    <div id="page-courses" className="space-y-6">
-      {/* Header & Tabs */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div id="page-courses" className="space-y-5">
+      {/* Header & Primary Action */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-            <BookOpen className="w-6 h-6 shrink-0" aria-hidden="true" />
-            <span>مدیریت دوره‌ها و اشتراک‌ها</span>
-          </h1>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <BookOpen className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>دوره‌ها و اشتراک‌ها</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <BookOpen className="w-6 h-6 shrink-0" aria-hidden="true" />
+              <span>مدیریت دوره‌ها و اشتراک‌ها</span>
+            </h1>
+          )}
           <p className="text-xs text-slate-500 mt-1">
             تعریف دوره‌های آموزشی، ثبت‌نام دانش‌آموزان و مدیریت وضعیت اشتراک‌ها
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           {activeTab === 'courses' ? (
             <ActionButton
               type="button"
               onClick={openAddCourse}
               icon={<Plus className="w-4 h-4" aria-hidden="true" />}
-              className="w-full sm:w-auto px-4 py-2.5"
+              className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
             >
               <span>افزودن دوره</span>
             </ActionButton>
@@ -835,49 +859,24 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
               type="button"
               onClick={() => openAddSubscription()}
               icon={<UserPlus className="w-4 h-4" aria-hidden="true" />}
-              className="w-full sm:w-auto px-4 py-2.5"
+              aria-label="ثبت‌نام دانش‌آموز در دوره"
+              className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
             >
-              <span>ثبت‌نام دانش‌آموز در دوره</span>
+              <span>ثبت‌نام در دوره</span>
             </ActionButton>
           )}
         </div>
       </div>
 
-      {/* Segmented Tab Bar */}
-      <div
-        role="tablist"
-        aria-label="بخش‌های مدیریت دوره‌ها و اشتراک‌ها"
-        className="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs inline-flex flex-wrap gap-1.5 w-full sm:w-auto"
+      {/* Connected Browser-style Sub-Tabs */}
+      <PageTabs<'courses' | 'subscriptions'>
+        tabs={coursesSubTabs}
+        active={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="بخش‌های مدیریت دوره‌ها و اشتراک‌ها"
+        idPrefix="courses-subtab"
+        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'courses'}
-          onClick={() => setActiveTab('courses')}
-          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
-            activeTab === 'courses'
-              ? 'bg-primary text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <BookOpen className="w-4 h-4" />
-          <span>دوره‌های آموزشی ({courses.length})</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'subscriptions'}
-          onClick={() => setActiveTab('subscriptions')}
-          className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
-            activeTab === 'subscriptions'
-              ? 'bg-primary text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>اشتراک‌ها و ثبت‌نام‌ها ({subTotalRecords || subscriptions.length})</span>
-        </button>
-      </div>
 
       {/* ========================================================================
           TAB 1: COURSES CATALOG
@@ -1095,10 +1094,10 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   variant="secondary"
                   onClick={() => loadSubscriptions(subPage)}
                   loading={loadingSubs}
-                  icon={<RefreshCw className="w-4 h-4" />}
-                  className="py-2.5 px-3"
-                  title="بروزرسانی لیست"
-                  aria-label="بروزرسانی لیست اشتراک‌ها"
+                  icon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}
+                  className="min-w-11 min-h-11 py-2.5 px-3"
+                  title="به‌روزرسانی فهرست"
+                  aria-label="به‌روزرسانی فهرست اشتراک‌ها"
                 />
               </div>
             </div>
@@ -1177,6 +1176,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           )}
         </div>
       )}
+      </PageTabs>
 
       {/* ========================================================================
           ADD / EDIT COURSE MODAL

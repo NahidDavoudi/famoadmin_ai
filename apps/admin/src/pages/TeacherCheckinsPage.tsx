@@ -15,6 +15,7 @@ import {
   DataTable,
   JalaliDatePicker,
   toPersianDigits,
+  useHasOuterTabGroup,
   type Column,
 } from '@famo/ui';
 import { famoApiClient } from '../lib/api-client';
@@ -199,14 +200,23 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
     },
   ];
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+
   return (
-    <div id="page-teacher-checkins" className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div id="page-teacher-checkins" className="space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-            <QrCode className="w-6 h-6" aria-hidden="true" />
-            <span>ورود مدرسین</span>
-          </h1>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <QrCode className="w-5 h-5" aria-hidden="true" />
+              <span>ورود مدرسین</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <QrCode className="w-6 h-6" aria-hidden="true" />
+              <span>ورود مدرسین</span>
+            </h1>
+          )}
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             گزارش ورود روزانه مدرسین به جلسه‌ها (اسکن QR و ثبت دستی توسط مدیر داخلی)
           </p>
@@ -218,9 +228,9 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
           onClick={loadCheckins}
           disabled={loading}
           icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />}
-          className="w-full sm:w-auto px-4 py-2.5"
+          className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
         >
-          بروزرسانی
+          به‌روزرسانی
         </ActionButton>
       </div>
 

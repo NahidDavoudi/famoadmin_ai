@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, RotateCcw, CloudCog, CircleAlert } from 'lucide-react';
 import { isApiError } from '@famo/api-client';
-import { ActionButton, Badge, DataTable, type Column, toPersianDigits, formatTehranJalaliDateTime } from '@famo/ui';
+import { ActionButton, Badge, DataTable, type Column, toPersianDigits, formatTehranJalaliDateTime, useHasOuterTabGroup } from '@famo/ui';
 import { famoApiClient } from '../lib/api-client';
 import { normalizeLernitoShelf } from '../lib/exam-curriculum';
 import { canAccessAdminOnlySections } from '../lib/admissions-testimonials';
@@ -159,6 +159,7 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
   authLoaded = true,
 }) => {
   const isAdmin = authLoaded && canAccessAdminOnlySections(userRole);
+  const hasOuterGroupHeader = useHasOuterTabGroup();
 
   const [status, setStatus] = useState<LernitoSyncStatusData | null>(null);
   const [shelves, setShelves] = useState<LernitoShelf[]>([]);
@@ -375,14 +376,21 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
   const progress = job?.progress;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header + trigger */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-            <CloudCog className="w-5 h-5 text-primary" aria-hidden="true" />
-            همگام‌سازی لرنیتو
-          </h1>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <CloudCog className="w-5 h-5" aria-hidden="true" />
+              <span>همگام‌سازی لرنیتو</span>
+            </h2>
+          ) : (
+            <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <CloudCog className="w-5 h-5 text-primary" aria-hidden="true" />
+              <span>همگام‌سازی لرنیتو</span>
+            </h1>
+          )}
           <p className="text-xs text-slate-500 mt-1">
             دریافت شلف‌ها و سوال‌ها از لرنیتو و به‌روزرسانی اطلاعات سامانه
           </p>
@@ -392,9 +400,11 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
           loading={triggering}
           disabled={isBusy}
           loadingText="در حال ارسال..."
+          aria-label="شروع همگام‌سازی"
           onClick={handleTrigger}
+          className="whitespace-nowrap"
         >
-          شروع همگام‌سازی
+          همگام‌سازی
         </ActionButton>
       </div>
 

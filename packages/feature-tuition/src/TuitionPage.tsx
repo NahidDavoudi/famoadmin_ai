@@ -41,7 +41,7 @@ import type {
   TuitionTermStatus,
   UserRole,
 } from '@famo/feature-core';
-import { DataTable, RowActions, type Column, type RowActionItem, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
+import { DataTable, PageTabs, RowActions, useHasOuterTabGroup, type Column, type PageTabItem, type RowActionItem, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
 import { TuitionSettlementBadge } from './components/TuitionBadges';
 import { TuitionRecordPaymentModal } from './components/TuitionRecordPaymentModal';
 import { TuitionTermDetailsModal } from './components/TuitionTermDetailsModal';
@@ -100,6 +100,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
   authLoaded,
 }) => {
   const API = useFeatureApi();
+  const hasOuterGroupHeader = useHasOuterTabGroup();
   const hasAccess = canAccessTuition(userRole);
   const isAdmin = canManageTuitionAdmin(userRole);
   const canSeeSuggestions = canViewTuitionSuggestions(userRole);
@@ -530,68 +531,30 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
     },
   ];
 
-  return (
-    <div id="page-tuition" className="space-y-6">
-      {/* Header & Sub-Tabs */}
-      <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-            <Wallet className="w-6 h-6 shrink-0" aria-hidden="true" />
-            <span>مدیریت شهریه و پرداخت‌ها</span>
-          </h1>
+  const tuitionSubTabs: PageTabItem<TuitionSubTab>[] = [
+    { id: 'terms', label: 'ترم‌های شهریه', icon: Wallet },
+    ...(canSeeSuggestions
+      ? [{ id: 'suggestions' as const, label: 'تخصیص ترم جدید', icon: PlusCircle }]
+      : []),
+    ...(canSeeAuditLog ? [{ id: 'audit' as const, label: 'لاگ ممیزی', icon: History }] : []),
+  ];
 
-          <div
-            role="tablist"
-            aria-label="بخش‌های مدیریت شهریه"
-            className="inline-flex flex-wrap items-center p-1 rounded-xl bg-slate-100 border border-slate-200 gap-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={subTab === 'terms'}
-              onClick={() => handleSelectSubTab('terms')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                subTab === 'terms'
-                  ? 'bg-primary text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>ترم‌های شهریه</span>
-            </button>
-            {canSeeSuggestions && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={subTab === 'suggestions'}
-                onClick={() => handleSelectSubTab('suggestions')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  subTab === 'suggestions'
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <PlusCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>تخصیص ترم جدید</span>
-              </button>
-            )}
-            {canSeeAuditLog && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={subTab === 'audit'}
-                onClick={() => handleSelectSubTab('audit')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  subTab === 'audit'
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <History className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>لاگ ممیزی</span>
-              </button>
-            )}
-          </div>
+  return (
+    <div id="page-tuition" className="space-y-5">
+      {/* Header & Export Actions */}
+      <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <Wallet className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>مدیریت شهریه و پرداخت‌ها</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <Wallet className="w-6 h-6 shrink-0" aria-hidden="true" />
+              <span>مدیریت شهریه و پرداخت‌ها</span>
+            </h1>
+          )}
         </div>
 
         {subTab === 'terms' && (
@@ -604,6 +567,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
               disabled={exportingFormat !== null}
               onClick={() => handleExport('xlsx')}
               icon={<Download className="w-4 h-4" />}
+              className="whitespace-nowrap"
             >
               خروجی اکسل
             </ActionButton>
@@ -615,12 +579,22 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
               disabled={exportingFormat !== null}
               onClick={() => handleExport('csv')}
               icon={<Download className="w-4 h-4" />}
+              className="whitespace-nowrap"
             >
               CSV
             </ActionButton>
           </div>
         )}
       </div>
+
+      <PageTabs<TuitionSubTab>
+        tabs={tuitionSubTabs}
+        active={subTab}
+        onChange={handleSelectSubTab}
+        ariaLabel="بخش‌های مدیریت شهریه"
+        idPrefix="tuition-subtab"
+        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
+      >
 
       {/* Sub-tab 1: Terms Management */}
       {subTab === 'terms' && (
@@ -931,6 +905,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
 
       {/* Sub-tab 3: Admin-only Audit Log */}
       {subTab === 'audit' && canSeeAuditLog && <TuitionAuditLogTab showToast={showToast} />}
+      </PageTabs>
 
       {/* Modals */}
       <TuitionRecordPaymentModal

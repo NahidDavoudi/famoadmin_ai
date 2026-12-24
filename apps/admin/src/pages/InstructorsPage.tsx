@@ -25,6 +25,7 @@ import {
   RowActions,
   toEnglishDigits,
   toPersianDigits,
+  useHasOuterTabGroup,
   type Column,
   type RowActionItem,
 } from '@famo/ui';
@@ -295,8 +296,8 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
       header: 'ترتیب',
       priority: 'desktop-only',
       mobileVisible: false,
-      headerClassName: 'hidden xl:table-cell w-14',
-      cellClassName: 'hidden xl:table-cell w-14 tabular-nums font-medium text-slate-600',
+      headerClassName: 'hidden 2xl:table-cell w-14',
+      cellClassName: 'hidden 2xl:table-cell w-14 tabular-nums font-medium text-slate-600',
       cell: (i) => toPersianDigits(i.display_order),
     },
     {
@@ -304,8 +305,8 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
       header: 'نام',
       priority: 'primary',
       isMobileTitle: true,
-      headerClassName: 'w-36 lg:w-44 xl:w-52',
-      cellClassName: 'w-36 lg:w-44 xl:w-52 font-semibold text-slate-800 whitespace-normal break-words',
+      headerClassName: 'min-w-[160px]',
+      cellClassName: 'min-w-[160px] font-semibold text-slate-800 whitespace-normal break-words',
       cell: (i) => {
         const imgSrc = resolveEntityImageUrl(i.image_url);
         return (
@@ -333,8 +334,8 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
       header: 'عنوان / سمت',
       priority: 'secondary',
       hideWhenEmpty: true,
-      headerClassName: 'w-28 lg:w-36',
-      cellClassName: 'w-28 lg:w-36 text-slate-600 whitespace-normal break-words',
+      headerClassName: 'min-w-[140px]',
+      cellClassName: 'min-w-[140px] text-slate-600 whitespace-normal break-words',
       value: (i) => i.title,
       cell: (i) => <div className="whitespace-normal break-words">{i.title || '—'}</div>,
     },
@@ -343,8 +344,8 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
       header: 'شماره تماس',
       priority: 'secondary',
       mobileLabel: 'شماره تماس',
-      headerClassName: 'w-32',
-      cellClassName: 'w-32 tabular-nums',
+      headerClassName: 'w-28',
+      cellClassName: 'w-28 tabular-nums',
       cell: (i) => {
         const phone = getInstructorPhone(i);
         return phone ? (
@@ -360,8 +361,8 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
       key: 'account_status',
       header: 'حساب کاربری',
       priority: 'secondary',
-      headerClassName: 'w-28',
-      cellClassName: 'w-28',
+      headerClassName: 'w-24',
+      cellClassName: 'w-24',
       cell: (i) => {
         const hasAcc = instructorHasAccount(i);
         return hasAcc ? (
@@ -465,18 +466,27 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
     );
   };
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+
   return (
-    <div id="page-instructors" className="space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-          <School className="w-6 h-6" aria-hidden="true" />
-          <span>اساتید و مشاوران</span>
-        </h1>
+    <div id="page-instructors" className="space-y-5">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        {hasOuterGroupHeader ? (
+          <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+            <School className="w-5 h-5" aria-hidden="true" />
+            <span>اساتید و مشاوران</span>
+          </h2>
+        ) : (
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+            <School className="w-6 h-6" aria-hidden="true" />
+            <span>اساتید و مشاوران</span>
+          </h1>
+        )}
         <ActionButton
           type="button"
           onClick={openAdd}
           icon={<Plus className="w-4 h-4" aria-hidden="true" />}
-          className="w-full sm:w-auto px-4 py-2.5"
+          className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
         >
           <span>افزودن استاد</span>
         </ActionButton>

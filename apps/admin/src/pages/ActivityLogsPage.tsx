@@ -18,7 +18,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import API from '../lib/api';
-import { JalaliDatePicker, ActionButton, DataTable, RowActions, type Column, Modal } from '@famo/ui';
+import { JalaliDatePicker, ActionButton, DataTable, RowActions, useHasOuterTabGroup, type Column, Modal } from '@famo/ui';
 import {
   CATEGORY_LABELS,
   ACTION_TYPE_LABELS,
@@ -292,15 +292,24 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
     }
   };
 
+  const hasOuterGroupHeader = useHasOuterTabGroup();
+
   return (
-    <div id="page-activity-logs" className="space-y-6">
+    <div id="page-activity-logs" className="space-y-5">
       {/* Header */}
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className={hasOuterGroupHeader ? 'flex flex-wrap items-center justify-between gap-3' : 'bg-white border border-slate-200 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3'}>
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-primary flex items-center gap-2">
-            <History className="w-6 h-6 shrink-0" aria-hidden="true" />
-            <span>گزارش فعالیت‌های سامانه</span>
-          </h1>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <History className="w-5 h-5 shrink-0" aria-hidden="true" />
+              <span>گزارش فعالیت‌های سامانه</span>
+            </h2>
+          ) : (
+            <h1 className="text-xl md:text-2xl font-bold text-primary flex items-center gap-2">
+              <History className="w-6 h-6 shrink-0" aria-hidden="true" />
+              <span>گزارش فعالیت‌های سامانه</span>
+            </h1>
+          )}
           <p className="text-xs text-slate-500 mt-1">
             مشاهده عملیات تغییر وضعیت، ورود، جلسات رفع اشکال، آزمون‌ها و نوبت‌دهی به تفکیک نقش، بخش و کاربر
           </p>
@@ -313,7 +322,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
           loadingText="در حال به‌روزرسانی..."
           onClick={loadLogsAndStats}
           icon={<RefreshCw className="w-4 h-4" />}
-          className="px-4 py-2 text-xs"
+          className="px-4 py-2 text-xs whitespace-nowrap"
         >
           <span>به‌روزرسانی</span>
         </ActionButton>

@@ -30,6 +30,7 @@ import {
   jalaliMonthDays,
   jalaliToGregorianIso,
   toPersianDigits,
+  useHasOuterTabGroup,
 } from '@famo/ui';
 import {
   calculateSubjectMetrics,
@@ -145,6 +146,7 @@ function createEmptyRow(): SubjectDraft {
 
 export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const API = useFeatureApi();
+  const hasOuterGroupHeader = useHasOuterTabGroup();
   const [students, setStudents] = useState<Student[]>([]);
   const [studentQuery, setStudentQuery] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
@@ -228,7 +230,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   useEffect(() => {
     API.getStudentsList()
       .then((res) => setStudents(res.data || []))
-      .catch(() => showToast('خطا در بارگذاری لیست دانش‌آموزان', 'error'));
+      .catch((err) => showToast((err as Error)?.message || 'خطا در بارگذاری لیست دانش‌آموزان', 'error'));
   }, [showToast]);
 
   const closeQuickMergeIfOpen = useCallback(() => {
@@ -299,9 +301,10 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         if (!controller.signal.aborted) {
           setShelves(res.data?.shelves || []);
         }
-      } catch {
+      } catch (err) {
         if (!controller.signal.aborted) {
           setShelves([]);
+          showToast((err as Error)?.message || 'خطا در بارگذاری شلف‌های لرنیتو', 'error');
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -334,8 +337,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           setExistingSessions(res.data?.sessions || []);
         }
       })
-      .catch(() => {
-        if (!cancelled) setExistingSessions([]);
+      .catch((err) => {
+        if (!cancelled) {
+          setExistingSessions([]);
+          showToast((err as Error)?.message || 'خطا در بارگذاری جلسات آزمون', 'error');
+        }
       });
     return () => {
       cancelled = true;
@@ -1164,10 +1170,17 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       <div className="no-print space-y-5">
         {/* Page Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-            <Pencil className="w-6 h-6" aria-hidden="true" />
-            <span>ثبت نتایج آزمون</span>
-          </h1>
+          {hasOuterGroupHeader ? (
+            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+              <Pencil className="w-5 h-5" aria-hidden="true" />
+              <span>ثبت نتایج آزمون</span>
+            </h2>
+          ) : (
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <Pencil className="w-6 h-6" aria-hidden="true" />
+              <span>ثبت نتایج آزمون</span>
+            </h1>
+          )}
 
           <div className="flex items-center gap-2">
             {activeSession && (

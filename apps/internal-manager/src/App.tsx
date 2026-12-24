@@ -19,6 +19,7 @@ import {
   Badge,
   ImpersonationBanner,
   Modal,
+  OuterTabGroupProvider,
   type ImpersonationBannerMeta,
   PageTabs,
   type PageTabItem,
@@ -610,54 +611,79 @@ export default function App() {
 
         {visibleGroup === 'appointments' && (
           <>
-            <PageTabs<ManagerAppointmentTabId>
-              tabs={MANAGER_APPOINTMENT_TABS}
-              active={activeAppointmentTab}
-              onChange={handleSelectAppointmentTab}
-              ariaLabel="تب‌های عملیات روزانه"
-            />
-            <div role="tabpanel" aria-labelledby={`page-tab-${activeAppointmentTab}`}>
-              {activeAppointmentTab === 'appointments' && (
-                <AppointmentsPage showToast={showToast} userRole={effectiveRole} />
-              )}
-              {activeAppointmentTab === 'session_templates' && (
-                <SessionTemplatesPage
-                  showToast={showToast}
-                  userRole={effectiveRole}
-                  authLoaded={true}
-                />
-              )}
-            </div>
+            <header className="no-print mb-5">
+              <h1 className="text-xl sm:text-2xl font-bold text-primary flex items-center gap-2.5">
+                <Clock className="w-6 h-6 shrink-0" aria-hidden="true" />
+                <span>عملیات روزانه</span>
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                نوبت‌دهی هفتگی و تنظیم الگوهای حضور و کلاس‌ها
+              </p>
+            </header>
+            <OuterTabGroupProvider value={true}>
+              <PageTabs<ManagerAppointmentTabId>
+                tabs={MANAGER_APPOINTMENT_TABS}
+                active={activeAppointmentTab}
+                onChange={handleSelectAppointmentTab}
+                ariaLabel="تب‌های عملیات روزانه"
+              >
+                {activeAppointmentTab === 'appointments' && (
+                  <AppointmentsPage showToast={showToast} userRole={effectiveRole} />
+                )}
+                {activeAppointmentTab === 'session_templates' && (
+                  <SessionTemplatesPage
+                    showToast={showToast}
+                    userRole={effectiveRole}
+                    authLoaded={true}
+                  />
+                )}
+              </PageTabs>
+            </OuterTabGroupProvider>
           </>
         )}
 
-        {visibleGroup === 'exams' && (
-          <>
-            <PageTabs<ManagerExamTabId>
-              tabs={
-                effectiveRole === 'supporter'
-                  ? MANAGER_EXAM_TABS.filter((t) => t.id === 'exams')
-                  : MANAGER_EXAM_TABS
-              }
-              active={visibleExamTab}
-              onChange={handleSelectExamTab}
-              ariaLabel="تب‌های بخش آزمون‌ها"
-            />
-            <div role="tabpanel" aria-labelledby={`page-tab-${visibleExamTab}`}>
-              {visibleExamTab === 'exams' && (
-                <ExamsPage
-                  showToast={showToast}
-                  onNavigate={handleExamPageNavigate}
-                  userRole={effectiveRole}
-                />
+        {visibleGroup === 'exams' && (() => {
+          const visibleExamTabs =
+            effectiveRole === 'supporter'
+              ? MANAGER_EXAM_TABS.filter((t) => t.id === 'exams')
+              : MANAGER_EXAM_TABS;
+          const hasExamTabBar = visibleExamTabs.length > 1;
+          return (
+            <>
+              {hasExamTabBar && (
+                <header className="no-print mb-5">
+                  <h1 className="text-xl sm:text-2xl font-bold text-primary flex items-center gap-2.5">
+                    <FileSpreadsheet className="w-6 h-6 shrink-0" aria-hidden="true" />
+                    <span>آزمون‌ها</span>
+                  </h1>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    نتایج آزمون‌ها، ثبت نمره و مدیریت فایل‌های کارنامه
+                  </p>
+                </header>
               )}
-              {visibleExamTab === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
-              {visibleExamTab === 'files' && (
-                <FilesPage showToast={showToast} userRole={effectiveRole} />
-              )}
-            </div>
-          </>
-        )}
+              <OuterTabGroupProvider value={hasExamTabBar}>
+                <PageTabs<ManagerExamTabId>
+                  tabs={visibleExamTabs}
+                  active={visibleExamTab}
+                  onChange={handleSelectExamTab}
+                  ariaLabel="تب‌های بخش آزمون‌ها"
+                >
+                  {visibleExamTab === 'exams' && (
+                    <ExamsPage
+                      showToast={showToast}
+                      onNavigate={handleExamPageNavigate}
+                      userRole={effectiveRole}
+                    />
+                  )}
+                  {visibleExamTab === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
+                  {visibleExamTab === 'files' && (
+                    <FilesPage showToast={showToast} userRole={effectiveRole} />
+                  )}
+                </PageTabs>
+              </OuterTabGroupProvider>
+            </>
+          );
+        })()}
 
         {visibleGroup === 'tuition' && effectiveRole !== 'supporter' && (
           <TuitionPage showToast={showToast} userRole={effectiveRole} authLoaded={true} />

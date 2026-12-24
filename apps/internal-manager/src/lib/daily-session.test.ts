@@ -5,6 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ApiError } from '@famo/api-client';
 import { isAllowedRole } from '../auth';
 import { ReferralMatrix } from '../components/ReferralMatrix';
+import {
+  AddSessionClassroomModal,
+  AddSessionStudentModal,
+} from '../components/SessionListModals';
 import { TodaySessionStatsCards } from '../components/TodaySessionStatsCards';
 import {
   buildTeacherRoster,
@@ -15,10 +19,12 @@ import {
   mergeBoardIncrementalUpdate,
   normalizeCheckinQrResponse,
   normalizeFullBoardResponse,
+  resolveCatalogResourceError,
   resolveCellReferral,
   resolveMutationError,
   selectDefaultTemplateId,
   sortSessionStudents,
+  summarizeCatalogErrors,
   type DailySessionBoardState,
   type SessionReferral,
   type SessionStudent,
@@ -609,6 +615,64 @@ describe('Student absence ordering, exam column states, and summary stats cards'
     assert.match(html, /لغو غیبت/);
     assert.match(html, /در حال آزمون/);
     assert.match(html, /data-student-absent="true"/);
+  });
+});
+
+describe('Local catalog 403 error surfacing (without locking panel)', () => {
+  it('formats per-resource 403 errors and summarizes them cleanly', () => {
+    const classrooms403 = resolveCatalogResourceError(
+      'classrooms',
+      new ApiError({
+        status: 403,
+        code: 'FORBIDDEN',
+        message: 'دسترسی محدود به اساتید، پشتیبانان و مدیران',
+      })
+    );
+    assert.match(classrooms403, /عدم دسترسی به فهرست کلاس‌ها/);
+    assert.match(classrooms403, /دسترسی محدود/);
+
+    assert.equal(summarizeCatalogErrors({}), null);
+    assert.equal(
+      summarizeCatalogErrors({
+        classrooms: classrooms403,
+        instructors: undefined,
+      }),
+      classrooms403
+    );
+  });
+
+  it('renders local inline alerts in add-student and add-classroom modals instead of misleading empty state', () => {
+    const noopAsync = async () => {};
+    const classroomHtml = renderToStaticMarkup(
+      React.createElement(AddSessionClassroomModal, {
+        isOpen: true,
+        defaultField: 'تجربی',
+        catalogClassrooms: [],
+        sessionClassrooms: [],
+        classroomsError: 'عدم دسترسی به فهرست کلاس‌ها: دسترسی محدود',
+        submitting: false,
+        onClose: () => {},
+        onAddClassroom: noopAsync,
+      })
+    );
+    assert.match(classroomHtml, /role="alert"/);
+    assert.match(classroomHtml, /عدم دسترسی به فهرست کلاس‌ها/);
+    assert.doesNotMatch(classroomHtml, /قبلاً به جلسه‌ی امروز اضافه شده‌اند/);
+
+    const studentHtml = renderToStaticMarkup(
+      React.createElement(AddSessionStudentModal, {
+        isOpen: true,
+        catalogStudents: [],
+        sessionStudents: [],
+        studentsError: 'عدم دسترسی به فهرست دانش‌آموزان',
+        submitting: false,
+        onClose: () => {},
+        onAddStudent: noopAsync,
+      })
+    );
+    assert.match(studentHtml, /role="alert"/);
+    assert.match(studentHtml, /عدم دسترسی به فهرست دانش‌آموزان/);
+    assert.doesNotMatch(studentHtml, /تمام شاگردان فعال در جلسه‌ی امروز حضور دارند/);
   });
 });
 

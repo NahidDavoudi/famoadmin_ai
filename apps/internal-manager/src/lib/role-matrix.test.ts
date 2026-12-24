@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { FamoHttpCore } from '@famo/api-client';
+import { createFamoApiClient, FamoHttpCore, isApiError } from '@famo/api-client';
 import {
   FeatureApiProvider,
   OneTimePasswordModal,
@@ -23,6 +23,7 @@ import {
   buildManagerNavigationSearch,
   resolveManagerRouteFromSearch,
 } from '../App';
+import * as authModule from '../auth';
 
 const noopToast = () => {};
 
@@ -465,4 +466,56 @@ test('Shared ResetPasswordModal & OneTimePasswordModal render cleanly and studen
   assert.match(otpHtml, /TempPass#10/);
   assert.match(otpHtml, /09121234567/);
   assert.match(otpHtml, /کپی رمز/);
+});
+
+test('Resource-level HTTP 403 rejects locally without global panel lock or auth redirect', async () => {
+  assert.equal('subscribeForbidden' in authModule, false, 'internal-manager auth must not expose a global 403 lock');
+
+  let unauthorizedCalls = 0;
+  const client = createFamoApiClient({
+    baseUrl: 'https://api.famoacademy.ir',
+    authUrl: 'https://auth.famoacademy.ir',
+    redirectOn401: true,
+    onUnauthorized: () => {
+      unauthorizedCalls += 1;
+    },
+    fetch: async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/tutoring/classrooms')) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            data: null,
+            pagination: null,
+            error: { code: 'FORBIDDEN', message: 'دسترسی محدود به اساتید، پشتیبانان و مدیران' },
+          }),
+          { status: 403, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          success: true,
+          data: { classrooms: [{ id: 1, name: 'کلاس ۱' }] },
+          pagination: null,
+          error: null,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    },
+  });
+
+  await assert.rejects(
+    () => client.tutoring.listClassrooms(),
+    (err: unknown) => {
+      assert.ok(isApiError(err));
+      assert.equal(err.status, 403);
+      assert.equal(err.isForbidden, true);
+      return true;
+    }
+  );
+  assert.equal(unauthorizedCalls, 0, '403 must never trigger auth redirect');
+
+  // Subsequent resource calls must continue normally after a single-resource 403
+  const ok = await client.dailySessions.board(1);
+  assert.equal(ok.status, 200);
 });

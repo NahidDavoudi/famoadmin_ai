@@ -1339,6 +1339,43 @@ export function resolveMutationError(
   };
 }
 
+export type TodayCatalogResource = 'templates' | 'students' | 'classrooms' | 'instructors';
+
+export type TodayCatalogErrors = Partial<Record<TodayCatalogResource, string>>;
+
+const CATALOG_RESOURCE_LABELS: Record<TodayCatalogResource, string> = {
+  templates: 'فهرست الگوهای حضور',
+  students: 'فهرست دانش‌آموزان',
+  classrooms: 'فهرست کلاس‌ها',
+  instructors: 'فهرست مدرسین',
+};
+
+/**
+ * Formats a catalog fetch failure (including HTTP 403 on a single resource) into a
+ * localized error string suitable for inline section alerts and modals.
+ */
+export function resolveCatalogResourceError(
+  resource: TodayCatalogResource,
+  err: unknown
+): string {
+  const label = CATALOG_RESOURCE_LABELS[resource];
+  const resolved = resolveMutationError(err, `خطا در بارگذاری ${label}`);
+  if (resolved.isForbidden) {
+    return `عدم دسترسی به ${label}${resolved.message ? `: ${resolved.message}` : ''}`;
+  }
+  return resolved.message;
+}
+
+/**
+ * Joins all active per-resource catalog errors into a single banner summary, or null when clean.
+ */
+export function summarizeCatalogErrors(errors: TodayCatalogErrors): string | null {
+  const messages = (Object.keys(CATALOG_RESOURCE_LABELS) as TodayCatalogResource[])
+    .map((key) => errors[key])
+    .filter((msg): msg is string => Boolean(msg));
+  return messages.length > 0 ? messages.join(' • ') : null;
+}
+
 export const DEFAULT_TEACHER_PANEL_URL = 'https://teacher.famoacademy.ir';
 
 function parseSafeHttpUrl(raw: string): URL | null {

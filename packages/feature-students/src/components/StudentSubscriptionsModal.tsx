@@ -94,11 +94,13 @@ export const StudentSubscriptionsModal: React.FC<StudentSubscriptionsModalProps>
       if (subsRes.status === 'fulfilled') {
         setSubscriptions(subsRes.value.data || []);
       } else {
-        showToast('خطا در بارگذاری دوره‌های دانش‌آموز', 'error');
+        showToast((subsRes.reason as Error)?.message || 'خطا در بارگذاری دوره‌های دانش‌آموز', 'error');
       }
 
       if (coursesRes.status === 'fulfilled') {
         setCourses(coursesRes.value.data || []);
+      } else {
+        showToast((coursesRes.reason as Error)?.message || 'خطا در بارگذاری لیست دوره‌ها', 'error');
       }
     } finally {
       setLoading(false);

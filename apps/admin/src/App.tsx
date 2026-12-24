@@ -1,9 +1,30 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ClipboardList, Search, LogOut, ExternalLink } from 'lucide-react';
+import {
+  Keyboard,
+  BarChart3,
+  Users,
+  BookOpen,
+  ClipboardList,
+  CalendarClock,
+  Newspaper,
+  LineChart,
+  Search,
+  LogOut,
+  ExternalLink,
+} from 'lucide-react';
 import API from './lib/api';
 import { FeatureApiProvider } from '@famo/feature-core';
 import { adminFeatureApiAdapter } from './lib/feature-api-adapter';
-import { AppShell, AccessDeniedCard, ActionButton, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
+import {
+  AppShell,
+  AccessDeniedCard,
+  ActionButton,
+  Modal,
+  OuterTabGroupProvider,
+  toPersianDigits,
+  type ToastItem,
+  type ToastType,
+} from '@famo/ui';
 import { ImpersonationModal } from './components/ImpersonationModal';
 import type { NavGroupId, PageId, UserRole } from './types';
 import { Sidebar } from './components/Sidebar';
@@ -511,6 +532,21 @@ export default function App() {
   }
 
   const showTabBar = visibleGroupTabs.length > 1;
+  const activeGroupConfig = getGroupConfig(activeGroup);
+  const GROUP_HEADER_META: Record<
+    NavGroupId,
+    { icon: React.ComponentType<{ className?: string }>; subtitle?: string }
+  > = {
+    overview: { icon: BarChart3 },
+    people: { icon: Users, subtitle: 'مدیریت دانش‌آموزان، پشتیبان‌ها، اساتید و مدیران داخلی' },
+    'courses-tuition': { icon: BookOpen, subtitle: 'تعریف دوره‌ها، ثبت‌نام دانش‌آموزان و مدیریت شهریه' },
+    exams: { icon: ClipboardList, subtitle: 'نتایج آزمون‌ها، ثبت نمره و مدیریت فایل‌های کارنامه' },
+    'daily-ops': { icon: CalendarClock, subtitle: 'برنامه‌ریزی نوبت‌های هفتگی و الگوهای حضور' },
+    'site-content': { icon: Newspaper, subtitle: 'مدیریت قبولی‌ها، نظرات کاربران و مطالب وبلاگ' },
+    monitoring: { icon: LineChart, subtitle: 'گزارش فعالیت‌ها، حضور مدرسین، همگام‌سازی و آمار' },
+  };
+  const groupMeta = GROUP_HEADER_META[activeGroup];
+  const GroupHeaderIcon = groupMeta.icon;
   const pageContent = (
     <>
       {currentPage === 'overview' && (
@@ -682,19 +718,27 @@ export default function App() {
         onDismissToast={dismissToast}
         panelId="admin"
       >
-        <PageTabs
-          tabs={visibleGroupTabs}
-          active={currentPage}
-          onChange={navigateToPage}
-          ariaLabel={`تب‌های ${getGroupConfig(activeGroup).label}`}
-        />
-        {showTabBar ? (
-          <div role="tabpanel" aria-labelledby={`page-tab-${currentPage}`}>
-            {pageContent}
-          </div>
-        ) : (
-          pageContent
+        {showTabBar && (
+          <header className="no-print mb-5">
+            <h1 className="text-xl sm:text-2xl font-bold text-primary flex items-center gap-2.5">
+              <GroupHeaderIcon className="w-6 h-6 shrink-0" aria-hidden="true" />
+              <span>{activeGroupConfig.label}</span>
+            </h1>
+            {groupMeta.subtitle && (
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">{groupMeta.subtitle}</p>
+            )}
+          </header>
         )}
+        <OuterTabGroupProvider value={showTabBar}>
+          <PageTabs
+            tabs={visibleGroupTabs}
+            active={currentPage}
+            onChange={navigateToPage}
+            ariaLabel={`تب‌های ${activeGroupConfig.label}`}
+          >
+            {pageContent}
+          </PageTabs>
+        </OuterTabGroupProvider>
       </AppShell>
     </FeatureApiProvider>
   );

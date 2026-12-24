@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { UserCog, KeyRound, Shield, Eye, EyeOff } from 'lucide-react';
 import API from '../lib/api';
 import type { ToastType } from '../types';
-import { Modal, ActionButton, FieldError, getFieldClass } from '@famo/ui';
+import { Modal, ActionButton, FieldError, PageTabs, getFieldClass } from '@famo/ui';
 
 interface AdminProfileModalProps {
   isOpen: boolean;
@@ -187,42 +187,17 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
         </div>
       }
     >
-      <div className="space-y-5">
-        {/* Tab Selector */}
-        <div
-          role="tablist"
-          className="inline-flex p-1 rounded-xl bg-slate-200/80 border border-slate-300/60 w-full"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'profile'}
-            onClick={() => setActiveTab('profile')}
-            className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'profile'
-                ? 'bg-primary text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <UserCog className="w-4 h-4" />
-            <span>مشخصات پروفایل</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'password'}
-            onClick={() => setActiveTab('password')}
-            className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-              activeTab === 'password'
-                ? 'bg-primary text-white shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <KeyRound className="w-4 h-4" />
-            <span>تغییر رمز عبور</span>
-          </button>
-        </div>
-
+      <PageTabs<'profile' | 'password'>
+        tabs={[
+          { id: 'profile', label: 'مشخصات پروفایل', icon: UserCog },
+          { id: 'password', label: 'تغییر رمز عبور', icon: KeyRound },
+        ]}
+        active={activeTab}
+        onChange={setActiveTab}
+        ariaLabel="تنظیمات حساب کاربری"
+        idPrefix="admin-profile-tab"
+        variant="sub"
+      >
         {loadingMe ? (
           <div className="space-y-3 py-6">
             <div className="h-12 rounded-xl bg-slate-100 animate-pulse" />
@@ -395,7 +370,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
             </div>
           </form>
         )}
-      </div>
+      </PageTabs>
     </Modal>
   );
 };

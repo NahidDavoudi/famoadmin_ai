@@ -13,6 +13,7 @@ export interface AddSessionStudentModalProps {
   isOpen: boolean;
   catalogStudents: readonly CatalogStudent[];
   sessionStudents: readonly SessionStudent[];
+  studentsError?: string | null;
   submitting: boolean;
   onClose: () => void;
   onAddStudent: (studentId: number) => Promise<void>;
@@ -22,6 +23,7 @@ export const AddSessionStudentModal: React.FC<AddSessionStudentModalProps> = ({
   isOpen,
   catalogStudents,
   sessionStudents,
+  studentsError,
   submitting,
   onClose,
   onAddStudent,
@@ -96,7 +98,11 @@ export const AddSessionStudentModal: React.FC<AddSessionStudentModalProps> = ({
         </div>
 
         <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
-          {candidates.length === 0 ? (
+          {studentsError ? (
+            <div role="alert" className="p-4 text-center text-xs font-medium text-rose-700 bg-rose-50">
+              {studentsError}
+            </div>
+          ) : candidates.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-400">
               {query
                 ? 'شاگرد جدیدی مطابق جستجو یافت نشد'
@@ -139,6 +145,7 @@ export interface AddSessionClassroomModalProps {
   defaultField: string;
   catalogClassrooms: readonly CatalogClassroom[];
   sessionClassrooms: readonly SessionClassroom[];
+  classroomsError?: string | null;
   submitting: boolean;
   onClose: () => void;
   onAddClassroom: (classroomId: number, field: string) => Promise<void>;
@@ -149,6 +156,7 @@ export const AddSessionClassroomModal: React.FC<AddSessionClassroomModalProps> =
   defaultField,
   catalogClassrooms,
   sessionClassrooms,
+  classroomsError,
   submitting,
   onClose,
   onAddClassroom,
@@ -266,10 +274,16 @@ export const AddSessionClassroomModal: React.FC<AddSessionClassroomModalProps> =
               </option>
             ))}
           </select>
-          {availableClassrooms.length === 0 && (
-            <p className="text-xs text-amber-700 mt-1.5">
-              تمام کلاس‌های فعال در این رشته قبلاً به جلسه‌ی امروز اضافه شده‌اند.
+          {classroomsError ? (
+            <p role="alert" className="text-xs font-medium text-rose-700 mt-1.5">
+              {classroomsError}
             </p>
+          ) : (
+            availableClassrooms.length === 0 && (
+              <p className="text-xs text-amber-700 mt-1.5">
+                تمام کلاس‌های فعال در این رشته قبلاً به جلسه‌ی امروز اضافه شده‌اند.
+              </p>
+            )
           )}
         </div>
       </form>

@@ -4,7 +4,7 @@ import API from '../lib/api';
 import { validateReportDateFilter, type FieldErrors } from '../lib/form-validation';
 import type { ReportDayStat, ToastType } from '../types';
 import { DailyReportsAreaChart } from '../components/Charts';
-import { ActionButton, FieldError, getFieldClass, getTodayGregorianIso, JalaliDatePicker } from '@famo/ui';
+import { ActionButton, FieldError, getFieldClass, getTodayGregorianIso, JalaliDatePicker, useHasOuterTabGroup } from '@famo/ui';
 
 interface ReportsPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -59,12 +59,17 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
   const totalReplied = reports.reduce((sum, r) => sum + Number(r.replied || 0), 0);
   const totalPending = reports.reduce((sum, r) => sum + Number(r.pending || 0), 0);
   const totalAll = totalReplied + totalPending;
+  const hasOuterGroupHeader = useHasOuterTabGroup();
 
   return (
-    <div id="page-reports" className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
-        <h1 className="text-xl md:text-2xl font-bold text-primary">تحلیل گزارش‌ها</h1>
-      </div>
+    <div id="page-reports" className="space-y-5">
+      {hasOuterGroupHeader ? (
+        <h2 className="text-lg sm:text-xl font-bold text-primary">تحلیل گزارش‌ها</h2>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
+          <h1 className="text-xl md:text-2xl font-bold text-primary">تحلیل گزارش‌ها</h1>
+        </div>
+      )}
 
       {/* Filter Bar */}
       <form

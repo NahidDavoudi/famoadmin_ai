@@ -56,8 +56,11 @@ export {
 export { AppShell, type AppShellProps } from './components/AppShell';
 export {
   PageTabs,
+  OuterTabGroupProvider,
+  useHasOuterTabGroup,
   type PageTabItem,
   type PageTabsProps,
+  type OuterTabGroupProviderProps,
 } from './components/PageTabs';
 export {
   AuthLoadingScreen,

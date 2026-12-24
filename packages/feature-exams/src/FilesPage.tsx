@@ -4,7 +4,7 @@ import { useFeatureApi, canUploadExamFiles, canDeleteExamFiles } from '@famo/fea
 import { formatGregorianToJalali, getTodayGregorianIso } from '@famo/ui';
 import { validateFileUploadForm, type FieldErrors } from '@famo/feature-core';
 import type { ExamFile, Student, ToastType } from '@famo/feature-core';
-import { ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, type Column, type RowActionItem, JalaliDatePicker } from '@famo/ui';
+import { ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, useHasOuterTabGroup, type Column, type RowActionItem, JalaliDatePicker } from '@famo/ui';
 
 export interface FilesPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -13,6 +13,7 @@ export interface FilesPageProps {
 
 export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'admin' }) => {
   const API = useFeatureApi();
+  const hasOuterGroupHeader = useHasOuterTabGroup();
   const allowUpload = canUploadExamFiles(userRole);
   const allowDelete = canDeleteExamFiles(userRole);
   const [files, setFiles] = useState<ExamFile[]>([]);
@@ -30,18 +31,26 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [filesRes, studentsRes] = await Promise.all([
+      const [filesRes, studentsRes] = await Promise.allSettled([
         API.getFiles(),
         API.getStudentsList(),
       ]);
-      setFiles(filesRes.data || []);
-      setStudents(studentsRes.data || []);
-    } catch {
-      showToast('خطا در بارگذاری فایل‌ها', 'error');
+
+      if (filesRes.status === 'fulfilled') {
+        setFiles(filesRes.value.data || []);
+      } else {
+        showToast((filesRes.reason as Error)?.message || 'خطا در بارگذاری فایل‌ها', 'error');
+      }
+
+      if (studentsRes.status === 'fulfilled') {
+        setStudents(studentsRes.value.data || []);
+      } else {
+        showToast((studentsRes.reason as Error)?.message || 'خطا در بارگذاری لیست دانش‌آموزان', 'error');
+      }
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [API, showToast]);
 
   useEffect(() => {
     loadData();
@@ -97,9 +106,11 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
 
   return (
     <div id="page-files" className="space-y-6">
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
-        <h1 className="text-xl md:text-2xl font-bold text-primary">فایل‌های آزمون</h1>
-      </div>
+      {!hasOuterGroupHeader && (
+        <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
+          <h1 className="text-xl md:text-2xl font-bold text-primary">فایل‌های آزمون</h1>
+        </div>
+      )}
 
       {/* Upload Form */}
       {allowUpload && (
