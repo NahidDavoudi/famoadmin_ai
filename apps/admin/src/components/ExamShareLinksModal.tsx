@@ -316,7 +316,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
       cell: (item) => (
         <div className="space-y-1 text-[11px]">
           <div className="flex items-center gap-1">
-            <Send className="w-3 h-3 text-[#445D84] shrink-0" />
+            <Send className="w-3 h-3 text-primary shrink-0" />
             <span>
               {item.sms_sent_at
                 ? `پیامک: ${formatActivityJalaliDateTime(item.sms_sent_at)}`
@@ -368,8 +368,8 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
           <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-2">
-                  <Link2 className="w-4 h-4 text-[#445D84]" />
+                <h4 className="text-sm font-extrabold text-primary-700 flex items-center gap-2">
+                  <Link2 className="w-4 h-4 text-primary" />
                   <span>صدور لینک اختصاصی ۱۴ روزه و ارسال پیامک کارنامه به والد</span>
                 </h4>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -389,7 +389,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
                   disabled={loadingContacts || parentContacts.length === 0}
                   onChange={(e) => setSelectedContactId(e.target.value)}
                   aria-label="انتخاب مخاطب والد"
-                  className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-[#445D84] disabled:bg-slate-100"
+                  className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-primary disabled:bg-slate-100"
                 >
                   {loadingContacts ? (
                     <option value="">در حال بارگذاری شماره والدین...</option>
@@ -522,7 +522,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
                 {previewResult && (
                   <div className="mt-2 rounded-xl bg-white border border-slate-200 p-3.5 space-y-2.5 text-xs">
                     <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                      <span className="font-bold text-[#344868]">
+                      <span className="font-bold text-primary-700">
                         پیش‌نمایش کارنامه عمومی والدین (بدون اطلاعات محرمانه):
                       </span>
                       <span className="font-extrabold text-emerald-700 tabular-nums" dir="ltr">
@@ -550,7 +550,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
                     {previewResult.comments && previewResult.comments.length > 0 && (
                       <div className="pt-1.5 border-t border-slate-100 space-y-1">
                         <div className="font-bold text-slate-600 flex items-center gap-1">
-                          <MessageSquare className="w-3.5 h-3.5 text-[#445D84]" />
+                          <MessageSquare className="w-3.5 h-3.5 text-primary" />
                           <span>نظرات ثبت‌شده در کارنامه والدین ({previewResult.comments.length}):</span>
                         </div>
                         {previewResult.comments.map((c, idx) => (
@@ -558,7 +558,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
                             key={idx}
                             className="p-2 rounded-lg bg-slate-50 text-slate-700 whitespace-pre-wrap"
                           >
-                            <span className="font-bold text-[#344868]">
+                            <span className="font-bold text-primary-700">
                               {c.author_name || getAuthorRoleLabel(c.author_role)} (
                               {getAuthorRoleLabel(c.author_role)}):
                             </span>{' '}
@@ -577,7 +577,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
         {/* 2. Existing Share Links Management List & Filters */}
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <h4 className="text-sm font-extrabold text-[#344868]">
+            <h4 className="text-sm font-extrabold text-primary-700">
               لیست لینک‌های اشتراک‌گذاری صادرشده ({filteredLinks.length})
             </h4>
 
@@ -590,7 +590,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="جستجوی نام دانش‌آموز یا تاریخ..."
                     aria-label="جستجو در لینک‌های اشتراک کارنامه"
-                    className="w-full ps-3 pe-8 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-[#445D84]"
+                    className="w-full ps-3 pe-8 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-primary"
                   />
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute end-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
@@ -600,7 +600,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as '' | ExamShareLinkStatus)}
                 aria-label="فیلتر وضعیت لینک اشتراک"
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-[#445D84]"
+                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-primary"
               >
                 <option value="">همه وضعیت‌ها</option>
                 <option value="active">فقط لینک‌های فعال</option>

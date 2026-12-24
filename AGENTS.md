@@ -6,7 +6,7 @@ React 19 + TypeScript SPA (Persian/Farsi, RTL) for the Famo Academy admin panel 
 ## Stack
 - **Frontend**: React 19, TypeScript, Vite 6, Tailwind CSS v4, Lucide React
 - **API**: `https://api.famoacademy.ir/api/v1`
-- **Styling**: RTL Persian layout (`Vazirmatn` font, `#445D84` primary brand palette)
+- **Styling**: RTL Persian layout (`Vazirmatn` font, `#182230` primary brand palette via `@famo/ui`)
 - **Testing**: `node:test` via `tsx` (`npx tsx --test src/lib/logic.test.ts`)
 
 ## Architecture

@@ -203,7 +203,7 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
     <div id="page-teacher-checkins" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <QrCode className="w-6 h-6" aria-hidden="true" />
             <span>ورود مدرسین</span>
           </h1>
@@ -228,7 +228,7 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-            <Filter className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+            <Filter className="w-4 h-4 text-primary" aria-hidden="true" />
             <span>فیلتر بازه تاریخ و روش ثبت</span>
           </div>
           {hasActiveFilters && (
@@ -277,7 +277,7 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
               id="checkin-method-filter"
               value={methodFilter}
               onChange={(e) => setMethodFilter(e.target.value as MethodFilter)}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
             >
               <option value="">همه روش‌ها</option>
               <option value="qr">اسکن QR</option>
@@ -315,7 +315,7 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
             <QrCode className="w-8 h-8" aria-hidden="true" />
           </div>
           <h3 className="text-base font-bold text-slate-700 mb-1.5">
-            رکوردی برای ورود مدرسین یافت نشد
+            موردی برای ورود مدرسین یافت نشد
           </h3>
           <p className="text-xs sm:text-sm text-slate-500">
             {hasActiveFilters

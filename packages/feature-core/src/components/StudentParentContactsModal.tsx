@@ -290,7 +290,7 @@ export const StudentParentContactsModal: React.FC<StudentParentContactsModalProp
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+                  <Phone className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
                   <span>والدین ثبت‌شده</span>
                   {!loading && (
                     <span className="text-slate-400 font-normal tabular-nums">
@@ -303,7 +303,7 @@ export const StudentParentContactsModal: React.FC<StudentParentContactsModalProp
                     type="button"
                     disabled={loading}
                     onClick={() => void fetchContacts(student.id, true)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-[#445D84] cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-primary cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw
                       className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`}
@@ -338,7 +338,7 @@ export const StudentParentContactsModal: React.FC<StudentParentContactsModalProp
                         data-testid={`parent-contact-item-${c.id}`}
                         className={`p-3 rounded-xl border transition-colors flex items-start justify-between gap-3 ${
                           isBeingEdited
-                            ? 'border-[#445D84] bg-[#445D84]/[0.04]'
+                            ? 'border-primary bg-primary/[0.04]'
                             : isPrimary
                               ? 'border-emerald-200 bg-emerald-50/40'
                               : 'border-slate-200 bg-slate-50/60'
@@ -439,7 +439,7 @@ export const StudentParentContactsModal: React.FC<StudentParentContactsModalProp
                       </>
                     ) : (
                       <>
-                        <UserPlus className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+                        <UserPlus className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
                         <span>افزودن ولی جدید</span>
                       </>
                     )}
@@ -585,7 +585,7 @@ export const StudentParentContactsModal: React.FC<StudentParentContactsModalProp
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, is_primary: e.target.checked }))
                     }
-                    className="w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                    className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
                   />
                   <span>تماس اصلی (پیش‌فرض برای نوبت‌دهی و پیامک‌ها)</span>
                 </label>

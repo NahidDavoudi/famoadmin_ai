@@ -187,14 +187,17 @@ export function RowActions({
   const hasMenu = items.length > 0;
 
   return (
-    <div className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
+    <div
+      className="inline-flex items-center justify-center gap-1 whitespace-nowrap"
+      onClick={(e) => e.stopPropagation()}
+    >
       {primary && (
         <button
           type="button"
           onClick={primary.onClick}
           title={primary.label}
           aria-label={`${primary.label} ${rowLabel}`}
-          className="inline-flex min-w-10 min-h-10 items-center justify-center p-2 rounded-xl text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#445D84]/60"
+          className="inline-flex min-w-11 min-h-11 items-center justify-center p-2 rounded-xl text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         >
           {primary.icon ? (
             <span aria-hidden="true" className="inline-flex shrink-0">
@@ -216,7 +219,7 @@ export function RowActions({
           aria-controls={isOpen ? menuId : undefined}
           title={`${moreLabel} برای ${rowLabel}`}
           aria-label={`${moreLabel} برای ${rowLabel}`}
-          className="inline-flex min-w-10 min-h-10 items-center justify-center p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#445D84]/60"
+          className="inline-flex min-w-11 min-h-11 items-center justify-center p-2 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
         >
           <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -231,6 +234,7 @@ export function RowActions({
             role="menu"
             aria-label={`${moreLabel} برای ${rowLabel}`}
             onKeyDown={handleMenuKeyDown}
+            onClick={(e) => e.stopPropagation()}
             style={{
               position: 'fixed',
               top: menuPos?.top ?? -9999,
@@ -260,7 +264,7 @@ export function RowActions({
                         closeMenu();
                         item.onSelect();
                       }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#445D84]/50 ${
+                      className={`w-full flex items-center gap-2.5 px-2.5 py-2.5 md:py-2 min-h-11 md:min-h-0 rounded-lg text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
                         isDanger
                           ? 'text-red-600 hover:bg-red-50 focus-visible:ring-red-300'
                           : 'text-slate-700 hover:bg-slate-100'

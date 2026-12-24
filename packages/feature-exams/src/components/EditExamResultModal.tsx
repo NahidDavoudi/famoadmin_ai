@@ -232,7 +232,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
           {/* Student & Record Context Card */}
           <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#445D84]/10 text-[#445D84] flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <User className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
@@ -249,7 +249,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
               </div>
             </div>
             <div className="text-xs text-slate-500 tabular-nums bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-              شناسه رکورد: <span className="font-bold text-slate-700">{toPersianDigits(exam.id)}</span>
+              شناسه نتیجه: <span className="font-bold text-slate-700">{toPersianDigits(exam.id)}</span>
             </div>
           </div>
 
@@ -267,7 +267,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
           {/* Jalali Exam Date Picker (converts to Gregorian YYYY-MM-DD for API) */}
           <div className="space-y-1.5">
             <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
-              <Calendar className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+              <Calendar className="w-4 h-4 text-primary" aria-hidden="true" />
               <span>
                 تاریخ آزمون (شمسی) <span className="text-red-500">*</span>
               </span>
@@ -325,7 +325,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   type="button"
                   onClick={handleAutoFillSkipped}
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#445D84] hover:text-[#344868] bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary-700 bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
                 >
                   <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>محاسبه خودکار نزده ({toPersianDigits(totalQInt! - correctInt! - wrongInt!)})</span>
@@ -439,7 +439,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   className={
                     validation.errors.skipped || validation.errors.balance
                       ? getFieldClass(true, `py-2.5 text-center font-bold tabular-nums${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`)
-                      : `w-full px-3.5 py-2.5 border-2 border-slate-200 bg-white text-slate-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-[#445D84]${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`
+                      : `w-full px-3.5 py-2.5 border-2 border-slate-200 bg-white text-slate-800 rounded-xl text-center text-sm font-bold tabular-nums focus:outline-none focus:border-primary${isElectronicLocked ? ' opacity-70 cursor-not-allowed' : ''}`
                   }
                 />
                 <FieldError message={validation.errors.skipped} />
@@ -483,9 +483,9 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                 )}
               </div>
 
-              <div className="rounded-xl border border-[#445D84]/25 bg-[#445D84]/5 px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#344868]">
-                  <Calculator className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+              <div className="rounded-xl border border-primary/25 bg-primary/5 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-primary-700">
+                  <Calculator className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                   <span>پیش‌نمایش درصد (محاسبه سرور):</span>
                 </div>
                 <span
@@ -494,7 +494,7 @@ export const EditExamResultModal: React.FC<EditExamResultModalProps> = ({
                   className={`text-sm font-extrabold tabular-nums px-2 py-0.5 rounded-lg border ${
                     percentagePreview.numeric >= 50
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-white text-[#344868] border-slate-200'
+                      : 'bg-white text-primary-700 border-slate-200'
                   }`}
                 >
                   {percentagePreview.formatted}%

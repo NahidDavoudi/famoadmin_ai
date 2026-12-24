@@ -196,7 +196,7 @@ export const TuitionRecordPaymentModal: React.FC<TuitionRecordPaymentModalProps>
               setAmount(term.remaining);
               if (errors.amount) setErrors((prev) => ({ ...prev, amount: '' }));
             }}
-            className="text-xs font-bold text-[#445D84] hover:underline cursor-pointer"
+            className="text-xs font-bold text-primary hover:underline cursor-pointer"
           >
             تنظیم برابر با کل مانده ({formatToman(term.remaining)})
           </button>

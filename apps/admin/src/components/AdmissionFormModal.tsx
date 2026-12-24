@@ -355,7 +355,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
     // Case 2: Optimistic update of an existing server record
     if (editingItem) {
       if (admissionsQueueStore.isTargetLocked(editingItem.id)) {
-        showToast('ویرایش قبلی این رکورد هنوز در حال ذخیره است. لطفاً لحظه‌ای صبر کنید.', 'warning');
+        showToast('ویرایش قبلی این قبولی هنوز در حال ذخیره است. لطفاً لحظه‌ای صبر کنید.', 'warning');
         return;
       }
       const optimisticRecord = buildOptimisticAdmissionRecord(payload, {
@@ -370,7 +370,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
         previewUrl: queuePreviewUrl,
       });
       if (!queued) {
-        showToast('ویرایش قبلی این رکورد هنوز در حال ذخیره است.', 'warning');
+        showToast('ویرایش قبلی این قبولی هنوز در حال ذخیره است.', 'warning');
         return;
       }
       startSubmitCooldown();
@@ -463,7 +463,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
   const modalSubtitle = editingQueueItem
     ? 'خطاهای اعلام‌شده توسط سرور را اصلاح کنید و دوباره ارسال نمایید'
     : editingItem
-      ? `ویرایش رکورد «${editingItem.student_name}»`
+      ? `ویرایش قبولی «${editingItem.student_name}»`
       : 'ثبت سریع و غیرمسدودکننده — ذخیره در پس‌زمینه انجام می‌شود';
 
   const submitLabel = editingQueueItem
@@ -494,7 +494,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
                     type="checkbox"
                     checked={keepOpen}
                     onChange={(e) => setKeepOpen(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+                    className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
                   />
                   <span>باز نگه داشتن مودال برای ثبت بعدی</span>
                 </label>
@@ -602,7 +602,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-[#445D84] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-primary inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{photoPreviewUrl ? 'تغییر عکس' : 'انتخاب عکس'}</span>
@@ -669,7 +669,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
                 className={getFieldClass(Boolean(errors.year), 'tabular-nums text-right')}
               />
               <p className="mt-1 text-[11px] text-slate-500">
-                اعداد انگلیسی یا فارسی به‌صورت خودکار نرمالایز می‌شوند (مثلاً {todayJy}).
+                می‌توانید اعداد را به فارسی یا انگلیسی وارد کنید (مثلاً {todayJy}).
               </p>
               <FieldError message={errors.year} />
             </div>
@@ -815,7 +815,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
                 type="checkbox"
                 checked={consentObtained}
                 onChange={(e) => handleConsentToggle(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+                className="mt-0.5 w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
               />
               <span className="text-xs font-bold text-slate-800 leading-relaxed">
                 {ADMISSION_CONSENT_LABEL}
@@ -827,8 +827,8 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
               <div className="mt-2.5 p-2.5 rounded-lg bg-amber-100/80 border border-amber-300 text-amber-900 text-[11px] font-semibold flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
-                  هشدار: این رکورد در حال حاضر «منتشرشده» است. با برداشتن تیک رضایت و ذخیره تغییرات،
-                  رکورد به‌صورت خودکار از حالت انتشار خارج شده و به «پیش‌نویس» تبدیل می‌شود.
+                  هشدار: این قبولی در حال حاضر «منتشرشده» است. با برداشتن تیک رضایت و ذخیره تغییرات،
+                  به‌صورت خودکار از حالت انتشار خارج شده و به «پیش‌نویس» تبدیل می‌شود.
                 </span>
               </div>
             )}
@@ -869,7 +869,7 @@ export const AdmissionFormModal: React.FC<AdmissionFormModalProps> = ({
       <ConfirmModal
         isOpen={showUnpublishWarning}
         title="خروج خودکار از حالت انتشار"
-        message="این قبولی در حال حاضر روی سایت منتشر شده است. با برداشتن تیک رضایت، این رکورد از حالت انتشار خارج و به «پیش‌نویس» تبدیل می‌شود. آیا مطمئن هستید؟"
+        message="این قبولی در حال حاضر روی سایت منتشر شده است. با برداشتن تیک رضایت، از حالت انتشار خارج و به «پیش‌نویس» تبدیل می‌شود. آیا مطمئن هستید؟"
         confirmText="بله، ذخیره و لغو انتشار"
         cancelText="بازگشت"
         variant="danger"

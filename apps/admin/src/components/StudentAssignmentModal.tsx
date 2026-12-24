@@ -284,7 +284,7 @@ export const StudentAssignmentModal: React.FC<StudentAssignmentModalProps> = ({
             className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-[#344868] flex items-center gap-1.5">
+              <h4 className="text-sm font-bold text-primary-700 flex items-center gap-1.5">
                 <UserCheck className="w-4 h-4" />
                 <span>
                   {currentSupporterId
@@ -300,7 +300,7 @@ export const StudentAssignmentModal: React.FC<StudentAssignmentModalProps> = ({
                       String(categorizedSupporters.exactMatches[0].id)
                     )
                   }
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#445D84] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>
@@ -386,7 +386,7 @@ export const StudentAssignmentModal: React.FC<StudentAssignmentModalProps> = ({
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-slate-700 flex items-center gap-1.5">
-                <History className="w-4 h-4 text-[#445D84]" />
+                <History className="w-4 h-4 text-primary" />
                 <span>تاریخچه تغییرات پشتیبان ({history.length})</span>
               </h4>
               <ActionButton

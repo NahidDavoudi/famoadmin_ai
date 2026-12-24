@@ -97,9 +97,9 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
       <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           {activeTab === 'shelves' ? (
-            <Layers className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+            <Layers className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
           ) : (
-            <History className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+            <History className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
           )}
           <h2 className="text-sm font-bold text-slate-800 truncate">
             {activeTab === 'shelves' ? 'شلف‌های آزمون' : 'ثبت‌های این نشست'}
@@ -142,7 +142,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
             onClick={() => onTabChange('shelves')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 ${
               activeTab === 'shelves'
-                ? 'bg-white text-[#344868] shadow-2xs'
+                ? 'bg-white text-primary-700 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -160,13 +160,13 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
             onClick={() => onTabChange('recent')}
             className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center justify-center gap-1.5 ${
               activeTab === 'recent'
-                ? 'bg-white text-[#344868] shadow-2xs'
+                ? 'bg-white text-primary-700 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <span>ثبت‌های نشست</span>
             {recentSubmissions.length > 0 && (
-              <span className="text-[11px] font-bold text-[#445D84] tabular-nums">
+              <span className="text-[11px] font-bold text-primary tabular-nums">
                 ({toPersianDigits(recentSubmissions.length)})
               </span>
             )}
@@ -212,7 +212,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                     onChange={(e) => onShelfQueryChange(e.target.value)}
                     placeholder="جستجوی نام شلف..."
                     aria-label="جستجوی شلف آزمون لرنیتو"
-                    className="w-full pr-8 pl-7 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50/70 focus:bg-white focus:outline-none focus:border-[#445D84] transition-colors"
+                    className="w-full pr-8 pl-7 py-2 border border-slate-200 rounded-xl text-xs bg-slate-50/70 focus:bg-white focus:outline-none focus:border-primary transition-colors"
                   />
                   {shelfQuery && (
                     <button
@@ -233,7 +233,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                       onClick={() => setShelfFilterMode('all')}
                       className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
                         shelfFilterMode === 'all'
-                          ? 'bg-[#445D84] text-white'
+                          ? 'bg-primary text-white'
                           : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
@@ -244,7 +244,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                       onClick={() => setShelfFilterMode('assigned')}
                       className={`px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer ${
                         shelfFilterMode === 'assigned'
-                          ? 'bg-[#445D84] text-white'
+                          ? 'bg-primary text-white'
                           : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
@@ -268,10 +268,10 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                             onLoadExistingSession(sess);
                             if (isMobileDrawer) onCloseMobile();
                           }}
-                          className="w-full text-start flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-blue-200 hover:border-[#445D84] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+                          className="w-full text-start flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-blue-200 hover:border-primary text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
                         >
                           <span className="flex items-center gap-1.5 min-w-0 truncate">
-                            <Link2 className="w-3.5 h-3.5 text-[#445D84] shrink-0" />
+                            <Link2 className="w-3.5 h-3.5 text-primary shrink-0" />
                             <span className="truncate">
                               {sess.shelf_title || `شلف #${sess.shelf_id}`}
                             </span>
@@ -347,7 +347,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                               : isPartialFailure
                                 ? 'bg-amber-50/40'
                                 : isAssigned
-                                  ? 'bg-[#445D84]/[0.025] hover:bg-slate-50'
+                                  ? 'bg-primary/[0.025] hover:bg-slate-50'
                                   : 'bg-white hover:bg-slate-50/80'
                         }`}
                       >
@@ -398,7 +398,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                               ) : isAssigned ? (
                                 <>
                                   <span aria-hidden="true">·</span>
-                                  <span className="font-semibold text-[#445D84]">منتسب</span>
+                                  <span className="font-semibold text-primary">منتسب</span>
                                 </>
                               ) : null}
                             </div>
@@ -611,7 +611,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
               onClick={onToggleCollapsed}
               title="باز کردن سایدبار شلف‌ها"
               aria-label="باز کردن سایدبار شلف‌ها"
-              className="p-2 rounded-xl text-[#445D84] hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-2 rounded-xl text-primary hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <PanelLeftOpen className="w-4 h-4" />
             </button>
@@ -624,7 +624,7 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
               }}
               title="شلف‌های آزمون"
               aria-label="مشاهده شلف‌های آزمون"
-              className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-[#445D84] transition-colors cursor-pointer"
+              className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-primary transition-colors cursor-pointer"
             >
               <Layers className="w-4 h-4" />
               {selectedStudent && shelves.length > 0 && (
@@ -641,11 +641,11 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
               }}
               title="ثبت‌های این نشست"
               aria-label="مشاهده ثبت‌های این نشست"
-              className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-[#445D84] transition-colors cursor-pointer"
+              className="flex flex-col items-center gap-0.5 p-1.5 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-primary transition-colors cursor-pointer"
             >
               <History className="w-4 h-4" />
               {recentSubmissions.length > 0 && (
-                <span className="text-[10px] font-bold text-[#445D84] tabular-nums">
+                <span className="text-[10px] font-bold text-primary tabular-nums">
                   {toPersianDigits(recentSubmissions.length)}
                 </span>
               )}

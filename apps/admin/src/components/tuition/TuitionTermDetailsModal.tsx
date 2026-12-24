@@ -376,10 +376,10 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
             {isAdmin && isEditingTerm && (
               <form
                 onSubmit={handleSaveTermEdit}
-                className="rounded-2xl border-2 border-[#445D84]/30 bg-slate-50/80 p-4 space-y-4"
+                className="rounded-2xl border-2 border-primary/30 bg-slate-50/80 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-1.5">
+                  <h4 className="text-sm font-extrabold text-primary-700 flex items-center gap-1.5">
                     <Pencil className="w-4 h-4" />
                     <span>ویرایش مبلغ و تاریخ‌های ترم</span>
                   </h4>
@@ -418,7 +418,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                         type="checkbox"
                         checked={setAsDefault}
                         onChange={(e) => setSetAsDefault(e.target.checked)}
-                        className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                        className="rounded border-slate-300 text-primary focus:ring-primary"
                       />
                       <span>از این به بعد هم همین باشد (به‌روزرسانی شهریه پیش‌فرض اشتراک)</span>
                     </label>
@@ -512,8 +512,8 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
 
             {/* Payments History */}
             <div className="space-y-2.5">
-              <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-1.5">
-                <Banknote className="w-4 h-4 text-[#445D84]" />
+              <h4 className="text-sm font-extrabold text-primary-700 flex items-center gap-1.5">
+                <Banknote className="w-4 h-4 text-primary" />
                 <span>فهرست پرداخت‌ها و ابطال‌ها ({toPersianDigits(details.payments.length)})</span>
               </h4>
 
@@ -602,7 +602,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                                   loading={printingPaymentId === p.id}
                                   onClick={() => handlePrintPaymentReceipt(p)}
                                   icon={<Printer className="w-3.5 h-3.5" />}
-                                  className="text-[#445D84] hover:bg-slate-100 text-[11px]"
+                                  className="text-primary hover:bg-slate-100 text-[11px]"
                                 >
                                   رسید
                                 </ActionButton>
@@ -636,8 +636,8 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
             {/* Admin-only Term Audit Log */}
             {isAdmin && (
               <div className="space-y-2.5">
-                <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-[#445D84]" />
+                <h4 className="text-sm font-extrabold text-primary-700 flex items-center gap-1.5">
+                  <History className="w-4 h-4 text-primary" />
                   <span>تاریخچه تغییرات این ترم</span>
                 </h4>
 
@@ -660,7 +660,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-[#344868]">
+                              <span className="font-bold text-primary-700">
                                 {TUITION_ACTION_LABELS[log.action] || log.action}
                               </span>
                               <span className="text-slate-500">توسط {log.actor.name}</span>

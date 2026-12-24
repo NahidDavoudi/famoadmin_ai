@@ -120,6 +120,8 @@ export {
   parseMoneyInput,
 } from './lib/money-input';
 
+export { getFriendlyErrorMessage } from './lib/error-message';
+
 export {
   buildSearchWithSortState,
   computeNextSortState,

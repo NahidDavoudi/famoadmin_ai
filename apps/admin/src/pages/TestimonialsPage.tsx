@@ -321,7 +321,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
   if (!authLoaded) {
     return (
       <div className="bg-white rounded-2xl p-10 text-center border border-slate-200/70 shadow-xs space-y-3">
-        <Loader2 className="w-7 h-7 animate-spin text-[#445D84] mx-auto" aria-hidden="true" />
+        <Loader2 className="w-7 h-7 animate-spin text-primary mx-auto" aria-hidden="true" />
         <p className="text-sm text-slate-500">در حال بررسی سطح دسترسی...</p>
       </div>
     );
@@ -346,7 +346,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2.5">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2.5">
             <MessageSquareQuote className="w-7 h-7" aria-hidden="true" />
             <span>مدیریت نظرات</span>
           </h1>
@@ -388,7 +388,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
                   onClick={() => handleTabChange(tab.id)}
                   className={`min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-2 ${
                     isActive
-                      ? 'bg-[#445D84] text-white shadow-xs'
+                      ? 'bg-primary text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -430,7 +430,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
                   }
                 }}
                 placeholder="جستجو نام یا متن نظر..."
-                className="w-full ps-9 pe-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-[#445D84]"
+                className="w-full ps-9 pe-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-primary"
               />
             </div>
             <ActionButton
@@ -455,14 +455,14 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
                 type="checkbox"
                 checked={allOnPageSelected}
                 onChange={handleToggleSelectAllOnPage}
-                className="w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+                className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
               />
               <span>انتخاب همه موارد این صفحه ({toPersianDigits(items.length)})</span>
             </label>
 
             {selectedIds.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-[#445D84] tabular-nums">
+                <span className="text-xs font-bold text-primary tabular-nums">
                   {toPersianDigits(selectedIds.length)} مورد انتخاب شده
                 </span>
                 <ActionButton
@@ -563,7 +563,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
                 key={item.id}
                 className={`bg-white rounded-2xl p-4 sm:p-5 border transition-colors shadow-2xs space-y-3.5 ${
                   isSelected
-                    ? 'border-[#445D84] bg-blue-50/20'
+                    ? 'border-primary bg-blue-50/20'
                     : 'border-slate-200/80 hover:border-slate-300'
                 }`}
               >
@@ -575,7 +575,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
                       aria-label={`انتخاب نظر ${item.author_name}`}
                       checked={isSelected}
                       onChange={() => handleToggleSelectOne(item.id)}
-                      className="mt-1 w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer shrink-0"
+                      className="mt-1 w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer shrink-0"
                     />
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -638,7 +638,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
                 {(resolvedCourseName || resolvedInstructorName || item.rejection_reason) && (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     {resolvedCourseName && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/80 text-[#445D84] border border-blue-200/70 font-semibold">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50/80 text-primary border border-blue-200/70 font-semibold">
                         <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>دوره: {resolvedCourseName}</span>
                       </span>

@@ -63,7 +63,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
   return (
     <div id="page-reports" className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
-        <h1 className="text-xl md:text-2xl font-bold text-[#445D84]">تحلیل گزارش‌ها</h1>
+        <h1 className="text-xl md:text-2xl font-bold text-primary">تحلیل گزارش‌ها</h1>
       </div>
 
       {/* Filter Bar */}
@@ -111,11 +111,11 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-[#445D84] text-white flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-primary text-white flex items-center justify-center shrink-0">
             <BarChart3 className="w-6 h-6" />
           </div>
           <div>
-            <div id="report-total" className="text-2xl font-bold text-[#445D84] tabular-nums">
+            <div id="report-total" className="text-2xl font-bold text-primary tabular-nums">
               {totalAll}
             </div>
             <div className="text-xs text-slate-500 mt-1">کل گزارش‌ها</div>
@@ -147,8 +147,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
 
       {/* Daily Trend Chart */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-        <h2 className="flex items-center gap-2 text-base font-bold text-[#445D84] mb-4">
-          <BarChart3 className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+        <h2 className="flex items-center gap-2 text-base font-bold text-primary mb-4">
+          <BarChart3 className="w-5 h-5 text-primary" aria-hidden="true" />
           <span>روند روزانه گزارش‌ها</span>
         </h2>
         <div id="reportsChart">

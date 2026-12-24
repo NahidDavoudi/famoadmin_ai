@@ -168,7 +168,7 @@ export const ExamTodayBoard: React.FC<ExamTodayBoardProps> = ({ showToast }) => 
       <header className="p-4 sm:p-5 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-base font-extrabold text-slate-800 flex items-center gap-2">
-            <Clock3 className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+            <Clock3 className="w-5 h-5 text-primary" aria-hidden="true" />
             <span>آزمون‌های امروز</span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">ورود و اتمام آزمون مستقیم ثبت می‌شود و تأیید مراقب لازم نیست.</p>

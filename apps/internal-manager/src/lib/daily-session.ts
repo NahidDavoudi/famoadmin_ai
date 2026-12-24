@@ -862,7 +862,7 @@ export function getExamCellView(
       iconName: 'play',
       containerClass: isClosed
         ? 'bg-slate-50/50 text-slate-300 border-dashed border-slate-200'
-        : 'bg-white text-slate-600 border-dashed border-slate-300 hover:border-[#445D84] hover:text-[#445D84] hover:bg-[#445D84]/5',
+        : 'bg-white text-slate-600 border-dashed border-slate-300 hover:border-primary hover:text-primary hover:bg-primary/5',
       interactive: !isClosed,
       canStart: !isClosed,
       canFinish: false,

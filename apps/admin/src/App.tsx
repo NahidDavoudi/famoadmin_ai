@@ -184,11 +184,11 @@ export default function App() {
                 expiresIn: ex.expires_in,
                 expiresAt: Date.now() + Math.max(0, Number(ex.expires_in || 0)) * 1000,
               });
-              showToast('ورود به حالت ایمپرسونیشن موفق بود', 'success');
+              showToast('ورود موقت به پنل کاربر با موفقیت انجام شد', 'success');
             } catch (err) {
               if (!active) return;
               API.clearImpersonationToken();
-              showToast((err as Error)?.message || 'تبدیل کد ایمپرسونیشن ناموفق بود', 'error');
+              showToast((err as Error)?.message || 'ورود موقت به پنل کاربر ناموفق بود', 'error');
             }
           }
         }
@@ -318,7 +318,7 @@ export default function App() {
   const handleStartImpersonation = async (targetId: number, targetPanel: string) => {
     // Only non-impersonating admin users can start impersonation
     if (userRole !== 'admin' || isImpersonation) {
-      showToast('فقط مدیران در نشست عادی می‌توانند ایمپرسونیشن را آغاز کنند', 'error');
+      showToast('فقط مدیر کل در نشست عادی می‌تواند وارد پنل کاربر دیگر شود', 'error');
       return;
     }
     try {
@@ -340,7 +340,7 @@ export default function App() {
       }
       window.location.href = exchangeBase + data.fragment;
     } catch (err) {
-      showToast((err as Error).message || 'شروع ایمپرسونیشن ناموفق بود', 'error');
+      showToast((err as Error).message || 'ورود موقت به پنل کاربر ناموفق بود', 'error');
     }
   };
 
@@ -351,15 +351,15 @@ export default function App() {
       setIsImpersonation(false);
       setImpersonationMeta(null);
       setImpersonationTokenExp(null);
-      showToast('از حالت ایمپرسونیشن خارج شدید', 'info');
+      showToast('از حالت ورود موقت خارج شدید', 'info');
       window.location.reload();
     } catch {
-      showToast('خطا در خروج از ایمپرسونیشن', 'error');
+      showToast('خطا در خروج از حالت ورود موقت', 'error');
     }
   };
 
   const handleImpersonationExpired = () => {
-    showToast('نشست ایمپرسونیشن منقضی شد', 'error');
+    showToast('مهلت ورود موقت به پایان رسید', 'error');
     API.clearImpersonationToken();
     setIsImpersonation(false);
     setImpersonationMeta(null);

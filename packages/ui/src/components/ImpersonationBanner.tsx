@@ -99,7 +99,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({
           </div>
           <div>
             <p className="text-sm font-semibold text-amber-900">
-              حالت مشاهده فقط‌خواندنی (ایمپرسونیشن) فعال است
+              ورود موقت به پنل کاربر فعال است (با دسترسی این کاربر)
             </p>
             <p className="text-xs text-amber-700 mt-0.5">
               {ROLE_LABELS[meta.targetRole] || meta.targetRole}
@@ -124,7 +124,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{exiting ? 'در حال خروج...' : 'خروج از ایمپرسونیشن'}</span>
+            <span>{exiting ? 'در حال خروج...' : 'خروج از ورود موقت'}</span>
           </button>
         </div>
       </div>

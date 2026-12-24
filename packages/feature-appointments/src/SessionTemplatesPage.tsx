@@ -24,9 +24,11 @@ import {
   ConfirmModal,
   DataTable,
   PageTabs,
+  RowActions,
   toPersianDigits,
   type Column,
   type PageTabItem,
+  type RowActionItem,
 } from '@famo/ui';
 import {
   canManageSessionTemplates,
@@ -636,6 +638,8 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
       {
         key: 'name',
         header: 'نام کلاس',
+        priority: 'primary',
+        isMobileTitle: true,
         cell: (cls) => (
           <div className="font-bold text-slate-800">{cls.name}</div>
         ),
@@ -643,6 +647,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
       {
         key: 'field',
         header: 'رشته',
+        priority: 'secondary',
         cell: (cls) =>
           cls.field ? (
             <Badge variant="info" size="sm">
@@ -655,6 +660,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
       {
         key: 'teacher',
         header: 'مدرس پیش‌فرض',
+        priority: 'secondary',
         cell: (cls) => {
           const teacher = resolveEffectiveSessionTeacher(cls, instructorsById);
           if (!teacher.display_name) {
@@ -672,7 +678,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
           }
           return (
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <UserCheck className="h-3.5 w-3.5 shrink-0 text-[#445D84]" aria-hidden="true" />
+              <UserCheck className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
               <span>{teacher.display_name}</span>
             </div>
           );
@@ -681,53 +687,49 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
       {
         key: 'status',
         header: 'وضعیت',
+        priority: 'secondary',
         cell: (cls) => (
           <Badge variant={cls.is_active ? 'success' : 'neutral'} size="sm">
             {cls.is_active ? 'فعال' : 'غیرفعال'}
           </Badge>
         ),
       },
-      ...(canEditClassrooms
-        ? [
-            {
-              key: 'actions',
-              header: 'عملیات',
-              headerClassName: 'text-left',
-              cellClassName: 'text-left',
-              cell: (cls: SessionClassroomOption) => (
-                <div className="flex items-center justify-end gap-1.5">
-                  <ActionButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => openEditClassroomModal(cls)}
-                    icon={<Edit3 className="h-3.5 w-3.5" aria-hidden="true" />}
-                  >
-                    ویرایش
-                  </ActionButton>
-                  <ActionButton
-                    type="button"
-                    variant={cls.is_active ? 'danger' : 'secondary'}
-                    size="sm"
-                    onClick={() => setConfirmToggleClassroom(cls)}
-                    icon={<Power className="h-3.5 w-3.5" aria-hidden="true" />}
-                  >
-                    {cls.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
-                  </ActionButton>
-                </div>
-              ),
-            },
-          ]
-        : []),
     ],
-    [instructorsById, canEditClassrooms]
+    [instructorsById]
+  );
+
+  const renderClassroomActions = useCallback(
+    (cls: SessionClassroomOption) => {
+      if (!canEditClassrooms) return null;
+      const items: RowActionItem[] = [
+        {
+          id: 'toggle',
+          label: cls.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی',
+          icon: Power,
+          group: cls.is_active ? 'danger' : 'manage',
+          onSelect: () => setConfirmToggleClassroom(cls),
+        },
+      ];
+      return (
+        <RowActions
+          primary={{
+            label: 'ویرایش',
+            icon: Edit3,
+            onClick: () => openEditClassroomModal(cls),
+          }}
+          items={items}
+          rowLabel={cls.name}
+        />
+      );
+    },
+    [canEditClassrooms]
   );
 
   return (
     <div id="page-session-templates" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <CalendarDays className="w-6 h-6" aria-hidden="true" />
             <span>الگوهای حضور</span>
           </h1>
@@ -796,7 +798,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                 value={classroomSearch}
                 onChange={(e) => setClassroomSearch(e.target.value)}
                 placeholder="جست‌وجوی نام کلاس، رشته یا مدرس پیش‌فرض..."
-                className="w-full rounded-xl border-2 border-slate-200 py-2 pr-9 pl-3 text-xs sm:text-sm focus:border-[#445D84] focus:outline-none"
+                className="w-full rounded-xl border-2 border-slate-200 py-2 pr-9 pl-3 text-xs sm:text-sm focus:border-primary focus:outline-none"
               />
             </div>
 
@@ -807,7 +809,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                 onChange={(e) =>
                   setClassroomStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
                 }
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-[#445D84] focus:outline-none"
+                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-primary focus:outline-none"
               >
                 <option value="all">همه وضعیت‌ها</option>
                 <option value="active">فقط فعال</option>
@@ -821,6 +823,11 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
             data={filteredManagedClassrooms}
             rowKey={(cls) => cls.id}
             loading={loading}
+            ariaLabel="جدول کلاس‌های رفع اشکال"
+            actionsHeader={canEditClassrooms ? 'عملیات' : undefined}
+            actionsHeaderClassName="w-24 text-center"
+            actionsCellClassName="w-24 text-center whitespace-nowrap"
+            renderActions={canEditClassrooms ? renderClassroomActions : undefined}
             emptyTitle={
               classroomSearch.trim() || classroomStatusFilter !== 'all'
                 ? 'کلاسی مطابق فیلترهای انتخاب‌شده یافت نشد.'
@@ -865,7 +872,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
               onClick={() => setActiveWeekday(day.weekday)}
               className={`flex-1 min-w-[160px] flex items-center justify-between gap-2 px-4 py-3 rounded-xl font-bold text-sm transition-colors cursor-pointer ${
                 isSelected
-                  ? 'bg-[#445D84] text-white shadow-xs'
+                  ? 'bg-primary text-white shadow-xs'
                   : 'bg-slate-50 text-slate-700 hover:bg-slate-100'
               }`}
             >
@@ -924,7 +931,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                 onChange={(e) =>
                   updateActiveDraft((prev) => ({ ...prev, name: e.target.value }))
                 }
-                className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-[#445D84]"
+                className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:border-primary"
               />
             </div>
 
@@ -936,7 +943,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                   onChange={(e) =>
                     updateActiveDraft((prev) => ({ ...prev, is_active: e.target.checked }))
                   }
-                  className="w-4 h-4 accent-[#445D84]"
+                  className="w-4 h-4 accent-primary"
                 />
                 <span>الگو فعال باشد</span>
               </label>
@@ -954,7 +961,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
             <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+                  <Users className="w-5 h-5 text-primary" aria-hidden="true" />
                   <span>لیست دانش‌آموزان الگو</span>
                 </h2>
                 <Badge variant="info" size="sm">
@@ -972,7 +979,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                     aria-label="فیلتر پایه برای افزودن گروهی"
                     value={bulkGrade}
                     onChange={(e) => setBulkGrade(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#445D84]"
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-primary"
                   >
                     <option value="">همه پایه‌ها</option>
                     {TEMPLATE_GRADES.map((g) => (
@@ -986,7 +993,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                     aria-label="فیلتر رشته برای افزودن گروهی"
                     value={bulkField}
                     onChange={(e) => setBulkField(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#445D84]"
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-primary"
                   >
                     <option value="">همه رشته‌ها</option>
                     {TEMPLATE_ACADEMIC_FIELDS.map((f) => (
@@ -1021,7 +1028,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                     placeholder="جستجو و افزودن تکی دانش‌آموز (نام، موبایل یا کد ملی)..."
                     value={studentSearch}
                     onChange={(e) => setStudentSearch(e.target.value)}
-                    className="w-full pr-9 pl-3 py-2.5 border-2 border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-[#445D84]"
+                    className="w-full pr-9 pl-3 py-2.5 border-2 border-slate-200 rounded-xl text-xs sm:text-sm focus:outline-none focus:border-primary"
                   />
                 </div>
 
@@ -1070,7 +1077,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                     placeholder="فیلتر در بین انتخاب‌شده‌ها..."
                     value={selectedListFilter}
                     onChange={(e) => setSelectedListFilter(e.target.value)}
-                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#445D84]"
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-primary"
                   />
                   {activeDraft.student_ids.length > 0 && (
                     <button
@@ -1127,7 +1134,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
             <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-                  <DoorOpen className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+                  <DoorOpen className="w-5 h-5 text-primary" aria-hidden="true" />
                   <span>ستون کلاس‌ها (به تفکیک رشته)</span>
                 </h2>
                 <Badge variant="info" size="sm">
@@ -1145,7 +1152,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                     aria-label="انتخاب رشته برای ستون کلاس"
                     value={newColField}
                     onChange={(e) => setNewColField(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#445D84]"
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-primary"
                   >
                     {TEMPLATE_ACADEMIC_FIELDS.map((f) => (
                       <option key={f} value={f}>
@@ -1158,7 +1165,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                     aria-label="انتخاب کلاس رفع اشکال فعال"
                     value={newColClassroomId}
                     onChange={(e) => setNewColClassroomId(e.target.value)}
-                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-[#445D84]"
+                    className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:border-primary"
                   >
                     <option value="">انتخاب کلاس...</option>
                     {activeClassrooms.map((cls) => (
@@ -1200,7 +1207,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
                       className="rounded-xl border border-slate-200/80 overflow-hidden"
                     >
                       <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between">
-                        <span className="text-xs font-bold text-[#445D84]">رشته {field}</span>
+                        <span className="text-xs font-bold text-primary">رشته {field}</span>
                         <span className="text-[11px] text-slate-500 tabular-nums">
                           {toPersianDigits(items.length)} کلاس
                         </span>

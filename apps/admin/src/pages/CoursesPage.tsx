@@ -16,9 +16,10 @@ import {
   ChevronLeft,
   Lock,
   RefreshCw,
+  SlidersHorizontal,
 } from 'lucide-react';
 import API from '../lib/api';
-import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, type Column } from '@famo/ui';
+import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, type Column, type RowActionItem } from '@famo/ui';
 import { validateCourseForm, type FieldErrors } from '../lib/form-validation';
 import {
   SUBSCRIPTION_STATUS_OPTIONS,
@@ -128,6 +129,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
 
   // Student-specific Subscriptions Modal
   const [selectedStudentForModal, setSelectedStudentForModal] = useState<Student | null>(null);
+  const [showSubFilters, setShowSubFilters] = useState(false);
 
   const loadCourses = useCallback(async () => {
     setLoadingCourses(true);
@@ -517,6 +519,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       key: 'display_order',
       header: 'ترتیب',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden lg:table-cell w-16',
       cellClassName: 'hidden lg:table-cell w-16 tabular-nums font-medium text-slate-600',
       cell: (c) => c.display_order,
@@ -525,6 +528,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       key: 'name',
       header: 'نام دوره',
       priority: 'primary',
+      isMobileTitle: true,
       cellClassName: 'min-w-0 font-semibold text-slate-800 whitespace-normal break-words',
       cell: (c) => (
         <div className="font-semibold text-slate-800 whitespace-normal break-words">{c.name}</div>
@@ -534,6 +538,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       key: 'description',
       header: 'توضیحات',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden lg:table-cell',
       cellClassName: 'hidden lg:table-cell min-w-0 text-slate-600',
       cell: (c) => (
@@ -556,6 +561,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       key: 'colors',
       header: 'رنگ‌بندی',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden xl:table-cell w-20',
       cellClassName: 'hidden xl:table-cell w-20',
       cell: (c) => (
@@ -574,13 +580,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       key: 'student',
       header: 'دانش‌آموز',
       priority: 'primary',
+      isMobileTitle: true,
       cellClassName: 'min-w-0 whitespace-normal break-words',
       cell: (sub) => (
         <div className="min-w-0 space-y-0.5">
           <button
             type="button"
             onClick={() => handleOpenStudentCoursesModal(sub)}
-            className="font-bold text-slate-800 hover:text-[#445D84] text-start whitespace-normal break-words cursor-pointer transition-colors"
+            className="font-bold text-slate-800 hover:text-primary text-start whitespace-normal break-words cursor-pointer transition-colors"
             title="مشاهده تمام دوره‌های این دانش‌آموز"
           >
             {sub.student?.name || `دانش‌آموز #${sub.student_id}`}
@@ -655,6 +662,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
       key: 'dates_note',
       header: 'بازه زمانی و یادداشت',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden xl:table-cell w-52',
       cellClassName: 'hidden xl:table-cell w-52 min-w-0 text-xs text-slate-600',
       cell: (sub) => (
@@ -707,7 +715,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
               onChange={(e) =>
                 handleQuickStatusChange(sub, e.target.value as SubscriptionStatus)
               }
-              className="w-full px-1.5 py-1 border border-slate-200 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:border-[#445D84] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-11 md:min-h-0 px-2.5 py-2 md:px-1.5 md:py-1 border border-slate-200 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:border-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -727,12 +735,83 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
     },
   ];
 
+  const activeSubAdvancedFilters =
+    Number(Boolean(subCourseFilter)) +
+    Number(Boolean(subStatusFilter)) +
+    Number(Boolean(subActiveFilter));
+
+  const renderCourseActions = (c: Course) => {
+    const items: RowActionItem[] = [
+      {
+        id: 'subscribers',
+        label: 'مشاهده مشترکین دوره',
+        icon: Users,
+        group: 'view',
+        onSelect: () => {
+          setSubCourseFilter(String(c.id));
+          setActiveTab('subscriptions');
+          loadSubscriptions(1, { course_id: String(c.id) });
+        },
+      },
+      {
+        id: 'delete',
+        label: 'حذف دوره',
+        icon: Trash2,
+        group: 'danger',
+        onSelect: () => setDeleteCourseTarget(c),
+      },
+    ];
+
+    return (
+      <RowActions
+        primary={{
+          label: 'ویرایش',
+          icon: Pencil,
+          onClick: () => openEditCourse(c),
+        }}
+        items={items}
+        rowLabel={c.name}
+      />
+    );
+  };
+
+  const renderSubscriptionActions = (sub: Subscription) => {
+    const items: RowActionItem[] = [
+      {
+        id: 'student-courses',
+        label: 'همه دوره‌های دانش‌آموز',
+        icon: BookOpen,
+        group: 'view',
+        onSelect: () => handleOpenStudentCoursesModal(sub),
+      },
+      {
+        id: 'delete',
+        label: 'حذف اشتراک',
+        icon: Trash2,
+        group: 'danger',
+        onSelect: () => setDeleteSubTarget(sub),
+      },
+    ];
+
+    return (
+      <RowActions
+        primary={{
+          label: 'ویرایش',
+          icon: Pencil,
+          onClick: () => openEditSubscription(sub),
+        }}
+        items={items}
+        rowLabel={sub.student?.name || `اشتراک #${sub.id}`}
+      />
+    );
+  };
+
   return (
     <div id="page-courses" className="space-y-6">
       {/* Header & Tabs */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <BookOpen className="w-6 h-6 shrink-0" aria-hidden="true" />
             <span>مدیریت دوره‌ها و اشتراک‌ها</span>
           </h1>
@@ -777,7 +856,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           onClick={() => setActiveTab('courses')}
           className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'courses'
-              ? 'bg-[#445D84] text-white shadow-xs'
+              ? 'bg-primary text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -791,7 +870,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           onClick={() => setActiveTab('subscriptions')}
           className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'subscriptions'
-              ? 'bg-[#445D84] text-white shadow-xs'
+              ? 'bg-primary text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
         >
@@ -837,47 +916,9 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                 rowKey={(c) => c.id}
                 ariaLabel="جدول دوره‌های آموزشی"
                 actionsHeader="عملیات"
-                actionsHeaderClassName="w-40 lg:w-44"
-                actionsCellClassName="w-40 lg:w-44 shrink-0"
-                renderActions={(c) => (
-                  <div className="flex flex-wrap items-center gap-1 shrink-0">
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setSubCourseFilter(String(c.id));
-                        setActiveTab('subscriptions');
-                        loadSubscriptions(1, { course_id: String(c.id) });
-                      }}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-[#445D84] hover:bg-slate-100"
-                      title="مشاهده مشترکین این دوره"
-                      aria-label={`مشترکین دوره ${c.name}`}
-                    >
-                      <Users className="w-4 h-4" />
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => openEditCourse(c)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
-                      title="ویرایش"
-                      aria-label={`ویرایش دوره ${c.name}`}
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setDeleteCourseTarget(c)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
-                      title="حذف"
-                      aria-label={`حذف دوره ${c.name}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </ActionButton>
-                  </div>
-                )}
+                actionsHeaderClassName="w-24 text-center"
+                actionsCellClassName="w-24 text-center whitespace-nowrap"
+                renderActions={renderCourseActions}
               />
             </div>
           )}
@@ -892,7 +933,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           {/* KPI Summary Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#445D84]/10 text-[#445D84] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <Users className="w-5 h-5" />
               </div>
               <div>
@@ -952,60 +993,79 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                     if (e.key === 'Enter') loadSubscriptions(1);
                   }}
                   placeholder="جستجو دانش‌آموز، موبایل، دوره یا یادداشت..."
-                  className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+                  className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
                 />
               </div>
 
-              <select
-                aria-label="فیلتر بر اساس دوره"
-                value={subCourseFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSubCourseFilter(val);
-                  loadSubscriptions(1, { course_id: val });
-                }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
-              >
-                <option value="">همه دوره‌های آموزشی</option>
-                {courses.map((c) => (
-                  <option key={c.id} value={String(c.id)}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="lg:hidden flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSubFilters((prev) => !prev)}
+                  aria-expanded={showSubFilters}
+                  className="min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <span>فیلترهای بیشتر</span>
+                  {activeSubAdvancedFilters > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-primary text-white text-[10px] tabular-nums">
+                      {activeSubAdvancedFilters}
+                    </span>
+                  )}
+                </button>
+              </div>
 
-              <select
-                aria-label="فیلتر وضعیت اشتراک"
-                value={subStatusFilter}
-                onChange={(e) => {
-                  const val = e.target.value as SubscriptionStatus | '';
-                  setSubStatusFilter(val);
-                  loadSubscriptions(1, { status: val });
-                }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
-              >
-                <option value="">همه وضعیت‌ها</option>
-                {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <div className={`${showSubFilters ? 'contents' : 'hidden lg:contents'}`}>
+                <select
+                  aria-label="فیلتر بر اساس دوره"
+                  value={subCourseFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSubCourseFilter(val);
+                    loadSubscriptions(1, { course_id: val });
+                  }}
+                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="">همه دوره‌های آموزشی</option>
+                  {courses.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
 
-              <select
-                aria-label="فیلتر فعال بودن اشتراک"
-                value={subActiveFilter}
-                onChange={(e) => {
-                  const val = e.target.value as '' | '1' | '0';
-                  setSubActiveFilter(val);
-                  loadSubscriptions(1, { is_active: val });
-                }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
-              >
-                <option value="">وضعیت دسترسی (همه)</option>
-                <option value="1">فقط فعال (دارای دسترسی)</option>
-                <option value="0">غیرفعال / معلق</option>
-              </select>
+                <select
+                  aria-label="فیلتر وضعیت اشتراک"
+                  value={subStatusFilter}
+                  onChange={(e) => {
+                    const val = e.target.value as SubscriptionStatus | '';
+                    setSubStatusFilter(val);
+                    loadSubscriptions(1, { status: val });
+                  }}
+                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="">همه وضعیت‌ها</option>
+                  {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="فیلتر فعال بودن اشتراک"
+                  value={subActiveFilter}
+                  onChange={(e) => {
+                    const val = e.target.value as '' | '1' | '0';
+                    setSubActiveFilter(val);
+                    loadSubscriptions(1, { is_active: val });
+                  }}
+                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="">وضعیت دسترسی (همه)</option>
+                  <option value="1">فقط فعال (دارای دسترسی)</option>
+                  <option value="0">غیرفعال / معلق</option>
+                </select>
+              </div>
 
               <div className="flex items-center gap-2">
                 <ActionButton
@@ -1079,42 +1139,9 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                 rowKey={(sub) => sub.id}
                 ariaLabel="جدول اشتراک‌ها و ثبت‌نام دوره‌ها"
                 actionsHeader="عملیات"
-                actionsHeaderClassName="w-36 lg:w-40"
-                actionsCellClassName="w-36 lg:w-40 shrink-0"
-                renderActions={(sub) => (
-                  <div className="flex flex-wrap items-center gap-1 shrink-0">
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => handleOpenStudentCoursesModal(sub)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-[#445D84] hover:bg-slate-100"
-                      title="مشاهده تمام دوره‌های این دانش‌آموز"
-                      aria-label={`دوره‌های دانش‌آموز ${sub.student?.name || sub.student_id}`}
-                    >
-                      <BookOpen className="w-4 h-4" />
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => openEditSubscription(sub)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
-                      title="ویرایش اشتراک"
-                      aria-label={`ویرایش اشتراک ${sub.student?.name || sub.id}`}
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setDeleteSubTarget(sub)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
-                      title="حذف اشتراک"
-                      aria-label={`حذف اشتراک ${sub.student?.name || sub.id}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </ActionButton>
-                  </div>
-                )}
+                actionsHeaderClassName="w-24 text-center"
+                actionsCellClassName="w-24 text-center whitespace-nowrap"
+                renderActions={renderSubscriptionActions}
               />
 
               {subTotalPages > 1 && (
@@ -1129,7 +1156,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                       disabled={subPage <= 1 || loadingSubs}
                       onClick={() => loadSubscriptions(subPage - 1)}
                       aria-label="صفحه قبلی"
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                      className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </ActionButton>
@@ -1139,7 +1166,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                       disabled={subPage >= subTotalPages || loadingSubs}
                       onClick={() => loadSubscriptions(subPage + 1)}
                       aria-label="صفحه بعدی"
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                      className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </ActionButton>
@@ -1243,7 +1270,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
               onChange={(e) =>
                 setCourseFormState({ ...courseFormState, description: e.target.value })
               }
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-primary"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -1254,7 +1281,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                 placeholder="4,500,000 تومان"
                 value={courseFormState.price}
                 onChange={(e) => setCourseFormState({ ...courseFormState, price: e.target.value })}
-                className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+                className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
               />
             </div>
             <div>
@@ -1339,7 +1366,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
               value={studentSearchTerm}
               onChange={(e) => setStudentSearchTerm(e.target.value)}
               placeholder="فیلتر سریع نام یا موبایل دانش‌آموز..."
-              className="w-full px-3 py-2 mb-2 border border-slate-200 rounded-xl text-xs bg-slate-50 focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3 py-2 mb-2 border border-slate-200 rounded-xl text-xs bg-slate-50 focus:outline-none focus:border-primary"
             />
             <select
               aria-label="انتخاب دانش‌آموز برای اشتراک"
@@ -1506,7 +1533,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
                   setSubFormErrors((prev) => ({ ...prev, note: undefined }));
                 }
               }}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-primary"
             />
             <FieldError message={subFormErrors.note} />
           </div>

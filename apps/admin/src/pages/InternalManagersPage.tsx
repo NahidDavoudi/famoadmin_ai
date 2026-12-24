@@ -6,7 +6,6 @@ import {
   KeyRound,
   CheckCircle2,
   Ban,
-  Phone,
   Power,
   RefreshCw,
   LogIn,
@@ -19,11 +18,14 @@ import {
   DataTable,
   FieldError,
   Modal,
+  RowActions,
   getFieldClass,
+  getFriendlyErrorMessage,
   toEnglishDigits,
   toPersianDigits,
   formatGregorianToJalali,
   type Column,
+  type RowActionItem,
 } from '@famo/ui';
 import { famoApiClient } from '../lib/api-client';
 import { canAccessAdminOnlySections } from '../lib/admissions-testimonials';
@@ -72,6 +74,7 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
   const [resetTarget, setResetTarget] = useState<InternalManagerRecord | null>(null);
   const [resetSubmitting, setResetSubmitting] = useState(false);
   const [oneTimePassword, setOneTimePassword] = useState<OneTimePasswordPayload | null>(null);
+  const [impersonateTarget, setImpersonateTarget] = useState<InternalManagerRecord | null>(null);
 
   const loadManagers = useCallback(async () => {
     if (!isAdmin) {
@@ -86,10 +89,10 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
     } catch (err) {
       if (isApiError(err) && err.isForbidden) {
         setForbidden(true);
-        showToast('دسترسی ندارید', 'error');
+        showToast('شما مجوز دسترسی به این بخش را ندارید', 'error');
       } else {
         showToast(
-          (err as Error).message || 'خطا در بارگذاری لیست مدیران داخلی',
+          getFriendlyErrorMessage(err, 'خطا در بارگذاری فهرست مدیران داخلی'),
           'error'
         );
       }
@@ -185,12 +188,12 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
       if (isApiError(err)) {
         if (err.isForbidden) {
           setForbidden(true);
-          showToast('دسترسی ندارید', 'error');
+          showToast('شما مجوز انجام این کار را ندارید', 'error');
         } else {
-          showToast(err.message || 'خطا در ذخیره مدیر داخلی', 'error');
+          showToast(getFriendlyErrorMessage(err, 'خطا در ذخیره اطلاعات مدیر داخلی'), 'error');
         }
       } else {
-        showToast((err as Error).message || 'خطا در ذخیره مدیر داخلی', 'error');
+        showToast(getFriendlyErrorMessage(err, 'خطا در ذخیره اطلاعات مدیر داخلی'), 'error');
       }
     } finally {
       setSubmitting(false);
@@ -216,9 +219,9 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
     } catch (err) {
       if (isApiError(err) && err.isForbidden) {
         setForbidden(true);
-        showToast('دسترسی ندارید', 'error');
+        showToast('شما مجوز تغییر وضعیت این حساب را ندارید', 'error');
       } else {
-        showToast((err as Error).message || 'خطا در تغییر وضعیت حساب', 'error');
+        showToast(getFriendlyErrorMessage(err, 'خطا در تغییر وضعیت حساب'), 'error');
       }
     } finally {
       setTogglingId(null);
@@ -252,9 +255,9 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
     } catch (err) {
       if (isApiError(err) && err.isForbidden) {
         setForbidden(true);
-        showToast('دسترسی ندارید', 'error');
+        showToast('شما مجوز بازنشانی رمز عبور را ندارید', 'error');
       } else {
-        showToast((err as Error).message || 'خطا در بازنشانی رمز عبور', 'error');
+        showToast(getFriendlyErrorMessage(err, 'خطا در بازنشانی رمز عبور'), 'error');
       }
     } finally {
       setResetSubmitting(false);
@@ -266,12 +269,13 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
       key: 'full_name',
       header: 'نام و نام خانوادگی',
       priority: 'primary',
+      isMobileTitle: true,
       cellClassName: 'font-semibold text-slate-800 whitespace-normal break-words',
       cell: (m) => (
         <div>
           <div className="font-semibold text-slate-800">{m.full_name}</div>
           {m.username && m.username !== m.phone && (
-            <div className="text-xs text-slate-400 font-mono mt-0.5" dir="ltr">
+            <div className="hidden md:block text-xs text-slate-400 font-mono mt-0.5" dir="ltr">
               {m.username}
             </div>
           )}
@@ -280,8 +284,9 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
     },
     {
       key: 'phone',
-      header: 'شماره موبایل',
+      header: 'شماره تماس',
       priority: 'secondary',
+      mobileLabel: 'شماره تماس',
       headerClassName: 'w-36',
       cellClassName: 'w-36 tabular-nums',
       cell: (m) => (
@@ -294,6 +299,7 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
       key: 'status',
       header: 'وضعیت',
       priority: 'secondary',
+      mobileLabel: 'وضعیت',
       headerClassName: 'w-28',
       cellClassName: 'w-28',
       cell: (m) =>
@@ -313,6 +319,7 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
       key: 'created_at',
       header: 'تاریخ ایجاد',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden lg:table-cell w-32',
       cellClassName: 'hidden lg:table-cell w-32 text-xs text-slate-500 tabular-nums',
       cell: (m) =>
@@ -322,18 +329,62 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
     },
   ];
 
+  const renderManagerActions = (m: InternalManagerRecord) => {
+    const items: RowActionItem[] = [];
+
+    if (m.is_active && typeof onImpersonateManager === 'function') {
+      items.push({
+        id: 'impersonate',
+        label: 'ورود موقت به پنل کاربر',
+        icon: LogIn,
+        group: 'view',
+        onSelect: () => setImpersonateTarget(m),
+      });
+    }
+
+    items.push({
+      id: 'reset-password',
+      label: 'بازنشانی رمز عبور',
+      icon: KeyRound,
+      group: 'manage',
+      onSelect: () => setResetTarget(m),
+    });
+
+    items.push({
+      id: 'toggle-active',
+      label: m.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی',
+      icon: Power,
+      group: m.is_active ? 'danger' : 'manage',
+      onSelect: () => {
+        if (togglingId === null) setToggleTarget(m);
+      },
+    });
+
+    return (
+      <RowActions
+        primary={{
+          label: 'ویرایش',
+          icon: Pencil,
+          onClick: () => openEdit(m),
+        }}
+        items={items}
+        rowLabel={m.full_name}
+      />
+    );
+  };
+
   const activeCount = managers.filter((m) => m.is_active).length;
 
   return (
     <div id="page-internal-managers" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <UserCog className="w-6 h-6" aria-hidden="true" />
-            <span>کاربران مدیر داخلی</span>
+            <span>مدیران داخلی</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            مدیریت حساب‌های ورود به پنل مدیر داخلی برای اداره جلسه‌های روزانه ({toPersianDigits(activeCount)} فعال از {toPersianDigits(managers.length)} حساب)
+            مدیریت حساب‌ها و دسترسی مدیران داخلی برای اداره جلسه‌های روزانه ({toPersianDigits(activeCount)} فعال از {toPersianDigits(managers.length)})
           </p>
         </div>
 
@@ -345,9 +396,9 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
             disabled={loading}
             icon={<RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />}
             className="px-3.5 py-2.5"
-            title="بروزرسانی لیست"
+            title="به‌روزرسانی فهرست"
           >
-            بروزرسانی
+            به‌روزرسانی
           </ActionButton>
           <ActionButton
             type="button"
@@ -372,10 +423,10 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
             <UserCog className="w-10 h-10" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-bold text-slate-700 mb-2">
-            هنوز حساب مدیر داخلی تعریف نشده است
+            هنوز مدیر داخلی تعریف نشده است
           </h3>
           <p className="text-sm text-slate-500 mb-6">
-            برای شروع استفاده از پنل مدیر داخلی، اولین حساب کاربری را ایجاد کنید.
+            برای شروع استفاده از پنل مدیر داخلی، اولین مدیر را به فهرست اضافه کنید.
           </p>
           <ActionButton
             type="button"
@@ -392,141 +443,11 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
             columns={columns}
             data={managers}
             rowKey={(m) => m.id}
-            ariaLabel="جدول کاربران مدیر داخلی"
+            ariaLabel="جدول مدیران داخلی"
             actionsHeader="عملیات"
-            actionsHeaderClassName="w-64 lg:w-72"
-            actionsCellClassName="w-64 lg:w-72 shrink-0"
-            renderActions={(m) => (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                {m.is_active && typeof onImpersonateManager === 'function' && (
-                  <ActionButton
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      void onImpersonateManager(m);
-                    }}
-                    className="min-w-10 min-h-10 p-2 rounded-xl text-amber-600 hover:bg-amber-50"
-                    title="مشاهده پنل مدیر داخلی"
-                    aria-label={`مشاهده پنل مدیر داخلی ${m.full_name}`}
-                  >
-                    <LogIn className="w-4 h-4" />
-                  </ActionButton>
-                )}
-                <ActionButton
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setResetTarget(m)}
-                  icon={<KeyRound className="w-3.5 h-3.5" aria-hidden="true" />}
-                  className="px-2.5 py-1.5 text-xs"
-                >
-                  بازنشانی رمز
-                </ActionButton>
-                <ActionButton
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={togglingId === m.id}
-                  onClick={() => setToggleTarget(m)}
-                  icon={<Power className="w-3.5 h-3.5" aria-hidden="true" />}
-                  className={`px-2.5 py-1.5 text-xs ${
-                    m.is_active
-                      ? 'text-amber-700 hover:bg-amber-50'
-                      : 'text-emerald-700 hover:bg-emerald-50'
-                  }`}
-                >
-                  {m.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
-                </ActionButton>
-                <ActionButton
-                  type="button"
-                  variant="ghost"
-                  onClick={() => openEdit(m)}
-                  className="min-w-10 min-h-10 p-2 rounded-xl text-blue-600 hover:bg-blue-50"
-                  title="ویرایش"
-                  aria-label={`ویرایش ${m.full_name}`}
-                >
-                  <Pencil className="w-4 h-4" />
-                </ActionButton>
-              </div>
-            )}
-            renderMobileCard={(m) => (
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="text-sm font-extrabold text-slate-900">{m.full_name}</div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-600">
-                        <Phone className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                        <span className="font-mono" dir="ltr">
-                          {m.phone || '—'}
-                        </span>
-                      </span>
-                      {m.is_active ? (
-                        <Badge variant="success" size="sm">
-                          <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
-                          <span>فعال</span>
-                        </Badge>
-                      ) : (
-                        <Badge variant="neutral" size="sm">
-                          <Ban className="w-3 h-3" aria-hidden="true" />
-                          <span>غیرفعال</span>
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                  <ActionButton
-                    type="button"
-                    variant="ghost"
-                    onClick={() => openEdit(m)}
-                    className="min-w-10 min-h-10 p-2 rounded-xl text-blue-600 hover:bg-blue-50"
-                    aria-label={`ویرایش ${m.full_name}`}
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </ActionButton>
-                </div>
-                <div className="pt-2 border-t border-slate-100 flex items-center gap-2 flex-wrap">
-                  {m.is_active && typeof onImpersonateManager === 'function' && (
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        void onImpersonateManager(m);
-                      }}
-                      icon={<LogIn className="w-3.5 h-3.5" aria-hidden="true" />}
-                      className="px-2.5 py-1.5 text-xs text-amber-700 hover:bg-amber-50"
-                    >
-                      مشاهده پنل
-                    </ActionButton>
-                  )}
-                  <ActionButton
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setResetTarget(m)}
-                    icon={<KeyRound className="w-3.5 h-3.5" aria-hidden="true" />}
-                    className="px-2.5 py-1.5 text-xs"
-                  >
-                    بازنشانی رمز
-                  </ActionButton>
-                  <ActionButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={togglingId === m.id}
-                    onClick={() => setToggleTarget(m)}
-                    icon={<Power className="w-3.5 h-3.5" aria-hidden="true" />}
-                    className={`px-2.5 py-1.5 text-xs ${
-                      m.is_active
-                        ? 'text-amber-700 hover:bg-amber-50'
-                        : 'text-emerald-700 hover:bg-emerald-50'
-                    }`}
-                  >
-                    {m.is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی'}
-                  </ActionButton>
-                </div>
-              </div>
-            )}
+            actionsHeaderClassName="w-24 text-center"
+            actionsCellClassName="w-24 text-center whitespace-nowrap"
+            renderActions={renderManagerActions}
           />
         </div>
       )}
@@ -608,6 +529,22 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        isOpen={Boolean(impersonateTarget)}
+        title="ورود موقت به پنل مدیر داخلی"
+        message={`شما به‌صورت موقت و با دسترسی «${impersonateTarget?.full_name || ''}» وارد پنل مدیر داخلی می‌شوید. تمامی تغییرات در این حالت با حساب این کاربر ثبت می‌شود. آیا ادامه می‌دهید؟`}
+        confirmText="ورود موقت به پنل"
+        variant="warning"
+        onConfirm={() => {
+          if (impersonateTarget && typeof onImpersonateManager === 'function') {
+            const target = impersonateTarget;
+            setImpersonateTarget(null);
+            void onImpersonateManager(target);
+          }
+        }}
+        onCancel={() => setImpersonateTarget(null)}
+      />
 
       <ConfirmModal
         isOpen={Boolean(toggleTarget)}

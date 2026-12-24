@@ -106,7 +106,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
             }}
             className={`flex items-center gap-2.5 p-3 rounded-xl border-2 text-right transition-colors cursor-pointer ${
               mode === 'random'
-                ? 'border-[#445D84] bg-[#445D84]/5 text-[#445D84]'
+                ? 'border-primary bg-primary/5 text-primary'
                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
@@ -125,7 +125,7 @@ export const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
             }}
             className={`flex items-center gap-2.5 p-3 rounded-xl border-2 text-right transition-colors cursor-pointer ${
               mode === 'custom'
-                ? 'border-[#445D84] bg-[#445D84]/5 text-[#445D84]'
+                ? 'border-primary bg-primary/5 text-primary'
                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >

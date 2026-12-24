@@ -15,9 +15,10 @@ import {
   ChevronLeft,
   Layers,
   Award,
+  SlidersHorizontal,
 } from 'lucide-react';
 import API from '../lib/api';
-import { JalaliDatePicker, ActionButton, DataTable, type Column, Modal } from '@famo/ui';
+import { JalaliDatePicker, ActionButton, DataTable, RowActions, type Column, Modal } from '@famo/ui';
 import {
   CATEGORY_LABELS,
   ACTION_TYPE_LABELS,
@@ -111,8 +112,8 @@ export function getRoleBadgeStyle(rawRole: string): {
   const key = normalizeRoleKey(rawRole);
   if (key === 'admin') {
     return {
-      bg: 'bg-[#445D84]/10 border-[#445D84]/25',
-      text: 'text-[#445D84]',
+      bg: 'bg-primary/10 border-primary/25',
+      text: 'text-primary',
       label: STAFF_ROLE_LABELS.admin,
     };
   }
@@ -163,6 +164,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
 
   // Details modal for inspecting a specific staff_activity_logs record
   const [selectedLog, setSelectedLog] = useState<ActivityLogItem | null>(null);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
 
   const loadLogsAndStats = useCallback(async () => {
     setLoading(true);
@@ -295,12 +297,12 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
       {/* Header */}
       <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-xl md:text-2xl font-bold text-primary flex items-center gap-2">
             <History className="w-6 h-6 shrink-0" aria-hidden="true" />
-            <span>سامانه رصد جامع فعالیت‌های ادمین‌ها، پشتیبان‌ها و اساتید</span>
+            <span>گزارش فعالیت‌های سامانه</span>
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            رصد لحظه‌ای تمامی عملیات‌های تغییر وضعیت، ورود، جلسات رفع اشکال، آزمون‌ها و نوبت‌دهی به تفکیک نقش، بخش و فرد اقدام‌کننده
+            مشاهده عملیات تغییر وضعیت، ورود، جلسات رفع اشکال، آزمون‌ها و نوبت‌دهی به تفکیک نقش، بخش و کاربر
           </p>
         </div>
 
@@ -308,12 +310,12 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
           type="button"
           variant="secondary"
           loading={loading}
-          loadingText="در حال بروزرسانی..."
+          loadingText="در حال به‌روزرسانی..."
           onClick={loadLogsAndStats}
           icon={<RefreshCw className="w-4 h-4" />}
           className="px-4 py-2 text-xs"
         >
-          <span>بروزرسانی لیست و آمار</span>
+          <span>به‌روزرسانی</span>
         </ActionButton>
       </div>
 
@@ -327,16 +329,16 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
           }}
           className={`text-start bg-white rounded-2xl p-4 border transition cursor-pointer flex items-center gap-3 ${
             roleFilter === ''
-              ? 'border-[#445D84] ring-2 ring-[#445D84]/15'
+              ? 'border-primary ring-2 ring-primary/15'
               : 'border-slate-200/80 hover:border-slate-300'
           }`}
         >
-          <div className="w-11 h-11 rounded-xl bg-[#445D84] text-white flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-primary text-white flex items-center justify-center shrink-0">
             <Activity className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="text-xl font-bold text-[#445D84] tabular-nums">
+              <span className="text-xl font-bold text-primary tabular-nums">
                 {effectiveStats.total_logs}
               </span>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
@@ -355,7 +357,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
           }}
           className={`text-start bg-white rounded-2xl p-4 border transition cursor-pointer flex items-center gap-3 ${
             roleFilter === 'admin'
-              ? 'border-[#445D84] ring-2 ring-[#445D84]/15'
+              ? 'border-primary ring-2 ring-primary/15'
               : 'border-slate-200/80 hover:border-slate-300'
           }`}
         >
@@ -423,9 +425,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
           {/* Active Actors */}
           <div className="lg:col-span-7 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#445D84] flex items-center gap-1.5">
+              <h2 className="text-sm font-bold text-primary flex items-center gap-1.5">
                 <Award className="w-4 h-4 shrink-0" />
-                <span>فهرست فعال‌ترین افراد (رصد عملکرد فردی)</span>
+                <span>فعال‌ترین کاربران</span>
               </h2>
               <span className="text-[11px] text-slate-400">
                 برای فیلتر فعالیت‌های هر فرد روی نام او کلیک کنید
@@ -454,7 +456,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                       onClick={() => handleSelectActiveActor(actor)}
                       className={`text-start p-3 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
                         isSelected
-                          ? 'bg-[#445D84]/5 border-[#445D84] ring-1 ring-[#445D84]/30'
+                          ? 'bg-primary/5 border-primary ring-1 ring-primary/30'
                           : 'bg-slate-50/70 border-slate-200/80 hover:bg-slate-100/80'
                       }`}
                     >
@@ -471,16 +473,10 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                         </div>
                         <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-2 flex-wrap tabular-nums">
                           <span>آخرین فعالیت: {actor.last_activity_jalali || '-'}</span>
-                          {actor.actor_user_id != null && (
-                            <span className="text-slate-400">UID: #{actor.actor_user_id}</span>
-                          )}
-                          {actor.actor_linked_id != null && (
-                            <span className="text-slate-400">PID: #{actor.actor_linked_id}</span>
-                          )}
                         </div>
                       </div>
                       <div className="shrink-0 text-center px-2.5 py-1 rounded-lg bg-white border border-slate-200">
-                        <div className="text-sm font-extrabold text-[#445D84] tabular-nums">
+                        <div className="text-sm font-extrabold text-primary tabular-nums">
                           {actor.total_actions}
                         </div>
                         <div className="text-[10px] text-slate-400">اقدام</div>
@@ -495,9 +491,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
           {/* By Module Breakdown */}
           <div className="lg:col-span-5 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#445D84] flex items-center gap-1.5">
+              <h2 className="text-sm font-bold text-primary flex items-center gap-1.5">
                 <Layers className="w-4 h-4 shrink-0" />
-                <span>تفکیک فعالیت‌ها بر اساس بخش (Module)</span>
+                <span>تفکیک فعالیت‌ها بر اساس بخش</span>
               </h2>
               {categoryFilter && (
                 <button
@@ -531,14 +527,14 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                       }}
                       className={`px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer flex items-center gap-2 ${
                         active
-                          ? 'bg-[#445D84] text-white border-[#445D84]'
+                          ? 'bg-primary text-white border-primary'
                           : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
                       <span>{mod.label}</span>
                       <span
                         className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold tabular-nums ${
-                          active ? 'bg-white/20 text-white' : 'bg-white text-[#445D84] border border-slate-200'
+                          active ? 'bg-white/20 text-white' : 'bg-white text-primary border border-slate-200'
                         }`}
                       >
                         {mod.count}
@@ -568,9 +564,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              placeholder="جستجو در شرح عملیات، نام فرد یا اندپوینت..."
-              aria-label="جستجو در لاگ فعالیت‌ها"
-              className="w-full ps-10 pe-3.5 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-[#445D84]"
+              placeholder="جستجو در شرح عملیات یا نام فرد..."
+              aria-label="جستجو در گزارش فعالیت‌ها"
+              className="w-full ps-10 pe-3.5 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -582,12 +578,12 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
               setPage(1);
             }}
             aria-label="فیلتر نقش کاربر"
-            className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-[#445D84]"
+            className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-primary"
           >
-            <option value="">همه نقش‌ها (ادمین، پشتیبان، استاد)</option>
-            <option value="admin">ادمین (admin)</option>
-            <option value="supporter">پشتیبان (supporter)</option>
-            <option value="teacher">استاد / مدرس (teacher)</option>
+            <option value="">همه نقش‌ها</option>
+            <option value="admin">مدیر کل</option>
+            <option value="supporter">پشتیبان</option>
+            <option value="teacher">مدرس / استاد</option>
           </select>
 
           {/* module */}
@@ -598,9 +594,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
               setPage(1);
             }}
             aria-label="فیلتر بخش"
-            className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-[#445D84]"
+            className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-primary"
           >
-            <option value="">همه بخش‌ها (Module)</option>
+            <option value="">همه بخش‌ها</option>
             {(Object.keys(CATEGORY_LABELS) as ActivityLogCategory[]).map((key) => (
               <option key={key} value={key}>
                 {CATEGORY_LABELS[key]}
@@ -616,9 +612,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
               setPage(1);
             }}
             aria-label="فیلتر نوع عملیات"
-            className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-[#445D84]"
+            className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-primary"
           >
-            <option value="">همه نوع عملیات (Action)</option>
+            <option value="">همه نوع عملیات</option>
             {(Object.keys(ACTION_TYPE_LABELS) as ActivityActionType[]).map((key) => (
               <option key={key} value={key}>
                 {ACTION_TYPE_LABELS[key]}
@@ -627,8 +623,20 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
           </select>
         </div>
 
-        {/* Second row: Date range (from / to) & specific person ID filters (actor_user_id / actor_linked_id) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center pt-2 border-t border-slate-100">
+        <div className="lg:hidden flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAdvancedFilters((prev) => !prev)}
+            aria-expanded={showAdvancedFilters}
+            className="min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+          >
+            <SlidersHorizontal className="w-4 h-4 text-primary" aria-hidden="true" />
+            <span>فیلترهای تاریخ و شناسه</span>
+          </button>
+        </div>
+
+        {/* Second row: Date range (from / to) & specific person ID filters */}
+        <div className={`${showAdvancedFilters ? 'grid' : 'hidden lg:grid'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center pt-2 border-t border-slate-100`}>
           <div className="flex items-center gap-2">
             <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
             <label className="text-xs text-slate-600 shrink-0">از تاریخ:</label>
@@ -665,9 +673,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
               setActorUserIdFilter(e.target.value);
               setPage(1);
             }}
-            placeholder="شناسه کاربر (actor_user_id)"
-            aria-label="شناسه کاربر (actor_user_id)"
-            className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+            placeholder="شناسه حساب کاربری"
+            aria-label="شناسه حساب کاربری"
+            className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-primary tabular-nums"
           />
 
           <input
@@ -678,9 +686,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
               setActorLinkedIdFilter(e.target.value);
               setPage(1);
             }}
-            placeholder="شناسه پروفایل (actor_linked_id)"
-            aria-label="شناسه پروفایل (actor_linked_id)"
-            className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+            placeholder="شناسه پروفایل"
+            aria-label="شناسه پروفایل"
+            className="w-full px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-primary tabular-nums"
           />
 
           <div className="flex items-center justify-end gap-2">
@@ -691,11 +699,11 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                 setPage(1);
               }}
               aria-label="تعداد در هر صفحه"
-              className="px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+              className="min-h-11 md:min-h-0 px-2.5 py-1.5 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:border-primary tabular-nums"
             >
-              <option value={25}>۲۵ رکورد در صفحه</option>
-              <option value={50}>۵۰ رکورد در صفحه</option>
-              <option value={100}>۱۰۰ رکورد در صفحه</option>
+              <option value={25}>۲۵ مورد در صفحه</option>
+              <option value={50}>۵۰ مورد در صفحه</option>
+              <option value={100}>۱۰۰ مورد در صفحه</option>
             </select>
 
             {hasFilters && (
@@ -777,7 +785,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                       const roleStyle = getRoleBadgeStyle(item.actor_role);
                       return (
                         <div className="flex items-start gap-2 min-w-0">
-                          <span className="hidden lg:flex w-7 h-7 rounded-lg bg-[#445D84]/10 text-[#445D84] items-center justify-center shrink-0 mt-0.5">
+                          <span className="hidden lg:flex w-7 h-7 rounded-lg bg-primary/10 text-primary items-center justify-center shrink-0 mt-0.5">
                             <UserCheck className="w-4 h-4" />
                           </span>
                           <div className="min-w-0">
@@ -790,11 +798,6 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                               >
                                 {roleStyle.label}
                               </span>
-                              {item.actor_linked_id != null && (
-                                <span className="text-[10px] text-slate-400 tabular-nums">
-                                  #{item.actor_linked_id}
-                                </span>
-                              )}
                             </div>
                           </div>
                         </div>
@@ -805,6 +808,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                     key: 'category',
                     header: 'بخش',
                     priority: 'desktop-only',
+                    mobileVisible: false,
                     headerClassName: 'w-20 lg:w-28 xl:w-32',
                     cellClassName: 'w-20 lg:w-28 xl:w-32',
                     cell: (item) => (
@@ -812,11 +816,6 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                         <span className="inline-block text-xs font-semibold text-slate-700 bg-slate-100 px-2 py-1 rounded-md whitespace-normal break-words">
                           {item.category_label}
                         </span>
-                        {item.target_id != null && (
-                          <div className="text-[11px] text-slate-400 tabular-nums">
-                            هدف: #{item.target_id}
-                          </div>
-                        )}
                       </div>
                     ),
                   },
@@ -840,8 +839,9 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                   },
                   {
                     key: 'title',
-                    header: 'شرح فارسی اقدام (Summary)',
+                    header: 'شرح اقدام',
                     priority: 'primary',
+                    isMobileTitle: true,
                     cellClassName: 'min-w-0',
                     cell: (item) => (
                       <div className="min-w-0">
@@ -858,33 +858,32 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                   },
                   {
                     key: 'datetime',
-                    header: 'زمان ثبت و جزئیات',
+                    header: 'زمان ثبت',
                     priority: 'secondary',
                     mobileLabel: 'زمان ثبت',
-                    headerClassName: 'w-28 lg:w-36 xl:w-40',
-                    cellClassName: 'w-28 lg:w-36 xl:w-40 tabular-nums text-xs text-slate-600 font-medium whitespace-normal break-words',
-                    cell: (item) => (
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="tabular-nums">{item.jalali_datetime}</span>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedLog(item);
-                          }}
-                          title="مشاهده جزئیات درخواست"
-                          className="hidden md:inline-flex items-center justify-center w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-100 hover:text-[#445D84] transition cursor-pointer shrink-0"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ),
+                    headerClassName: 'w-28 lg:w-36',
+                    cellClassName: 'w-28 lg:w-36 tabular-nums text-xs text-slate-600 font-medium whitespace-normal break-words',
+                    cell: (item) => <span className="tabular-nums">{item.jalali_datetime}</span>,
                   },
                 ] satisfies Column<ActivityLogItem>[]
               }
               data={filteredLogs}
               rowKey={(item) => item.id}
-              ariaLabel="جدول لاگ فعالیت‌ها"
+              ariaLabel="جدول گزارش فعالیت‌ها"
+              actionsHeader="عملیات"
+              actionsHeaderClassName="w-24 text-center"
+              actionsCellClassName="w-24 text-center whitespace-nowrap"
+              renderActions={(item) => (
+                <RowActions
+                  primary={{
+                    label: 'مشاهده جزئیات',
+                    icon: Eye,
+                    onClick: () => setSelectedLog(item),
+                  }}
+                  items={[]}
+                  rowLabel={item.title}
+                />
+              )}
             />
 
             {/* Pagination Footer */}
@@ -892,7 +891,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
               <div className="px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
                 <div className="tabular-nums">
                   صفحه <span className="font-bold text-slate-800">{pagination.page}</span> از{' '}
-                  <span className="font-bold text-slate-800">{pagination.total_pages}</span> (کل رکوردها:{' '}
+                  <span className="font-bold text-slate-800">{pagination.total_pages}</span> (کل موارد:{' '}
                   <span className="font-bold text-slate-800">{pagination.total}</span>)
                 </div>
 
@@ -901,7 +900,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                     type="button"
                     disabled={page <= 1 || loading}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1 cursor-pointer"
+                    className="min-h-11 md:min-h-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1 cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
                     <span>صفحه قبل</span>
@@ -910,7 +909,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                     type="button"
                     disabled={page >= pagination.total_pages || loading}
                     onClick={() => setPage((p) => Math.min(pagination.total_pages, p + 1))}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1 cursor-pointer"
+                    className="min-h-11 md:min-h-0 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1 cursor-pointer"
                   >
                     <span>صفحه بعد</span>
                     <ChevronLeft className="w-4 h-4" />
@@ -936,15 +935,15 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                 <div className="font-bold text-slate-800 mt-0.5">{selectedLog.actor_name}</div>
               </div>
               <div>
-                <div className="text-slate-400 text-[11px]">نقش (Role):</div>
+                <div className="text-slate-400 text-[11px]">نقش کاربر:</div>
                 <div className="font-bold text-slate-800 mt-0.5">
-                  {getRoleBadgeStyle(selectedLog.actor_role).label} ({selectedLog.actor_role})
+                  {getRoleBadgeStyle(selectedLog.actor_role).label}
                 </div>
               </div>
               <div>
                 <div className="text-slate-400 text-[11px]">شناسه کاربری / پروفایل:</div>
                 <div className="font-semibold text-slate-700 mt-0.5 tabular-nums">
-                  UID: {selectedLog.actor_user_id ?? '-'} | Linked ID:{' '}
+                  حساب: {selectedLog.actor_user_id ?? '-'} | پروفایل:{' '}
                   {selectedLog.actor_linked_id ?? '-'}
                 </div>
               </div>
@@ -955,23 +954,22 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
                 </div>
               </div>
               <div>
-                <div className="text-slate-400 text-[11px]">بخش (Module) و رکورد هدف:</div>
+                <div className="text-slate-400 text-[11px]">بخش و مورد هدف:</div>
                 <div className="font-semibold text-slate-700 mt-0.5">
-                  {selectedLog.category_label} ({selectedLog.raw_module || selectedLog.category})
-                  {selectedLog.target_id != null ? ` — رکورد #${selectedLog.target_id}` : ''}
+                  {selectedLog.category_label}
+                  {selectedLog.target_id != null ? ` — مورد #${selectedLog.target_id}` : ''}
                 </div>
               </div>
               <div>
-                <div className="text-slate-400 text-[11px]">نوع عملیات (Action):</div>
+                <div className="text-slate-400 text-[11px]">نوع عملیات:</div>
                 <div className="font-semibold text-slate-700 mt-0.5">
-                  {getActionBadgeStyle(selectedLog.action_type).label} (
-                  {selectedLog.raw_action || selectedLog.action_type})
+                  {getActionBadgeStyle(selectedLog.action_type).label}
                 </div>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <div className="text-xs font-bold text-slate-700">شرح فارسی اقدام (Summary):</div>
+              <div className="text-xs font-bold text-slate-700">شرح اقدام:</div>
               <div className="p-3 rounded-xl bg-white border border-slate-200 text-slate-800 font-semibold whitespace-normal break-words">
                 {selectedLog.title}
               </div>
@@ -979,7 +977,7 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
 
             {(selectedLog.method || selectedLog.endpoint) && (
               <div className="space-y-1.5">
-                <div className="text-xs font-bold text-slate-700">مسیر درخواست (Endpoint):</div>
+                <div className="text-xs font-bold text-slate-700">مسیر درخواست:</div>
                 <div
                   dir="ltr"
                   className="p-2.5 rounded-xl bg-slate-900 text-slate-100 font-mono text-xs break-all"

@@ -4,7 +4,7 @@ import { useFeatureApi, canUploadExamFiles, canDeleteExamFiles } from '@famo/fea
 import { formatGregorianToJalali, getTodayGregorianIso } from '@famo/ui';
 import { validateFileUploadForm, type FieldErrors } from '@famo/feature-core';
 import type { ExamFile, Student, ToastType } from '@famo/feature-core';
-import { ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, type Column, JalaliDatePicker } from '@famo/ui';
+import { ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, type Column, type RowActionItem, JalaliDatePicker } from '@famo/ui';
 
 export interface FilesPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -98,13 +98,13 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
   return (
     <div id="page-files" className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
-        <h1 className="text-xl md:text-2xl font-bold text-[#445D84]">فایل‌های آزمون</h1>
+        <h1 className="text-xl md:text-2xl font-bold text-primary">فایل‌های آزمون</h1>
       </div>
 
       {/* Upload Form */}
       {allowUpload && (
         <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs">
-          <h2 className="text-base font-bold mb-4 flex items-center gap-2 text-[#445D84]">
+          <h2 className="text-base font-bold mb-4 flex items-center gap-2 text-primary">
             <Upload className="w-5 h-5" aria-hidden="true" />
             <span>آپلود فایل آزمون</span>
           </h2>
@@ -154,7 +154,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
                 placeholder="مثال: آزمون جامع ریاضی"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+                className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
               />
             </div>
             <div>
@@ -222,6 +222,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
                 key: 'file_name',
                 header: 'نام فایل',
                 priority: 'primary',
+                isMobileTitle: true,
                 cellClassName: 'min-w-0 font-semibold text-slate-800',
                 cell: (f) => {
                   const fileTitle =
@@ -257,6 +258,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
                 key: 'size',
                 header: 'حجم',
                 priority: 'desktop-only',
+                mobileVisible: false,
                 headerClassName: 'w-20 xl:w-24',
                 cellClassName: 'w-20 xl:w-24 tabular-nums text-slate-600',
                 cell: (f) => {
@@ -289,36 +291,34 @@ export const FilesPage: React.FC<FilesPageProps> = ({ showToast, userRole = 'adm
             rowKey={(f) => f.id}
             ariaLabel="جدول فایل‌های آزمون"
             actionsHeader="عملیات"
-            actionsHeaderClassName="w-28"
-            actionsCellClassName="w-28 shrink-0"
+            actionsHeaderClassName="w-24 text-center"
+            actionsCellClassName="w-24 text-center whitespace-nowrap"
             renderActions={(f) => {
               const fileTitle =
                 f.description || f.original_name || f.file_path || `فایل #${f.id}`;
+              const items: RowActionItem[] = allowDelete
+                ? [
+                    {
+                      id: 'delete',
+                      label: 'حذف فایل',
+                      icon: Trash2,
+                      group: 'danger',
+                      onSelect: () => setDeleteTarget(f),
+                    },
+                  ]
+                : [];
               return (
-                <div className="flex items-center gap-1 shrink-0">
-                  <a
-                    href={API.getFileDownloadUrl(f)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50 inline-flex items-center justify-center transition-colors cursor-pointer"
-                    title="دانلود"
-                    aria-label={`دانلود ${fileTitle}`}
-                  >
-                    <Download className="w-4 h-4" />
-                  </a>
-                  {allowDelete && (
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setDeleteTarget(f)}
-                      className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
-                      title="حذف"
-                      aria-label={`حذف ${fileTitle}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </ActionButton>
-                  )}
-                </div>
+                <RowActions
+                  primary={{
+                    label: 'دانلود',
+                    icon: Download,
+                    onClick: () => {
+                      window.open(API.getFileDownloadUrl(f), '_blank', 'noopener,noreferrer');
+                    },
+                  }}
+                  items={items}
+                  rowLabel={fileTitle}
+                />
               );
             }}
           />

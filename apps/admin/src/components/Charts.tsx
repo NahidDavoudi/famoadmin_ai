@@ -12,7 +12,12 @@ import {
 import type { FieldAvgStat, ReportDayStat } from '../types';
 import type { StudentExamTrendPoint } from '../lib/exam-math';
 
-const BAR_COLORS = ['#445D84', '#5a779e', '#6D8B9E', '#8B786D'];
+const BAR_COLORS = [
+  'var(--ds-color-primary)',
+  'var(--ds-color-primary-400)',
+  '#6D8B9E',
+  'var(--ds-color-accent)',
+];
 
 export const AvgByFieldBarChart: React.FC<{ data: FieldAvgStat[] }> = ({ data }) => {
   if (!data || data.length === 0) {
@@ -367,7 +372,7 @@ export const StudentExamTrendChart: React.FC<{
           </span>
           <span className="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg font-medium tabular-nums">
             بالاترین درصد اخیر:{' '}
-            <strong dir="ltr" className="inline-block text-[#344868]">
+            <strong dir="ltr" className="inline-block text-primary-700">
               {bestPct.toFixed(1)}%
             </strong>
           </span>
@@ -428,9 +433,9 @@ export const StudentExamTrendChart: React.FC<{
               type="monotone"
               dataKey="avg_percentage"
               name="میانگین درصد"
-              stroke="#445D84"
+              stroke="var(--ds-color-primary)"
               strokeWidth={3}
-              activeDot={{ r: 7, fill: '#344868', stroke: '#ffffff', strokeWidth: 2 }}
+              activeDot={{ r: 7, fill: 'var(--ds-color-primary-700)', stroke: '#ffffff', strokeWidth: 2 }}
               dot={(props: {
                 cx?: number;
                 cy?: number;
@@ -529,8 +534,8 @@ export const PrintableStudentTrendChart: React.FC<{
     >
       <defs>
         <linearGradient id="printTrendAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#445D84" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#445D84" stopOpacity="0.02" />
+          <stop offset="0%" stopColor="var(--ds-color-primary)" stopOpacity="0.18" />
+          <stop offset="100%" stopColor="var(--ds-color-primary)" stopOpacity="0.02" />
         </linearGradient>
       </defs>
 
@@ -587,7 +592,7 @@ export const PrintableStudentTrendChart: React.FC<{
           y1={getY(data[0].avg_percentage)}
           x2={svgW - padR - 20}
           y2={getY(data[0].avg_percentage)}
-          stroke="#445D84"
+          stroke="var(--ds-color-primary)"
           strokeWidth="1.5"
           strokeDasharray="5 4"
         />
@@ -597,7 +602,7 @@ export const PrintableStudentTrendChart: React.FC<{
       {data.length > 1 && (
         <polyline
           fill="none"
-          stroke="#344868"
+          stroke="var(--ds-color-primary-700)"
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeLinejoin="round"

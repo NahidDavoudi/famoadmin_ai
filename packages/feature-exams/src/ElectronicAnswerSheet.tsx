@@ -53,7 +53,7 @@ export interface ElectronicAnswerSheetProps {
 const WARNING_TITLES: Record<string, string> = {
   KEY_MISSING: 'کلید پاسخ این سوال همگام‌سازی نشده است',
   DESCRIPTIVE_NOT_SUPPORTED: 'سوال تشریحی (بدون گزینه) پشتیبانی نمی‌شود',
-  QUESTION_NOT_SYNCED: 'این سوال در دیتابیس همگام‌سازی نشده است',
+  QUESTION_NOT_SYNCED: 'این سوال هنوز همگام‌سازی نشده است',
   KEY_INCOMPLETE: 'کلید پاسخ برای همه سوال‌های داخل تصحیح موجود نیست',
   HIGH_BLANK_RATIO: 'بیش از نیمی از سوال‌های داخل تصحیح بی‌پاسخ هستند',
 };
@@ -371,7 +371,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+            <FileSpreadsheet className="w-4 h-4 text-primary" aria-hidden="true" />
             پاسخبرگ الکترونیک (beta)
           </h2>
           <p className="text-xs text-slate-500 mt-1">شلف: {shelfLabel}</p>
@@ -422,7 +422,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-0.5">
             <span className="inline-flex items-center gap-1.5">
-              <Keyboard className="w-3.5 h-3.5 text-[#445D84] shrink-0" aria-hidden="true" />
+              <Keyboard className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
               <span>
                 با کیبورد روی هر سوال: عدد <kbd className="bg-slate-100 border border-slate-200 px-1 rounded font-mono text-[10px]">۱–۴</kbd> انتخاب و رفتن به بعد،{' '}
                 <kbd className="bg-slate-100 border border-slate-200 px-1 rounded font-mono text-[10px]">Backspace</kbd> پاک کردن، فلش‌ها جابه‌جایی
@@ -488,7 +488,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                           data-testid={`answer-sheet-row-${q.position}`}
                           data-excluded={isExcluded || undefined}
                           onKeyDown={(e) => handleRowKeyDown(e, q, flatIndex, isExcluded)}
-                          className={`flex items-center gap-1 px-1 py-0.5 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-[#445D84]/35 focus:bg-white ${
+                          className={`flex items-center gap-1 px-1 py-0.5 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-primary/35 focus:bg-white ${
                             showMidDivider ? 'mt-1.5 pt-2 border-t border-dashed border-slate-200' : ''
                           } ${
                             isExcluded
@@ -529,8 +529,8 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
                                       isExcluded
                                         ? 'bg-slate-100 text-slate-300 border-slate-100 cursor-not-allowed'
                                         : selected
-                                          ? 'bg-[#445D84] text-white border-[#445D84] cursor-pointer'
-                                          : 'bg-white text-slate-600 border-slate-200 hover:border-[#445D84]/60 hover:text-[#445D84] cursor-pointer'
+                                          ? 'bg-primary text-white border-primary cursor-pointer'
+                                          : 'bg-white text-slate-600 border-slate-200 hover:border-primary/60 hover:text-primary cursor-pointer'
                                     }`}
                                   >
                                     {getChoiceLabel(idx)}

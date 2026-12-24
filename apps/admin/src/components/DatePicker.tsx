@@ -56,7 +56,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     <div className={`relative inline-block w-full ${className}`} dir="rtl">
       <div className="relative flex items-center">
         <span className="absolute right-3.5 text-slate-400 pointer-events-none z-10">
-          <Calendar className="w-4 h-4 text-[#445D84]" />
+          <Calendar className="w-4 h-4 text-primary" />
         </span>
         <ReactDatePicker
           id={id}
@@ -65,7 +65,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           onChange={handleChange}
           dateFormat="yyyy/MM/dd"
           placeholderText={placeholder}
-          className="w-full pr-10 pl-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-[#445D84]/20 focus:border-[#445D84] transition-all shadow-xs disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer tabular-nums"
+          className="w-full pr-10 pl-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-xs disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer tabular-nums"
           calendarClassName="famo-jalali-datepicker-calendar font-sans shadow-xl border border-slate-200 rounded-2xl p-3 bg-white"
           wrapperClassName="w-full"
           showYearDropdown
@@ -75,7 +75,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
             <input
               aria-label={placeholder}
               required={required}
-              className="w-full pr-10 pl-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-[#445D84]/20 focus:border-[#445D84] transition-all shadow-xs disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer tabular-nums"
+              className="w-full pr-10 pl-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all shadow-xs disabled:bg-slate-100 disabled:text-slate-400 cursor-pointer tabular-nums"
             />
           }
         />

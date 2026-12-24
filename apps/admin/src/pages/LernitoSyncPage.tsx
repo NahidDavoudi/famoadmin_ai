@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, RotateCcw, CloudCog, CircleAlert } from 'lucide-react';
 import { isApiError } from '@famo/api-client';
-import { ActionButton, Badge, toPersianDigits, formatTehranJalaliDateTime } from '@famo/ui';
+import { ActionButton, Badge, DataTable, type Column, toPersianDigits, formatTehranJalaliDateTime } from '@famo/ui';
 import { famoApiClient } from '../lib/api-client';
 import { normalizeLernitoShelf } from '../lib/exam-curriculum';
 import { canAccessAdminOnlySections } from '../lib/admissions-testimonials';
@@ -380,11 +380,11 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-            <CloudCog className="w-5 h-5 text-primary-600" aria-hidden="true" />
+            <CloudCog className="w-5 h-5 text-primary" aria-hidden="true" />
             همگام‌سازی لرنیتو
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            واکشی شلف‌ها و سوال‌ها از لرنیتو و ذخیره در دیتابیس
+            دریافت شلف‌ها و سوال‌ها از لرنیتو و به‌روزرسانی اطلاعات سامانه
           </p>
         </div>
         <ActionButton
@@ -442,7 +442,7 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
       {/* Summary + missing retry */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
-          <h2 className="text-sm font-bold text-slate-700 mb-3">خلاصه دیتابیس</h2>
+          <h2 className="text-sm font-bold text-slate-700 mb-3">خلاصه اطلاعات ذخیره‌شده</h2>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-slate-600">
             <dt>کل سوال‌ها:</dt>
             <dd className="font-medium">{toPersianDigits(String(summary?.total_questions ?? 0))}</dd>
@@ -461,10 +461,10 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
 
         <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
           <h2 className="text-sm font-bold text-slate-700 mb-3">
-            سوال‌های گمشده (دوباره‌گیری)
+            سوال‌های جامانده (دریافت مجدد)
           </h2>
           <p className="text-xs text-slate-500 mb-3">
-            endpoint لیست سوال‌های گمشده وجود ندارد؛ برای هر حساب می‌توانید دوباره‌گیری را اجرا کنید.
+            فهرست تفکیکی سوال‌های دریافت‌نشده در دسترس نیست؛ برای هر حساب می‌توانید دریافت مجدد را اجرا کنید.
           </p>
           {accounts.length === 0 ? (
             <p className="text-xs text-slate-400">حسابی پیکربندی نشده است.</p>
@@ -490,36 +490,62 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
 
       {/* Per-account stats */}
       {summary?.accounts && Object.keys(summary.accounts).length > 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
-          <h2 className="text-sm font-bold text-slate-700 mb-3">آمار به تفکیک حساب</h2>
-          <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-            <table className="w-full text-xs text-slate-600 min-w-[480px]">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="text-right py-2 font-medium">حساب</th>
-                  <th className="text-right py-2 font-medium">شلف فعال</th>
-                  <th className="text-right py-2 font-medium">غیرفعال</th>
-                  <th className="text-right py-2 font-medium">آخرین sync</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(summary.accounts).map(([account, stat]) => (
-                  <tr key={account} className="border-b border-slate-100 last:border-0">
-                    <td className="py-2 font-medium text-slate-700">{account}</td>
-                    <td className="py-2">{toPersianDigits(String(stat.active_shelves ?? 0))}</td>
-                    <td className="py-2">{toPersianDigits(String(stat.inactive_shelves ?? 0))}</td>
-                    <td className="py-2">{formatDateTimeJalali(stat.last_synced_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+          <div className="px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-700">آمار به تفکیک حساب</h2>
           </div>
+          <DataTable
+            columns={
+              [
+                {
+                  key: 'account',
+                  header: 'حساب',
+                  priority: 'primary',
+                  isMobileTitle: true,
+                  cellClassName: 'font-medium text-slate-700',
+                  cell: (row) => row.account,
+                },
+                {
+                  key: 'active_shelves',
+                  header: 'شلف فعال',
+                  priority: 'secondary',
+                  cellClassName: 'tabular-nums',
+                  cell: (row) => toPersianDigits(String(row.active_shelves ?? 0)),
+                },
+                {
+                  key: 'inactive_shelves',
+                  header: 'غیرفعال',
+                  priority: 'secondary',
+                  cellClassName: 'tabular-nums',
+                  cell: (row) => toPersianDigits(String(row.inactive_shelves ?? 0)),
+                },
+                {
+                  key: 'last_synced_at',
+                  header: 'آخرین همگام‌سازی',
+                  priority: 'secondary',
+                  cellClassName: 'tabular-nums',
+                  cell: (row) => formatDateTimeJalali(row.last_synced_at),
+                },
+              ] satisfies Column<{
+                account: string;
+                active_shelves?: number;
+                inactive_shelves?: number;
+                last_synced_at?: string | null;
+              }>[]
+            }
+            data={Object.entries(summary.accounts).map(([account, stat]) => ({
+              account,
+              ...stat,
+            }))}
+            rowKey={(row) => row.account}
+            ariaLabel="جدول آمار همگام‌سازی به تفکیک حساب"
+          />
         </div>
       ) : null}
 
       {/* Shelves list */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
-        <div className="flex items-center justify-between mb-3">
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="flex items-center justify-between px-4 sm:px-5 pt-4 sm:pt-5 pb-3 border-b border-slate-100">
           <h2 className="text-sm font-bold text-slate-700">شلف‌ها (۳۰ مورد اخیر)</h2>
           <ActionButton
             size="xs"
@@ -527,6 +553,7 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
             icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
             loading={shelvesLoading}
             onClick={() => void loadShelves()}
+            className="min-h-11 md:min-h-0"
           >
             بروزرسانی
           </ActionButton>
@@ -538,54 +565,72 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
             شلفی یافت نشد. ابتدا همگام‌سازی را اجرا کنید.
           </p>
         ) : (
-          <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
-            <table className="w-full text-xs text-slate-600 min-w-[560px]">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="text-right py-2 font-medium">عنوان</th>
-                  <th className="text-right py-2 font-medium">حساب</th>
-                  <th className="text-right py-2 font-medium">تعداد سوال</th>
-                  <th className="text-right py-2 font-medium">وضعیت</th>
-                  <th className="text-right py-2 font-medium">آخرین sync</th>
-                  <th className="text-right py-2 font-medium">عملیات</th>
-                </tr>
-              </thead>
-              <tbody>
-                {shelves.map((shelf) => (
-                  <tr
-                    key={shelf.id}
-                    className={`border-b border-slate-100 last:border-0 hover:bg-slate-50/60 ${
-                      contentShelfId === shelf.id ? 'bg-[#445D84]/5' : ''
-                    }`}
-                  >
-                    <td className="py-2 font-medium text-slate-700">{shelf.title}</td>
-                    <td className="py-2">{shelf.account || '—'}</td>
-                    <td className="py-2">
-                      {(shelf.effective_question_count ?? null) !== null
-                        ? toPersianDigits(String(shelf.effective_question_count))
-                        : <span className="text-amber-600">در حال همگام‌سازی</span>}
-                    </td>
-                    <td className="py-2">
-                      <Badge variant={shelf.is_active ? 'success' : 'neutral'} size="sm">
-                        {shelf.is_active ? 'فعال' : 'غیرفعال'}
-                      </Badge>
-                    </td>
-                    <td className="py-2">{formatDateTimeJalali(shelf.last_synced_at)}</td>
-                    <td className="py-2">
-                      <ActionButton
-                        size="xs"
-                        variant="outline"
-                        loading={contentLoading && contentShelfId === shelf.id}
-                        onClick={() => void openShelfContent(shelf.id)}
-                      >
-                        پیش‌نمایش
-                      </ActionButton>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<LernitoShelf>
+            columns={[
+              {
+                key: 'title',
+                header: 'عنوان',
+                priority: 'primary',
+                isMobileTitle: true,
+                cellClassName: 'font-medium text-slate-700 whitespace-normal break-words',
+                cell: (shelf) => shelf.title,
+              },
+              {
+                key: 'account',
+                header: 'حساب',
+                priority: 'secondary',
+                cell: (shelf) => shelf.account || '—',
+              },
+              {
+                key: 'question_count',
+                header: 'تعداد سوال',
+                priority: 'secondary',
+                cellClassName: 'tabular-nums',
+                cell: (shelf) =>
+                  (shelf.effective_question_count ?? null) !== null ? (
+                    toPersianDigits(String(shelf.effective_question_count))
+                  ) : (
+                    <span className="text-amber-600">در حال همگام‌سازی</span>
+                  ),
+              },
+              {
+                key: 'status',
+                header: 'وضعیت',
+                priority: 'secondary',
+                cell: (shelf) => (
+                  <Badge variant={shelf.is_active ? 'success' : 'neutral'} size="sm">
+                    {shelf.is_active ? 'فعال' : 'غیرفعال'}
+                  </Badge>
+                ),
+              },
+              {
+                key: 'last_synced_at',
+                header: 'آخرین همگام‌سازی',
+                priority: 'desktop-only',
+                mobileVisible: false,
+                cellClassName: 'tabular-nums text-xs text-slate-500',
+                cell: (shelf) => formatDateTimeJalali(shelf.last_synced_at),
+              },
+            ]}
+            data={shelves}
+            rowKey={(shelf) => shelf.id}
+            ariaLabel="جدول شلف‌های لرنیتو"
+            rowClassName={(shelf) => (contentShelfId === shelf.id ? 'bg-primary/5' : '')}
+            actionsHeader="عملیات"
+            actionsHeaderClassName="w-24 text-center"
+            actionsCellClassName="w-24 text-center whitespace-nowrap"
+            renderActions={(shelf) => (
+              <ActionButton
+                size="xs"
+                variant="outline"
+                loading={contentLoading && contentShelfId === shelf.id}
+                onClick={() => void openShelfContent(shelf.id)}
+                className="min-h-11 md:min-h-0"
+              >
+                پیش‌نمایش
+              </ActionButton>
+            )}
+          />
         )}
       </div>
 

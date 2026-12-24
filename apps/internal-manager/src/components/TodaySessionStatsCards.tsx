@@ -38,7 +38,7 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
     <section aria-label="خلاصه آمار جلسه‌ی امروز" className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2">
-          <BarChart3 className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+          <BarChart3 className="w-5 h-5 text-primary" aria-hidden="true" />
           <h2 className="text-base font-bold text-slate-800">خلاصه‌ی آمار جلسه‌ی امروز</h2>
         </div>
 
@@ -53,7 +53,7 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
             aria-pressed={scopeMode === 'all'}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
               scopeMode === 'all'
-                ? 'bg-[#445D84] text-white shadow-xs'
+                ? 'bg-primary text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
@@ -66,7 +66,7 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
               aria-pressed={scopeMode === 'field'}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 scopeMode === 'field'
-                  ? 'bg-[#445D84] text-white shadow-xs'
+                  ? 'bg-primary text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -83,14 +83,14 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-semibold text-slate-500">حضور شاگردان</div>
-              <div className="text-2xl font-extrabold text-[#445D84] tabular-nums mt-1 leading-tight">
+              <div className="text-2xl font-extrabold text-primary tabular-nums mt-1 leading-tight">
                 {toPersianDigits(stats.students.present)}
                 <span className="text-xs font-semibold text-slate-400 mr-1.5">
                   از {toPersianDigits(stats.students.total)}
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-[#445D84]/10 text-[#445D84] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <Users className="w-5 h-5" aria-hidden="true" />
             </div>
           </div>
@@ -249,7 +249,7 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
                       {subj.teacherNames.length > 0 ? subj.teacherNames.join('، ') : 'بدون مدرس'}
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-lg bg-[#445D84]/10 text-[#445D84] text-sm font-extrabold tabular-nums shrink-0">
+                  <span className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary text-sm font-extrabold tabular-nums shrink-0">
                     {toPersianDigits(subj.total)}
                   </span>
                 </div>

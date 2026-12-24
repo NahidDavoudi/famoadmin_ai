@@ -45,8 +45,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ showToast, onNavigat
       label: 'دانش‌آموزان',
       value: stats?.students_count ?? '-',
       icon: Users,
-      iconBg: 'bg-[#445D84]',
-      valueColor: 'text-[#445D84]',
+      iconBg: 'bg-primary',
+      valueColor: 'text-primary',
     },
     {
       id: 'stat-exams',
@@ -77,7 +77,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ showToast, onNavigat
   return (
     <div id="page-overview" className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl px-5 py-4 flex items-center justify-between">
-        <h1 className="text-xl md:text-2xl font-bold text-[#445D84]">داشبورد مدیریتی</h1>
+        <h1 className="text-xl md:text-2xl font-bold text-primary">داشبورد مدیریتی</h1>
         <span className="text-xs text-slate-500">نمای کلی وضعیت آموزشی فامو</span>
       </div>
 
@@ -111,8 +111,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ showToast, onNavigat
 
       {/* Average Percentage by Field Chart */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-        <h2 className="flex items-center gap-2 text-base font-bold text-[#445D84] mb-4">
-          <BarChart3 className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+        <h2 className="flex items-center gap-2 text-base font-bold text-primary mb-4">
+          <BarChart3 className="w-5 h-5 text-primary" aria-hidden="true" />
           <span>میانگین درصد به تفکیک رشته</span>
         </h2>
         <div id="avgChart">
@@ -127,15 +127,15 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ showToast, onNavigat
       {/* Recent Activities Log Widget */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-bold text-[#445D84]">
-            <History className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-primary">
+            <History className="w-5 h-5 text-primary" aria-hidden="true" />
             <span>فعالیت‌های اخیر سیستم (کی چیکار کرد؟)</span>
           </h2>
           {onNavigate && (
             <button
               type="button"
               onClick={() => onNavigate('activity_logs')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#445D84] hover:text-[#344868] cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:text-primary-700 cursor-pointer"
             >
               <span>مشاهده همه لاگ‌ها</span>
               <ChevronLeft className="w-4 h-4" />
@@ -163,7 +163,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ showToast, onNavigat
                   className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
                 >
                   <div className="flex items-start sm:items-center gap-3 min-w-0">
-                    <span className="w-8 h-8 rounded-lg bg-[#445D84]/10 text-[#445D84] flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                    <span className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
                       <UserCheck className="w-4 h-4" />
                     </span>
                     <div className="min-w-0">

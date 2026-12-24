@@ -51,7 +51,7 @@ import type {
   ToastType,
   UserRole,
 } from '../types';
-import { DataTable, type Column, ConfirmModal, ActionButton } from '@famo/ui';
+import { Badge, DataTable, RowActions, type Column, type RowActionItem, ConfirmModal, ActionButton } from '@famo/ui';
 import { AdmissionFormModal } from '../components/AdmissionFormModal';
 
 interface AdmissionsPageProps {
@@ -445,6 +445,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
         key: 'photo',
         header: 'عکس',
         priority: 'desktop-only',
+        mobileVisible: false,
         headerClassName: 'w-16 text-center',
         cellClassName: 'w-16 text-center',
         cell: (row) => {
@@ -460,7 +461,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
               className="w-11 h-11 rounded-xl object-cover border border-slate-200 mx-auto"
             />
           ) : (
-            <div className="w-11 h-11 rounded-xl bg-slate-100 text-[#445D84] font-bold text-sm flex items-center justify-center border border-slate-200 mx-auto">
+            <div className="w-11 h-11 rounded-xl bg-slate-100 text-primary font-bold text-sm flex items-center justify-center border border-slate-200 mx-auto">
               {initials}
             </div>
           );
@@ -471,6 +472,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
         header: 'نام',
         sortKey: 'student_name',
         priority: 'primary',
+        isMobileTitle: true,
         cell: (row) => {
           const rec = row.record;
           const qItem = row.queueItem;
@@ -537,7 +539,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
         cell: (row) => (
           <div className="min-w-0">
             <div className="font-semibold text-slate-800">{row.record.admission_title}</div>
-            <div className="text-[11px] text-[#445D84] font-medium mt-0.5">{row.record.field}</div>
+            <div className="text-[11px] text-primary font-medium mt-0.5">{row.record.field}</div>
           </div>
         ),
       },
@@ -598,38 +600,31 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
       },
       {
         key: 'consent',
-        header: 'رضایت',
+        header: 'رضایت‌نامه',
         priority: 'secondary',
-        headerClassName: 'w-20 text-center',
-        cellClassName: 'w-20 text-center',
+        mobileLabel: 'رضایت‌نامه',
+        headerClassName: 'w-28 text-center',
+        cellClassName: 'w-28 text-center',
         cell: (row) => {
           // Do not display a green checkmark on pending optimistic rows
           if (row.queueItem?.status === 'pending') {
             return (
-              <span
-                title="در انتظار تأیید سرور"
-                className="inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[11px] font-semibold"
-              >
-                در انتظار
-              </span>
+              <Badge variant="neutral" size="sm">
+                <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                <span>در انتظار</span>
+              </Badge>
             );
           }
           return row.record.consent_obtained ? (
-            <span
-              title="رضایت‌نامه ثبت شده است"
-              aria-label="رضایت ثبت شده"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold"
-            >
-              <Check className="w-4 h-4" aria-hidden="true" />
-            </span>
+            <Badge variant="success" size="sm">
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>دارد</span>
+            </Badge>
           ) : (
-            <span
-              title="رضایت‌نامه ثبت نشده است"
-              aria-label="بدون رضایت"
-              className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-rose-50 text-rose-600 border border-rose-200 font-bold"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </span>
+            <Badge variant="danger" size="sm">
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>ندارد</span>
+            </Badge>
           );
         },
       },
@@ -640,7 +635,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
   if (!authLoaded) {
     return (
       <div className="bg-white rounded-2xl p-10 text-center border border-slate-200/70 shadow-xs space-y-3">
-        <Loader2 className="w-7 h-7 animate-spin text-[#445D84] mx-auto" aria-hidden="true" />
+        <Loader2 className="w-7 h-7 animate-spin text-primary mx-auto" aria-hidden="true" />
         <p className="text-sm text-slate-500">در حال بررسی سطح دسترسی...</p>
       </div>
     );
@@ -654,7 +649,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
         </div>
         <h1 className="text-lg font-bold text-slate-800">دسترسی غیرمجاز</h1>
         <p className="text-sm text-slate-500 max-w-md mx-auto">
-          مدیریت بخش «قبولی‌ها» فقط برای نقش مدیر سیستم (Admin) مجاز است.
+          مدیریت بخش «قبولی‌ها» فقط برای مدیر کل مجاز است.
         </p>
       </div>
     );
@@ -676,7 +671,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2.5">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2.5">
             <Award className="w-7 h-7" aria-hidden="true" />
             <span>مدیریت قبولی‌ها</span>
           </h1>
@@ -742,7 +737,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
               if (e.key === 'Enter') handleApplyFilters();
             }}
             placeholder="جستجو نام، دانشگاه یا رشته..."
-            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
           />
 
           <select
@@ -754,7 +749,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
               sortCtrl.setPage(1);
               void loadAdmissions(1, { year: val });
             }}
-            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary tabular-nums"
           >
             <option value="">همه سال‌ها</option>
             {yearOptions.map((y) => (
@@ -773,7 +768,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
               sortCtrl.setPage(1);
               void loadAdmissions(1, { status: val });
             }}
-            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
           >
             <option value="">همه وضعیت‌ها</option>
             <option value="published">منتشرشده</option>
@@ -870,8 +865,8 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
             tableAriaLabel="جدول قبولی‌ها"
             sortController={sortCtrl}
             actionsHeader="عملیات"
-            actionsHeaderClassName="w-56 text-center"
-            actionsCellClassName="w-56 shrink-0 text-center"
+            actionsHeaderClassName="w-24 text-center"
+            actionsCellClassName="w-24 text-center whitespace-nowrap"
             renderActions={(row) => {
               const rec = row.record;
               const qItem = row.queueItem;
@@ -889,36 +884,27 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
               // Server validation error (422): Edit (re-open pre-filled) + Dismiss (no blind retry)
               if (qItem?.status === 'needs_edit') {
                 return (
-                  <div className="flex items-center justify-center gap-1.5">
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
+                  <RowActions
+                    primary={{
+                      label: 'ویرایش',
+                      icon: Pencil,
+                      onClick: () => {
                         setEditingItem(null);
                         setEditingQueueItem(qItem);
                         setIsFormOpen(true);
-                      }}
-                      title="ویرایش و اصلاح خطاها"
-                      aria-label={`ویرایش قبولی ${rec.student_name}`}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-800 bg-amber-100/70 hover:bg-amber-200/70"
-                      icon={<Pencil className="w-3.5 h-3.5" aria-hidden="true" />}
-                    >
-                      <span>ویرایش</span>
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => admissionsQueueStore.dismiss(qItem.queueId)}
-                      title="حذف از صف"
-                      aria-label={`حذف ${rec.student_name} از صف`}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                    >
-                      <span>حذف از صف</span>
-                    </ActionButton>
-                  </div>
+                      },
+                    }}
+                    items={[
+                      {
+                        id: 'dismiss',
+                        label: 'حذف از صف',
+                        icon: Trash2,
+                        group: 'danger',
+                        onSelect: () => admissionsQueueStore.dismiss(qItem.queueId),
+                      },
+                    ]}
+                    rowLabel={rec.student_name}
+                  />
                 );
               }
 
@@ -926,35 +912,27 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
               if (qItem?.status === 'failed') {
                 const isChecking = checkingRetryId === qItem.queueId;
                 return (
-                  <div className="flex items-center justify-center gap-1.5">
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      loading={isChecking}
-                      loadingText="بررسی..."
-                      onClick={() => void handleRetryQueueItem(qItem)}
-                      title="ارسال مجدد بدون پرکردن مجدد فرم"
-                      aria-label={`ارسال مجدد قبولی ${rec.student_name}`}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-800 bg-rose-100/80 hover:bg-rose-200/80"
-                      icon={<RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />}
-                    >
-                      <span>ارسال مجدد</span>
-                    </ActionButton>
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={isChecking}
-                      onClick={() => admissionsQueueStore.dismiss(qItem.queueId)}
-                      title="حذف از صف"
-                      aria-label={`حذف ${rec.student_name} از صف`}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70"
-                      icon={<Trash2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                    >
-                      <span>حذف از صف</span>
-                    </ActionButton>
-                  </div>
+                  <RowActions
+                    primary={{
+                      label: isChecking ? 'بررسی...' : 'ارسال مجدد',
+                      icon: RefreshCw,
+                      onClick: () => {
+                        if (!isChecking) void handleRetryQueueItem(qItem);
+                      },
+                    }}
+                    items={[
+                      {
+                        id: 'dismiss',
+                        label: 'حذف از صف',
+                        icon: Trash2,
+                        group: 'danger',
+                        onSelect: () => {
+                          if (!isChecking) admissionsQueueStore.dismiss(qItem.queueId);
+                        },
+                      },
+                    ]}
+                    rowLabel={rec.student_name}
+                  />
                 );
               }
 
@@ -963,75 +941,48 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
               const isBusy = togglingId === rec.id;
               const isLocked = admissionsQueueStore.isTargetLocked(rec.id);
 
-              return (
-                <div className="flex items-center justify-center gap-1">
-                  <ActionButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    loading={isBusy}
-                    disabled={isLocked}
-                    onClick={() => handleQuickToggleStatus(rec)}
-                    title={
-                      isPublished
-                        ? 'لغو انتشار (تبدیل به پیش‌نویس)'
-                        : rec.consent_obtained
-                          ? 'انتشار عمومی'
-                          : 'نیاز به ثبت رضایت‌نامه برای انتشار'
-                    }
-                    aria-label={
-                      isPublished
-                        ? `لغو انتشار قبولی ${rec.student_name}`
-                        : `انتشار قبولی ${rec.student_name}`
-                    }
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
-                      isPublished
-                        ? 'text-amber-700 hover:bg-amber-50'
-                        : rec.consent_obtained
-                          ? 'text-emerald-700 hover:bg-emerald-50'
-                          : 'text-slate-400 hover:bg-slate-100'
-                    }`}
-                    icon={
-                      isPublished ? (
-                        <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                      )
-                    }
-                  >
-                    <span>{isPublished ? 'لغو انتشار' : 'انتشار'}</span>
-                  </ActionButton>
+              if (isLocked) {
+                return (
+                  <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                    <span>در حال ذخیره...</span>
+                  </div>
+                );
+              }
 
-                  <ActionButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isLocked}
-                    onClick={() => {
+              const menuItems: RowActionItem[] = [
+                {
+                  id: 'toggle-publish',
+                  label: isPublished ? 'لغو انتشار' : 'انتشار عمومی',
+                  icon: isPublished ? EyeOff : Eye,
+                  group: 'manage',
+                  onSelect: () => {
+                    if (!isBusy) handleQuickToggleStatus(rec);
+                  },
+                },
+                {
+                  id: 'delete',
+                  label: 'حذف قبولی',
+                  icon: Trash2,
+                  group: 'danger',
+                  onSelect: () => setDeletingItem(rec),
+                },
+              ];
+
+              return (
+                <RowActions
+                  primary={{
+                    label: 'ویرایش',
+                    icon: Pencil,
+                    onClick: () => {
                       setEditingQueueItem(null);
                       setEditingItem(rec);
                       setIsFormOpen(true);
-                    }}
-                    title={isLocked ? 'ویرایش این رکورد در حال ذخیره است' : 'ویرایش'}
-                    aria-label={`ویرایش قبولی ${rec.student_name}`}
-                    className="p-2 rounded-lg text-[#445D84] hover:bg-slate-100"
-                  >
-                    <Pencil className="w-4 h-4" aria-hidden="true" />
-                  </ActionButton>
-
-                  <ActionButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={isLocked}
-                    onClick={() => setDeletingItem(rec)}
-                    title="حذف"
-                    aria-label={`حذف قبولی ${rec.student_name}`}
-                    className="p-2 rounded-lg text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
-                  </ActionButton>
-                </div>
+                    },
+                  }}
+                  items={menuItems}
+                  rowLabel={rec.student_name}
+                />
               );
             }}
           />
@@ -1040,7 +991,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
           {totalPages > 1 && (
             <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span className="tabular-nums">
-                کل {toPersianDigits(totalRecords)} رکورد · صفحه {toPersianDigits(sortCtrl.page)} از{' '}
+                کل {toPersianDigits(totalRecords)} مورد · صفحه {toPersianDigits(sortCtrl.page)} از{' '}
                 {toPersianDigits(totalPages)}
               </span>
               <div className="flex items-center gap-1.5">
@@ -1054,7 +1005,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
                     void loadAdmissions(prevPage);
                   }}
                   aria-label="صفحه قبلی"
-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </ActionButton>
@@ -1068,7 +1019,7 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({
                     void loadAdmissions(nextPage);
                   }}
                   aria-label="صفحه بعدی"
-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </ActionButton>

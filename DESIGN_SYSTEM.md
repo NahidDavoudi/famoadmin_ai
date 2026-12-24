@@ -107,13 +107,13 @@ resolve: {
 #### الف) پالت برند و مکمل
 | توکن `--ds-*` | کلاس/توکن `@theme` | مقدار پایه | کاربرد |
 |---|---|---|---|
-| `--ds-color-primary-100` | `primary-100` | `#eef2f7` | پس‌زمینه ملایم برند، badge برند |
-| `--ds-color-primary-200` | `primary-200` | `#d5e0ee` | حاشیه و حالت hover ملایم برند |
-| `--ds-color-primary-400` | `primary-light` / `primary-400` | `#5a779e` | سطح روشن برند |
-| `--ds-color-primary-500` | `primary` / `primary-500` | `#445d84` | رنگ اصلی دکمه‌ها، فوکوس فیلدها، لینک‌ها، آیکون‌های تاکیدی |
-| `--ds-color-primary-700` | `primary-dark` / `primary-700` | `#374a6b` | حالت hover دکمه اصلی |
-| `--ds-color-primary-800` | `primary-800` | `#344868` | پس‌زمینه سایدبار، هدر موبایل، هدر جدول (`thead`) و گرادیان مودال |
-| `--ds-color-primary-900` | `primary-900` | `#2d3d59` | حالت active (فشردن) دکمه اصلی |
+| `--ds-color-primary-100` | `primary-100` | `#eef1f5` | پس‌زمینه ملایم برند، badge برند |
+| `--ds-color-primary-200` | `primary-200` | `#d5dce4` | حاشیه و حالت hover ملایم برند |
+| `--ds-color-primary-400` | `primary-light` / `primary-400` | `#667384` | سطح روشن برند |
+| `--ds-color-primary-500` | `primary` / `primary-500` | `#182230` | رنگ اصلی دکمه‌ها، فوکوس فیلدها، لینک‌ها، آیکون‌های تاکیدی |
+| `--ds-color-primary-700` | `primary-dark` / `primary-700` | `#121b27` | حالت hover دکمه اصلی |
+| `--ds-color-primary-800` | `primary-800` | `#0f1720` | پس‌زمینه سایدبار، هدر موبایل، هدر جدول (`thead`) و گرادیان مودال |
+| `--ds-color-primary-900` | `primary-900` | `#0b1118` | حالت active (فشردن) دکمه اصلی |
 | `--ds-color-primary` | `primary` | `var(--ds-color-primary-500)` | نام مستعار معنایی برند اصلی |
 | `--ds-color-primary-light` | `primary-light` | `var(--ds-color-primary-400)` | نام مستعار برند روشن |
 | `--ds-color-primary-dark` | `primary-dark` | `var(--ds-color-primary-700)` | نام مستعار برند تیره |
@@ -129,7 +129,7 @@ resolve: {
 | سلکتور ریشه (`<html>`) | پنل | مقدار `--ds-color-accent` |
 |---|---|---|
 | `[data-theme="admin"]` | پنل مدیریت (`apps/admin`) | `#8b786d` |
-| `[data-theme="internal-manager"]` | پنل مدیر داخلی (`apps/internal-manager`) | `#0f766e` |
+| `[data-theme="internal-manager"]` | پنل مدیر داخلی (`apps/internal-manager`) | `#445d84` |
 | `[data-theme="teacher"]` | پنل مدرس (`apps/teacher`) | `#7c3aed` |
 
 #### ب) رنگ‌های معنایی وضعیت (Semantic Status)
@@ -583,7 +583,7 @@ export interface PanelUser {
 ### ✅ مواردی که هر پنل **مجاز** به Override آن‌ها است
 | حوزه | روش مجاز | مثال |
 |---|---|---|
-| **تنها توکن رنگی قابل تغییر: `--ds-color-accent`** | تنظیم `data-theme` روی تگ ریشه `<html>` (تعریف‌شده در `packages/ui/src/styles/tokens.css`) | `data-theme="admin"` (`#8b786d`)، `data-theme="internal-manager"` (`#0f766e`)، `data-theme="teacher"` (`#7c3aed`) |
+| **تنها توکن رنگی قابل تغییر: `--ds-color-accent`** | تنظیم `data-theme` روی تگ ریشه `<html>` (تعریف‌شده در `packages/ui/src/styles/tokens.css`) | `data-theme="admin"` (`#8b786d`)، `data-theme="internal-manager"` (`#445d84`)، `data-theme="teacher"` (`#7c3aed`) |
 | هویت متنی و منوی پنل | Props کامپوننت `AppShell` / `Sidebar` | `panelTitle="پنل مدرس فامو"`, `user`, `navItems`, `onLogout`, `navAriaLabel` |
 | چیدمان عرض صفحه | Prop `contentMaxWidthClass` در `AppShell` | `max-w-7xl` (پیش‌فرض) یا `max-w-[1440px]` برای صفحات ورود داده انبوه |
 | هدر مودال خاص | Prop `headerBgClass` و `maxWidthClass` در `Modal` | استفاده از `max-w-2xl` یا `max-w-4xl` برای مودال‌های جزئیات |
@@ -592,7 +592,7 @@ export interface PanelUser {
 ### ❌ مواردی که پنل‌ها **مجاز به Override نیستند** (Locked)
 | حوزه | دلیل قفل بودن |
 |---|---|
-| **پالت اصلی برند (`--ds-color-primary-100..900`، `--ds-color-primary`، `--ds-color-secondary`)** | همه‌ی پنل‌های فامو باید هویت برند یکپارچه (سرمه‌ای `#445d84` / `#344868`) داشته باشند؛ تمایز پنل‌ها **فقط** از طریق `--ds-color-accent` و `data-theme` انجام می‌شود |
+| **پالت اصلی برند (`--ds-color-primary-100..900`، `--ds-color-primary`، `--ds-color-secondary`)** | همه‌ی پنل‌های فامو باید هویت برند یکپارچه (`#182230`) داشته باشند؛ تمایز پنل‌ها **فقط** از طریق `--ds-color-accent` و `data-theme` انجام می‌شود |
 | جهت `dir="rtl"` و فونت `--ds-font-sans` (`Vazirmatn`) | حفظ هویت یکپارچه فارسی و جلوگیری از شکستگی لایه‌ها |
 | مقیاس فاصله (`--ds-space-*`)، شعاع (`--ds-radius-*`) و سایه (`--ds-shadow-*`) | حفظ ریتم و چگالی یکسان کارت‌ها، فرم‌ها و جداول در همه پنل‌ها |
 | معنای رنگ‌های وضعیت (`--ds-color-success`, `--ds-color-warning`, `--ds-color-danger`, `--ds-color-info`) | کاربر نباید مجبور شود معنای قرمز/سبز/زرد را در هر پنل دوباره یاد بگیرد |

@@ -225,7 +225,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   onClick={() => handleShiftWeek(-1)}
                   title="هفته قبل"
                   aria-label="هفته قبل"
-                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-[#445D84] hover:text-[#445D84] transition-colors cursor-pointer shrink-0"
+                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-primary hover:text-primary transition-colors cursor-pointer shrink-0"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -233,7 +233,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   id="weeklyRankingWeekSelect"
                   value={weekStart}
                   onChange={(e) => handleSelectWeekStart(e.target.value)}
-                  className="w-full min-w-0 px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-800 font-bold focus:outline-none focus:border-[#445D84]"
+                  className="w-full min-w-0 px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-800 font-bold focus:outline-none focus:border-primary"
                 >
                   {!hasCurrentWeekInDropdown && (
                     <option value={weekStart}>هفته {weekLabel}</option>
@@ -252,7 +252,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   onClick={() => handleShiftWeek(1)}
                   title="هفته بعد"
                   aria-label="هفته بعد"
-                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-[#445D84] hover:text-[#445D84] transition-colors cursor-pointer shrink-0"
+                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-primary hover:text-primary transition-colors cursor-pointer shrink-0"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -302,7 +302,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                 aria-label="فیلتر پایه تحصیلی"
                 value={filterGrade}
                 onChange={(e) => setFilterGrade(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-[#445D84]"
+                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-primary"
               >
                 <option value="">همه پایه‌ها</option>
                 {availableGrades.map((grade) => (
@@ -319,7 +319,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                 aria-label="فیلتر رشته تحصیلی"
                 value={filterField}
                 onChange={(e) => setFilterField(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-[#445D84]"
+                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-primary"
               >
                 <option value="">همه رشته‌ها</option>
                 {availableFields.map((field) => (
@@ -356,7 +356,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   aria-pressed={!hidePercentages}
                   className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                     !hidePercentages
-                      ? 'bg-white text-[#344868] shadow-xs'
+                      ? 'bg-white text-primary-700 shadow-xs'
                       : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
@@ -368,7 +368,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   aria-pressed={hidePercentages}
                   className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
                     hidePercentages
-                      ? 'bg-white text-[#344868] shadow-xs'
+                      ? 'bg-white text-primary-700 shadow-xs'
                       : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
@@ -381,7 +381,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                   type="checkbox"
                   checked={pageBreakPerGroup}
                   onChange={(e) => setPageBreakPerGroup(e.target.checked)}
-                  className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                  className="rounded border-slate-300 text-primary focus:ring-primary"
                 />
                 <span>چاپ هر پایه و رشته در صفحه جداگانه</span>
               </label>
@@ -391,8 +391,8 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
 
         {/* Week Summary Banner */}
         <div className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#344868]">
-            <Calendar className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-primary-700">
+            <Calendar className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
             <span>هفته {weekLabel}</span>
             <span className="text-xs font-medium text-slate-500 tabular-nums">
               ({toPersianDigits(formatGregorianToJalali(weekStart))} تا{' '}
@@ -401,7 +401,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
           </div>
           <div className="flex items-center gap-3 text-xs text-slate-600 tabular-nums">
             <span className="inline-flex items-center gap-1">
-              <Award className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+              <Award className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
               <span>
                 <strong className="text-slate-800">{toPersianDigits(visibleGroups.length)}</strong>{' '}
                 گروه پایه و رشته
@@ -409,7 +409,7 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
             </span>
             <span className="text-slate-300">|</span>
             <span className="inline-flex items-center gap-1">
-              <Users className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+              <Users className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
               <span>
                 <strong className="text-slate-800">{toPersianDigits(totalRankedStudents)}</strong>{' '}
                 دانش‌آموز
@@ -454,11 +454,11 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
                 key={group.key}
                 className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"
               >
-                <div className="px-4 py-3 bg-[#445D84]/5 border-b border-slate-200/80 flex items-center justify-between gap-2">
-                  <h2 className="text-sm sm:text-base font-extrabold text-[#344868]">
+                <div className="px-4 py-3 bg-primary/5 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                  <h2 className="text-sm sm:text-base font-extrabold text-primary-700">
                     {group.title}
                   </h2>
-                  <span className="text-xs font-bold text-[#445D84] bg-white border border-slate-200 rounded-lg px-2.5 py-0.5 tabular-nums shrink-0">
+                  <span className="text-xs font-bold text-primary bg-white border border-slate-200 rounded-lg px-2.5 py-0.5 tabular-nums shrink-0">
                     {toPersianDigits(group.students.length)} نفر
                   </span>
                 </div>

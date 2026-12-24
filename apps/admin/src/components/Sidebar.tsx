@@ -101,14 +101,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return (
         <div className="border-t border-white/10 p-3 space-y-2">
           <div className="text-xs text-white/60 text-center">
-            حالت ایمپرسونیشن فعال
+            حالت ورود موقت فعال است
           </div>
           <button
             type="button"
             onClick={onExitImpersonation}
             className="w-full px-3 py-2 text-xs font-medium text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors cursor-pointer"
           >
-            خروج از ایمپرسونیشن
+            خروج از ورود موقت
           </button>
         </div>
       );
@@ -119,7 +119,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       return (
         <div className="border-t border-white/10 p-3 space-y-2">
           <div className="text-xs text-white/60 text-center">
-            مدیریت ایمپرسونیشن
+            دسترسی موقت به پنل‌ها
           </div>
           <button
             type="button"
@@ -127,7 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="w-full px-3 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
             <UserCog className="w-4 h-4" aria-hidden="true" />
-            <span>شروع ایمپرسونیشن</span>
+            <span>ورود موقت به پنل کاربر</span>
           </button>
         </div>
       );
@@ -149,7 +149,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       onCloseMobile={onCloseMobile}
       onOpenShortcuts={onOpenShortcuts}
       onLogout={onLogout}
-      navAriaLabel="منوی اصلی پنل yönet"
+      navAriaLabel="منوی اصلی پنل مدیریت"
       isCollapsedDesktop={isCollapsedDesktop}
       onToggleCollapsedDesktop={onToggleCollapsedDesktop}
       footerExtra={footerExtra}

@@ -41,7 +41,7 @@ import type {
   TuitionTermStatus,
   UserRole,
 } from '@famo/feature-core';
-import { DataTable, type Column, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
+import { DataTable, RowActions, type Column, type RowActionItem, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
 import { TuitionSettlementBadge } from './components/TuitionBadges';
 import { TuitionRecordPaymentModal } from './components/TuitionRecordPaymentModal';
 import { TuitionTermDetailsModal } from './components/TuitionTermDetailsModal';
@@ -379,6 +379,47 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
     );
   }
 
+  const renderTermActions = (t: TuitionTerm) => {
+    const canPay = t.status !== 'cancelled' && t.remaining > 0;
+    const items: RowActionItem[] = [];
+    if (canPay) {
+      items.push({
+        id: 'details',
+        label: 'مشاهده جزئیات',
+        icon: Eye,
+        group: 'view',
+        onSelect: () => setDetailsTermId(t.id),
+      });
+    }
+    items.push({
+      id: 'statement',
+      label: 'صورت‌حساب کامل',
+      icon: FileText,
+      group: 'view',
+      onSelect: () => setStatementStudent(t.student),
+    });
+
+    return (
+      <RowActions
+        primary={
+          canPay
+            ? {
+                label: 'ثبت پرداخت',
+                icon: Banknote,
+                onClick: () => setPaymentTerm(t),
+              }
+            : {
+                label: 'مشاهده جزئیات',
+                icon: Eye,
+                onClick: () => setDetailsTermId(t.id),
+              }
+        }
+        items={items}
+        rowLabel={t.student.name}
+      />
+    );
+  };
+
   const columns: Column<TuitionTerm>[] = [
     {
       key: 'student_name',
@@ -394,7 +435,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
               e.stopPropagation();
               setStatementStudent(t.student);
             }}
-            className="font-bold text-slate-800 hover:text-[#445D84] hover:underline text-right cursor-pointer"
+            className="font-bold text-slate-800 hover:text-primary hover:underline text-right cursor-pointer"
           >
             {t.student.name}
           </button>
@@ -483,54 +524,9 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
       header: 'عملیات',
       priority: 'secondary',
       isAction: true,
-      headerClassName: 'w-52 text-center',
-      cellClassName: 'w-52 shrink-0 text-center',
-      cell: (t) => (
-        <div className="flex flex-wrap items-center justify-center gap-1">
-          {t.status !== 'cancelled' && t.remaining > 0 && (
-            <ActionButton
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={(e) => {
-                e.stopPropagation();
-                setPaymentTerm(t);
-              }}
-              icon={<Banknote className="w-3.5 h-3.5" />}
-              className="rounded-lg text-emerald-700 hover:bg-emerald-50 font-bold text-xs"
-            >
-              پرداخت
-            </ActionButton>
-          )}
-          <ActionButton
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              setDetailsTermId(t.id);
-            }}
-            icon={<Eye className="w-3.5 h-3.5" />}
-            className="rounded-lg text-blue-600 hover:bg-blue-50 font-medium text-xs"
-          >
-            جزئیات
-          </ActionButton>
-          <ActionButton
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation();
-              setStatementStudent(t.student);
-            }}
-            icon={<FileText className="w-3.5 h-3.5" />}
-            className="rounded-lg text-[#445D84] hover:bg-slate-100 font-medium text-xs"
-            title="صورت‌حساب کامل دانش‌آموز"
-          >
-            صورت‌حساب
-          </ActionButton>
-        </div>
-      ),
+      headerClassName: 'w-24 text-center',
+      cellClassName: 'w-24 text-center whitespace-nowrap',
+      cell: (t) => renderTermActions(t),
     },
   ];
 
@@ -539,7 +535,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
       {/* Header & Sub-Tabs */}
       <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <Wallet className="w-6 h-6 shrink-0" aria-hidden="true" />
             <span>مدیریت شهریه و پرداخت‌ها</span>
           </h1>
@@ -556,7 +552,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
               onClick={() => handleSelectSubTab('terms')}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 subTab === 'terms'
-                  ? 'bg-[#445D84] text-white shadow-xs'
+                  ? 'bg-primary text-white shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -571,7 +567,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                 onClick={() => handleSelectSubTab('suggestions')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   subTab === 'suggestions'
-                    ? 'bg-[#445D84] text-white shadow-xs'
+                    ? 'bg-primary text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -587,7 +583,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                 onClick={() => handleSelectSubTab('audit')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   subTab === 'audit'
-                    ? 'bg-[#445D84] text-white shadow-xs'
+                    ? 'bg-primary text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -638,7 +634,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                   {summaryLoading || !summary ? '—' : `${toPersianDigits(summary.terms_count)} ترم`}
                 </span>
               </div>
-              <div className="text-base sm:text-lg font-extrabold text-[#344868] mt-1.5 tabular-nums">
+              <div className="text-base sm:text-lg font-extrabold text-primary-700 mt-1.5 tabular-nums">
                 {summaryLoading || !summary ? '—' : formatToman(summary.amount_total)}
               </div>
             </div>
@@ -881,33 +877,8 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                         <div className="font-extrabold text-red-600">{formatToman(t.remaining)}</div>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
-                      {t.status !== 'cancelled' && t.remaining > 0 && (
-                        <ActionButton
-                          type="button"
-                          variant="emerald"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPaymentTerm(t);
-                          }}
-                          icon={<Banknote className="w-3.5 h-3.5" />}
-                        >
-                          ثبت پرداخت
-                        </ActionButton>
-                      )}
-                      <ActionButton
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDetailsTermId(t.id);
-                        }}
-                        icon={<Eye className="w-3.5 h-3.5" />}
-                      >
-                        جزئیات
-                      </ActionButton>
+                    <div className="flex items-center justify-end pt-1 border-t border-slate-100">
+                      {renderTermActions(t)}
                     </div>
                   </div>
                 )}
@@ -927,6 +898,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                     disabled={page <= 1 || loading}
                     onClick={() => loadTerms(page - 1, undefined, { skipSummary: true })}
                     icon={<ChevronRight className="w-3.5 h-3.5" />}
+                    className="min-h-11 md:min-h-0"
                   >
                     قبلی
                   </ActionButton>
@@ -936,6 +908,7 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                     size="sm"
                     disabled={page >= totalPages || loading}
                     onClick={() => loadTerms(page + 1, undefined, { skipSummary: true })}
+                    className="min-h-11 md:min-h-0"
                   >
                     <span>بعدی</span>
                     <ChevronLeft className="w-3.5 h-3.5" />

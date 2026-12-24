@@ -939,7 +939,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
     <div id="page-exams" className="space-y-6">
       <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <ClipboardList className="w-6 h-6 shrink-0" aria-hidden="true" />
             <span>{pageTitle}</span>
           </h1>
@@ -957,7 +957,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 onClick={() => loadDates(monthFilter)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   view === 'dates'
-                    ? 'bg-[#445D84] text-white shadow-xs'
+                    ? 'bg-primary text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -970,7 +970,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 onClick={handleOpenListView}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   view === 'list'
-                    ? 'bg-[#445D84] text-white shadow-xs'
+                    ? 'bg-primary text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -984,7 +984,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 onClick={() => handleOpenWeeklyRanking()}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                   view === 'weekly_ranking'
-                    ? 'bg-[#445D84] text-white shadow-xs'
+                    ? 'bg-primary text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1105,7 +1105,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 aria-label="فیلتر ماه آزمون"
                 value={monthFilter}
                 onChange={(e) => setMonthFilter(e.target.value)}
-                className="px-3.5 py-2 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+                className="px-3.5 py-2 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
               />
               {monthFilter && (
                 <ActionButton
@@ -1164,7 +1164,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   cellClassName: 'min-w-0 whitespace-normal break-words',
                   cell: (exam) => (
                     <div className="flex items-center gap-2 min-w-0">
-                      <Calendar className="w-4 h-4 text-[#445D84] shrink-0" aria-hidden="true" />
+                      <Calendar className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                       <span className="whitespace-normal break-words">
                         {formatJalaliLong(exam.exam_date)}
                       </span>
@@ -1249,7 +1249,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   id="examListStudentFilter"
                   value={filterStudentId}
                   onChange={(e) => setFilterStudentId(e.target.value)}
-                  className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-semibold focus:outline-none focus:border-[#445D84]"
+                  className="w-full px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-semibold focus:outline-none focus:border-primary"
                 >
                   <option value="">همه دانش‌آموزان</option>
                   {studentFilterOptions.map((st) => (
@@ -1266,7 +1266,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     type="checkbox"
                     checked={useDateFrom}
                     onChange={(e) => setUseDateFrom(e.target.checked)}
-                    className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                    className="rounded border-slate-300 text-primary focus:ring-primary"
                   />
                   <span>از تاریخ (شمسی):</span>
                 </label>
@@ -1286,7 +1286,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     type="checkbox"
                     checked={useDateTo}
                     onChange={(e) => setUseDateTo(e.target.checked)}
-                    className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                    className="rounded border-slate-300 text-primary focus:ring-primary"
                   />
                   <span>تا تاریخ (شمسی):</span>
                 </label>
@@ -1303,8 +1303,8 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
               <div className="text-xs text-slate-500 tabular-nums">
-                مجموع رکوردهای یافت‌شده:{' '}
-                <strong className="text-slate-700">{toPersianDigits(listTotal)}</strong> ردیف
+                مجموع موارد یافت‌شده:{' '}
+                <strong className="text-slate-700">{toPersianDigits(listTotal)}</strong> مورد
               </div>
               <div className="flex items-center gap-2">
                 {(filterStudentId || useDateFrom || useDateTo) && (
@@ -1463,8 +1463,8 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     header: 'عملیات',
                     priority: 'secondary',
                     isAction: true,
-                    headerClassName: 'w-40 text-center',
-                    cellClassName: 'w-40 shrink-0 text-center',
+                    headerClassName: 'w-24 text-center',
+                    cellClassName: 'w-24 text-center whitespace-nowrap',
                     cell: (row) => {
                       const menuItems: RowActionItem[] = [
                         {
@@ -1513,6 +1513,29 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 ]}
                 mobileCardRender={(row) => {
                   const pct = safeNumber(row.percentage);
+                  const menuItems: RowActionItem[] = [
+                    {
+                      id: 'report',
+                      label: 'کارنامه',
+                      icon: Eye,
+                      group: 'view',
+                      onSelect: () => handleSelectStudentDetails(row.exam_date, row.student_id),
+                    },
+                  ];
+                  if (canDelete) {
+                    menuItems.push({
+                      id: 'delete_exam',
+                      label: 'حذف کل آزمون',
+                      icon: Trash2,
+                      group: 'danger',
+                      onSelect: () =>
+                        handleRequestDeleteExam(
+                          row.student_id,
+                          row.exam_date,
+                          row.student_name
+                        ),
+                    });
+                  }
                   return (
                     <div className="space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
@@ -1520,7 +1543,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                           <div className="font-extrabold text-sm text-slate-800">
                             {row.student_name || `دانش‌آموز #${toPersianDigits(row.student_id)}`}
                           </div>
-                          <div className="text-xs font-bold text-[#445D84] mt-0.5">
+                          <div className="text-xs font-bold text-primary mt-0.5">
                             {row.subject}
                             {row.chapter ? ` (${row.chapter})` : ''}
                           </div>
@@ -1551,52 +1574,19 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                             نزده: {row.skipped}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1">
-                          {canEdit && (
-                            <ActionButton
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`ویرایش نتیجه ${row.subject}`}
-                              onClick={() => setEditingExam(row)}
-                              icon={<Pencil className="w-3.5 h-3.5" />}
-                              className="rounded-lg text-[#445D84] hover:bg-slate-100 font-semibold text-xs"
-                            >
-                              <span>ویرایش</span>
-                            </ActionButton>
-                          )}
-                          <ActionButton
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              handleSelectStudentDetails(row.exam_date, row.student_id)
-                            }
-                            icon={<Eye className="w-3.5 h-3.5" />}
-                            className="rounded-lg text-blue-600 hover:bg-blue-50 font-medium text-xs"
-                          >
-                            <span>کارنامه</span>
-                          </ActionButton>
-                          {canDelete && (
-                            <ActionButton
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`حذف کل آزمون ${row.student_name || row.student_id}`}
-                              onClick={() =>
-                                handleRequestDeleteExam(
-                                  row.student_id,
-                                  row.exam_date,
-                                  row.student_name
-                                )
-                              }
-                              icon={<Trash2 className="w-3.5 h-3.5" />}
-                              className="rounded-lg text-red-600 hover:bg-red-50 font-semibold text-xs"
-                            >
-                              <span>حذف آزمون</span>
-                            </ActionButton>
-                          )}
-                        </div>
+                        <RowActions
+                          primary={
+                            canEdit
+                              ? {
+                                  label: 'ویرایش',
+                                  icon: Pencil,
+                                  onClick: () => setEditingExam(row),
+                                }
+                              : undefined
+                          }
+                          items={menuItems}
+                          rowLabel={`${row.student_name || `دانش‌آموز ${row.student_id}`} - ${row.subject}`}
+                        />
                       </div>
                     </div>
                   );
@@ -1617,7 +1607,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     disabled={listPage <= 1 || listLoading}
                     onClick={() => loadExamsList(listPage - 1)}
                     icon={<ChevronRight className="w-3.5 h-3.5" />}
-                    className="px-2.5 py-1"
+                    className="min-h-11 md:min-h-0 px-3 md:px-2.5 py-2 md:py-1"
                   >
                     <span>قبلی</span>
                   </ActionButton>
@@ -1627,7 +1617,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     size="sm"
                     disabled={listPage >= listTotalPages || listLoading}
                     onClick={() => loadExamsList(listPage + 1)}
-                    className="px-2.5 py-1"
+                    className="min-h-11 md:min-h-0 px-3 md:px-2.5 py-2 md:py-1"
                   >
                     <span>بعدی</span>
                     <ChevronLeft className="w-3.5 h-3.5" />
@@ -1651,6 +1641,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   header: 'دانش‌آموز',
                   sortKey: 'name',
                   priority: 'primary',
+                  isMobileTitle: true,
                   cellClassName: 'min-w-0 whitespace-normal break-words',
                   cell: (s) => (
                     <div className="min-w-0">
@@ -1667,6 +1658,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   key: 'grade',
                   header: 'پایه',
                   priority: 'desktop-only',
+                  mobileVisible: false,
                   headerClassName: 'hidden lg:table-cell w-20',
                   cellClassName: 'hidden lg:table-cell w-20 tabular-nums text-slate-600',
                   cell: (s) => `پایه ${s.grade}`,
@@ -1689,6 +1681,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   key: 'subject_count',
                   header: 'تعداد دروس',
                   priority: 'desktop-only',
+                  mobileVisible: false,
                   headerClassName: 'hidden xl:table-cell w-28',
                   cellClassName: 'hidden xl:table-cell w-28 tabular-nums text-slate-600',
                   cell: (s) => `${s.subject_count} درس`,
@@ -1717,57 +1710,47 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   header: 'عملیات',
                   priority: 'secondary',
                   isAction: true,
-                  headerClassName: 'w-56 lg:w-64',
-                  cellClassName: 'w-56 lg:w-64 shrink-0',
+                  headerClassName: 'w-24 text-center',
+                  cellClassName: 'w-24 text-center whitespace-nowrap',
                   cell: (s) => (
-                    <div className="flex flex-wrap items-center gap-1">
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          selectedDate
-                            ? handleSelectStudentDetails(selectedDate, s.student_id, false)
-                            : undefined
-                        }
-                        icon={<Eye className="w-3.5 h-3.5" />}
-                        className="rounded-lg text-blue-600 hover:bg-blue-50 font-medium text-xs"
-                      >
-                        <span>کارنامه</span>
-                      </ActionButton>
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setShareModalState({
-                            isOpen: true,
-                            studentId: s.student_id,
-                            studentName: s.name,
-                            examDate: selectedDate,
-                          })
-                        }
-                        icon={<Share2 className="w-3.5 h-3.5" />}
-                        className="rounded-lg text-[#445D84] hover:bg-slate-100 font-medium text-xs"
-                        aria-label={`اشتراک کارنامه ${s.name}`}
-                      >
-                        <span>اشتراک</span>
-                      </ActionButton>
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          selectedDate
-                            ? handleSelectStudentDetails(selectedDate, s.student_id, true)
-                            : undefined
-                        }
-                        icon={<Printer className="w-3.5 h-3.5" />}
-                        className="rounded-lg text-emerald-700 hover:bg-emerald-50 font-medium text-xs"
-                      >
-                        <span>چاپ</span>
-                      </ActionButton>
-                    </div>
+                    <RowActions
+                      primary={{
+                        label: 'کارنامه',
+                        icon: Eye,
+                        onClick: () => {
+                          if (selectedDate) {
+                            void handleSelectStudentDetails(selectedDate, s.student_id, false);
+                          }
+                        },
+                      }}
+                      items={[
+                        {
+                          id: 'share',
+                          label: 'اشتراک کارنامه',
+                          icon: Share2,
+                          group: 'view',
+                          onSelect: () =>
+                            setShareModalState({
+                              isOpen: true,
+                              studentId: s.student_id,
+                              studentName: s.name,
+                              examDate: selectedDate,
+                            }),
+                        },
+                        {
+                          id: 'print',
+                          label: 'چاپ کارنامه',
+                          icon: Printer,
+                          group: 'view',
+                          onSelect: () => {
+                            if (selectedDate) {
+                              void handleSelectStudentDetails(selectedDate, s.student_id, true);
+                            }
+                          },
+                        },
+                      ]}
+                      rowLabel={s.name}
+                    />
                   ),
                 },
               ] satisfies Column<ExamStudentSummary>[]
@@ -1776,7 +1759,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
           {studentsTotalPages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-xs">
               <span className="text-slate-500 tabular-nums">
-                کل {toPersianDigits(studentsTotal)} رکورد • صفحه {toPersianDigits(studentsPage)} از{' '}
+                کل {toPersianDigits(studentsTotal)} دانش‌آموز • صفحه {toPersianDigits(studentsPage)} از{' '}
                 {toPersianDigits(studentsTotalPages)}
               </span>
               <div className="flex items-center gap-1.5">
@@ -1789,7 +1772,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     selectedDate && loadExamStudentsForDate(selectedDate, studentsPage - 1)
                   }
                   icon={<ChevronRight className="w-3.5 h-3.5" />}
-                  className="px-2.5 py-1"
+                  className="min-h-11 md:min-h-0 px-3 md:px-2.5 py-2 md:py-1"
                 >
                   <span>قبلی</span>
                 </ActionButton>
@@ -1801,7 +1784,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   onClick={() =>
                     selectedDate && loadExamStudentsForDate(selectedDate, studentsPage + 1)
                   }
-                  className="px-2.5 py-1"
+                  className="min-h-11 md:min-h-0 px-3 md:px-2.5 py-2 md:py-1"
                 >
                   <span>بعدی</span>
                   <ChevronLeft className="w-3.5 h-3.5" />
@@ -1826,17 +1809,17 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                ===================================================================== */}
             <div className="no-print bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-6">
               {/* Screen Banner */}
-              <div className="border-b-2 border-[#344868] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="border-b-2 border-primary-700 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-slate-500 mb-0.5">
                     گروه آموزشی فامو
                   </p>
-                  <h2 className="text-lg font-extrabold text-[#344868]">
+                  <h2 className="text-lg font-extrabold text-primary-700">
                     کارنامه تحلیلی آزمون و فرم ارزیابی اساتید
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2">
-                  <Calendar className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                  <Calendar className="w-4 h-4 text-primary" aria-hidden="true" />
                   <span className="text-slate-500">تاریخ آزمون:</span>
                   <span className="font-bold text-slate-800">
                     {formatJalaliLong(activeExamDate)}
@@ -1890,7 +1873,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
 
               {/* Subject-by-Subject Percentages Table (Desktop Table + Mobile Cards) */}
               <div>
-                <h3 className="font-bold text-sm sm:text-base mb-2.5 text-[#344868]">
+                <h3 className="font-bold text-sm sm:text-base mb-2.5 text-primary-700">
                   ۱. جدول جزئیات درصدهای دروس آزمون:
                 </h3>
                 <div className="rounded-xl border border-slate-300 bg-slate-50/30 md:bg-white">
@@ -2011,7 +1994,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                                     onClick={() => handleOpenEditFromDetails(sub)}
                                     icon={<Pencil className="w-3.5 h-3.5" />}
                                     aria-label={`ویرایش نتیجه ${sub.subject}`}
-                                    className="rounded-lg text-[#445D84] hover:bg-slate-100 font-semibold text-xs"
+                                    className="rounded-lg text-primary hover:bg-slate-100 font-semibold text-xs"
                                   >
                                     <span>ویرایش</span>
                                   </ActionButton>
@@ -2079,7 +2062,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                                   onClick={() => handleOpenEditFromDetails(sub)}
                                   icon={<Pencil className="w-3.5 h-3.5" />}
                                   aria-label={`ویرایش نتیجه ${sub.subject}`}
-                                  className="rounded-lg text-[#445D84] hover:bg-slate-100 font-semibold text-xs"
+                                  className="rounded-lg text-primary hover:bg-slate-100 font-semibold text-xs"
                                 >
                                   <span>ویرایش</span>
                                 </ActionButton>
@@ -2096,8 +2079,8 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               {/* Visual Trend Line Chart (Last 5 Exams via Recharts) */}
               <div className="rounded-xl border border-slate-300 bg-slate-50/40 p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-bold text-sm sm:text-base text-[#344868] flex items-center gap-2">
-                    <TrendingUp className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                  <h3 className="font-bold text-sm sm:text-base text-primary-700 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-primary" aria-hidden="true" />
                     <span>۲. نمودار روند تغییرات درصد در ۵ آزمون اخیر:</span>
                   </h3>
                   <span className="text-[11px] text-slate-500">
@@ -2111,7 +2094,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
               <div className="space-y-3 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-bold text-sm sm:text-base text-[#344868]">
+                    <h3 className="font-bold text-sm sm:text-base text-primary-700">
                       ۳. نظرات، تحلیل و تکالیف پیشنهادی اساتید هر درس:
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -2137,7 +2120,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
-                          <span className="text-xs font-bold text-[#344868] bg-slate-200/70 px-2 py-0.5 rounded-md tabular-nums">
+                          <span className="text-xs font-bold text-primary-700 bg-slate-200/70 px-2 py-0.5 rounded-md tabular-nums">
                             درس {idx + 1}
                           </span>
                           <input
@@ -2146,7 +2129,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                             onChange={(e) => handleUpdateFeedback(row.id, 'subject', e.target.value)}
                             placeholder="نام درس..."
                             aria-label={`نام درس ردیف ${idx + 1}`}
-                            className="font-bold text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#445D84] w-28 sm:w-36"
+                            className="font-bold text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1 focus:outline-none focus:border-primary w-28 sm:w-36"
                           />
                           {row.chapter && (
                             <span className="text-xs text-slate-500">({row.chapter})</span>
@@ -2177,7 +2160,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                             }
                             placeholder="ثبت نام استاد..."
                             aria-label={`نام استاد ردیف ${idx + 1}`}
-                            className="text-xs text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1 focus:outline-none focus:border-[#445D84] w-28 sm:w-36"
+                            className="text-xs text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1 focus:outline-none focus:border-primary w-28 sm:w-36"
                           />
                           {teacherFeedbacks.length > 1 && (
                             <button
@@ -2198,7 +2181,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                         onChange={(e) => handleUpdateFeedback(row.id, 'comment', e.target.value)}
                         placeholder="نظر استاد، نقاط قوت و ضعف دانش‌آموز در این درس، و مباحث نیازمند تمرین..."
                         aria-label={`نظر استاد برای ${row.subject || `ردیف ${idx + 1}`}`}
-                        className="w-full text-xs sm:text-sm text-slate-800 bg-white border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:border-[#445D84] resize-y"
+                        className="w-full text-xs sm:text-sm text-slate-800 bg-white border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:border-primary resize-y"
                       />
                     </div>
                   ))}
@@ -2207,7 +2190,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
 
               {/* Counselor Overall Note */}
               <div className="rounded-xl border border-slate-300 p-3.5 bg-slate-50/40">
-                <label className="block text-xs sm:text-sm font-bold text-[#344868] mb-1.5">
+                <label className="block text-xs sm:text-sm font-bold text-primary-700 mb-1.5">
                   ۴. جمع‌بندی و توصیه مشاور / پشتیبان آموزشی:
                 </label>
                 <textarea
@@ -2215,7 +2198,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   value={counselorNote}
                   onChange={(e) => setCounselorNote(e.target.value)}
                   placeholder="توصیه کلی مشاور درباره روند مطالعه هفتگی دانش‌آموز..."
-                  className="w-full text-xs sm:text-sm text-slate-800 bg-white border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:border-[#445D84] resize-y"
+                  className="w-full text-xs sm:text-sm text-slate-800 bg-white border border-slate-200 rounded-lg p-2.5 focus:outline-none focus:border-primary resize-y"
                 />
               </div>
 

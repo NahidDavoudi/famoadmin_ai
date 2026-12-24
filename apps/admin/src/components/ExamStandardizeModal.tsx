@@ -336,7 +336,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="text-xs text-slate-500">
             {applyProgress && applying ? (
-              <span className="font-bold text-[#445D84] tabular-nums">
+              <span className="font-bold text-primary tabular-nums">
                 در حال بازنویسی: {toPersianDigits(applyProgress.done)} از{' '}
                 {toPersianDigits(applyProgress.total)} ردیف...
               </span>
@@ -424,7 +424,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
                   type="checkbox"
                   checked={onlyUnmapped}
                   onChange={(e) => setOnlyUnmapped(e.target.checked)}
-                  className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                  className="rounded border-slate-300 text-primary focus:ring-primary"
                 />
                 <span>
                   فقط ردیف‌های بدون شناسه ({toPersianDigits(unmappedCount)})
@@ -435,7 +435,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
                 disabled={loadingRows || applying}
                 onClick={loadLegacyRows}
                 aria-label="بروزرسانی لیست ردیف‌ها"
-                className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-[#445D84] cursor-pointer"
+                className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-primary cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingRows ? 'animate-spin' : ''}`} />
               </button>
@@ -469,7 +469,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
                 value={jsonPasteText}
                 onChange={(e) => setJsonPasteText(e.target.value)}
                 placeholder='[{"id": 10, "title": "زیست‌شناسی", "node_type": "lesson", "children": [{"id": 101, "title": "دهم، فصل ۱", "node_type": "chapter"}]}]'
-                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-mono focus:outline-none focus:border-[#445D84]"
+                className="w-full rounded-xl border border-slate-300 bg-white p-2.5 text-xs font-mono focus:outline-none focus:border-primary"
               />
               <div className="flex items-center justify-end gap-2">
                 <ActionButton
@@ -496,7 +496,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
         {/* Rows List */}
         {loadingRows ? (
           <div className="py-12 flex items-center justify-center gap-2 text-sm text-slate-500">
-            <Loader2 className="w-5 h-5 animate-spin text-[#445D84]" />
+            <Loader2 className="w-5 h-5 animate-spin text-primary" />
             <span>در حال بارگذاری ردیف‌های آزمون...</span>
           </div>
         ) : visibleRows.length === 0 ? (
@@ -531,7 +531,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
                       : map.status === 'error'
                         ? 'bg-red-50/40 border-red-200'
                         : map.selected
-                          ? 'bg-[#445D84]/[0.03] border-[#445D84]/40'
+                          ? 'bg-primary/[0.03] border-primary/40'
                           : 'bg-white border-slate-200'
                   }`}
                 >
@@ -548,7 +548,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
                           }))
                         }
                         aria-label={`انتخاب ردیف ${row.id} برای بازنویسی`}
-                        className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                        className="rounded border-slate-300 text-primary focus:ring-primary"
                       />
                       <span className="text-xs font-bold text-slate-800 truncate">
                         {row.student_name || `دانش‌آموز #${toPersianDigits(row.student_id)}`}
@@ -564,7 +564,7 @@ export const ExamStandardizeModal: React.FC<ExamStandardizeModalProps> = ({
 
                     <div className="flex items-center gap-1.5 text-[11px]">
                       {map.status === 'saving' && (
-                        <span className="inline-flex items-center gap-1 text-[#445D84] font-semibold">
+                        <span className="inline-flex items-center gap-1 text-primary font-semibold">
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           <span>در حال ذخیره...</span>
                         </span>

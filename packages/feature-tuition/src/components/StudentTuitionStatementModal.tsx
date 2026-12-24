@@ -110,7 +110,7 @@ export const StudentTuitionStatementModal: React.FC<StudentTuitionStatementModal
                     aria-label="جهت چاپ صورت‌حساب"
                     value={orientation}
                     onChange={(e) => setOrientation(e.target.value as PrintOrientation)}
-                    className="px-2.5 py-2 border border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-semibold focus:outline-none focus:border-[#445D84]"
+                    className="px-2.5 py-2 border border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-semibold focus:outline-none focus:border-primary"
                   >
                     <option value="portrait">A4 عمودی</option>
                     <option value="landscape">A4 افقی</option>
@@ -178,9 +178,9 @@ export const StudentTuitionStatementModal: React.FC<StudentTuitionStatementModal
                     key={sub.subscription_id}
                     className="rounded-2xl border border-slate-200 overflow-hidden"
                   >
-                    <div className="px-4 py-2.5 bg-[#445D84]/5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="px-4 py-2.5 bg-primary/5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-sm font-extrabold text-[#344868]">{sub.course.name}</h4>
+                        <h4 className="text-sm font-extrabold text-primary-700">{sub.course.name}</h4>
                         {sub.monthly_fee !== null && sub.monthly_fee !== undefined && (
                           <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-white border border-slate-200 text-slate-700 tabular-nums">
                             شهریه ماهانه:{' '}

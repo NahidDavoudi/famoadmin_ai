@@ -101,7 +101,7 @@ export const SubscriptionMonthlyFeeField: React.FC<SubscriptionMonthlyFeeFieldPr
   }
 
   return (
-    <div className="rounded-xl border border-[#445D84]/20 bg-white p-3.5 space-y-3">
+    <div className="rounded-xl border border-primary/20 bg-white p-3.5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label
           htmlFor={`${idPrefix}-monthly-fee`}
@@ -140,7 +140,7 @@ export const SubscriptionMonthlyFeeField: React.FC<SubscriptionMonthlyFeeFieldPr
             type="checkbox"
             checked={isExempt}
             onChange={(e) => onIsExemptChange(e.target.checked)}
-            className="w-4 h-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+            className="w-4 h-4 rounded border-slate-300 text-primary focus:ring-primary"
           />
           <span>معاف از شهریه (مبلغ ۰ تومان)</span>
         </label>

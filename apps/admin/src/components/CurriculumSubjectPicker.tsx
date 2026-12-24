@@ -301,7 +301,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
             htmlFor={subjectInputId}
             className="text-xs font-semibold text-slate-700 flex items-center gap-1"
           >
-            <BookOpen className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+            <BookOpen className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
             <span>
               درس <span className="text-red-500">*</span>
             </span>
@@ -344,7 +344,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
             className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
           >
             {lessonLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin text-[#445D84]" />
+              <Loader2 className="w-4 h-4 animate-spin text-primary" />
             ) : (
               <ChevronDown className="w-4 h-4" />
             )}
@@ -357,7 +357,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
           <div className="absolute z-40 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-56 overflow-y-auto">
             {lessonLoading ? (
               <div className="px-3 py-3 text-xs text-slate-500 flex items-center gap-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#445D84]" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                 <span>در حال جستجو در درخت دروس...</span>
               </div>
             ) : lessonOptions.length > 0 ? (
@@ -370,7 +370,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
                         type="button"
                         onClick={() => handleSelectLesson(node)}
                         className={`w-full text-start px-3 py-2 text-xs hover:bg-slate-50 flex items-center justify-between gap-2 cursor-pointer ${
-                          isSelected ? 'bg-[#445D84]/5 text-[#344868] font-bold' : 'text-slate-800'
+                          isSelected ? 'bg-primary/5 text-primary-700 font-bold' : 'text-slate-800'
                         }`}
                       >
                         <div className="min-w-0">
@@ -414,12 +414,12 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
             htmlFor={chapterInputId}
             className="text-xs font-semibold text-slate-600 flex items-center gap-1"
           >
-            <Tag className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+            <Tag className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
             <span>مباحث (فصل / گفتار)</span>
           </label>
           <div className="flex items-center gap-2">
             {selectedTopicIds.length > 0 && (
-              <span className="text-[10px] font-bold text-[#445D84] tabular-nums">
+              <span className="text-[10px] font-bold text-primary tabular-nums">
                 {toPersianDigits(selectedTopicIds.length)} مبحث
               </span>
             )}
@@ -430,7 +430,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
                 setManualChapterMode((prev) => !prev);
                 setTopicOpen(false);
               }}
-              className="text-[10px] font-semibold text-slate-500 hover:text-[#445D84] underline cursor-pointer"
+              className="text-[10px] font-semibold text-slate-500 hover:text-primary underline cursor-pointer"
             >
               {manualChapterMode ? 'انتخاب از درخت' : 'ویرایش متنی'}
             </button>
@@ -466,7 +466,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
               chapterError
                 ? 'border-red-400 bg-red-50/20'
                 : topicOpen
-                  ? 'border-[#445D84]'
+                  ? 'border-primary'
                   : 'border-slate-200'
             }`}
           >
@@ -478,7 +478,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
                   return (
                     <span
                       key={`${tid}-${idx}`}
-                      className="inline-flex items-center gap-1 max-w-full bg-[#445D84]/10 text-[#344868] border border-[#445D84]/25 rounded-lg px-2 py-0.5 text-[11px] font-semibold"
+                      className="inline-flex items-center gap-1 max-w-full bg-primary/10 text-primary-700 border border-primary/25 rounded-lg px-2 py-0.5 text-[11px] font-semibold"
                     >
                       <span className="truncate max-w-[200px]" title={label}>
                         {label}
@@ -488,7 +488,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
                           type="button"
                           onClick={() => handleRemoveTopicAt(idx)}
                           aria-label={`حذف مبحث ${label}`}
-                          className="text-[#445D84] hover:text-red-600 cursor-pointer shrink-0"
+                          className="text-primary hover:text-red-600 cursor-pointer shrink-0"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -547,7 +547,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
                 className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none py-0.5"
               />
               {topicLoading && (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#445D84] shrink-0" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
               )}
             </div>
           </div>
@@ -559,7 +559,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
           <div className="absolute z-40 w-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg max-h-60 overflow-y-auto">
             {topicLoading ? (
               <div className="px-3 py-3 text-xs text-slate-500 flex items-center gap-2">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#445D84]" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" />
                 <span>در حال دریافت مباحث...</span>
               </div>
             ) : topicOptions.length > 0 ? (
@@ -613,7 +613,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
                     setManualChapterMode(true);
                     setTopicOpen(false);
                   }}
-                  className="text-[#445D84] font-bold hover:underline cursor-pointer"
+                  className="text-primary font-bold hover:underline cursor-pointer"
                 >
                   تغییر به حالت تایپ دستی مبحث
                 </button>

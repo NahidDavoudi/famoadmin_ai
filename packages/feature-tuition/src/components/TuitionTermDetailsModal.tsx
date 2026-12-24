@@ -381,10 +381,10 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
             {isAdmin && isEditingTerm && (
               <form
                 onSubmit={handleSaveTermEdit}
-                className="rounded-2xl border-2 border-[#445D84]/30 bg-slate-50/80 p-4 space-y-4"
+                className="rounded-2xl border-2 border-primary/30 bg-slate-50/80 p-4 space-y-4"
               >
                 <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-1.5">
+                  <h4 className="text-sm font-extrabold text-primary-700 flex items-center gap-1.5">
                     <Pencil className="w-4 h-4" />
                     <span>ویرایش مبلغ و تاریخ‌های ترم</span>
                   </h4>
@@ -423,7 +423,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                         type="checkbox"
                         checked={setAsDefault}
                         onChange={(e) => setSetAsDefault(e.target.checked)}
-                        className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                        className="rounded border-slate-300 text-primary focus:ring-primary"
                       />
                       <span>از این به بعد هم همین باشد (به‌روزرسانی شهریه پیش‌فرض اشتراک)</span>
                     </label>
@@ -517,8 +517,8 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
 
             {/* Payments History */}
             <div className="space-y-2.5">
-              <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-1.5">
-                <Banknote className="w-4 h-4 text-[#445D84]" />
+              <h4 className="text-sm font-extrabold text-primary-700 flex items-center gap-1.5">
+                <Banknote className="w-4 h-4 text-primary" />
                 <span>فهرست پرداخت‌ها و ابطال‌ها ({toPersianDigits(details.payments.length)})</span>
               </h4>
 
@@ -527,7 +527,100 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                   هنوز پرداختی برای این ترم ثبت نشده است.
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <>
+                  {/* Mobile Payment Cards */}
+                  <div className="md:hidden space-y-2.5">
+                    {details.payments.map((p) => {
+                      const isReversal = p.kind === 'reversal';
+                      return (
+                        <div
+                          key={p.id}
+                          className={`rounded-xl border border-slate-200 p-3 space-y-2 text-xs ${
+                            isReversal
+                              ? 'bg-rose-50/50'
+                              : p.is_reversed
+                                ? 'bg-slate-50/70 opacity-75'
+                                : 'bg-white'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`font-extrabold tabular-nums ${
+                                    isReversal
+                                      ? 'text-red-600'
+                                      : p.is_reversed
+                                        ? 'text-slate-500 line-through'
+                                        : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {formatToman(p.amount)}
+                                </span>
+                                {isReversal && (
+                                  <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold">
+                                    ابطال #{toPersianDigits(p.reverses_payment_id)}
+                                  </span>
+                                )}
+                                {!isReversal && p.is_reversed && (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold">
+                                    باطل‌شده
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-slate-500 tabular-nums">
+                                {toPersianDigits(formatGregorianToJalali(p.paid_on))}
+                                {p.recorded_by?.name ? ` • ${p.recorded_by.name}` : ''}
+                              </div>
+                            </div>
+                            <TuitionMethodBadge method={p.method} />
+                          </div>
+                          {(p.reference || p.note) && (
+                            <div className="text-[11px] text-slate-600 space-y-0.5">
+                              {p.reference && (
+                                <div className="font-mono tabular-nums">
+                                  پیگیری: {toPersianDigits(p.reference)}
+                                </div>
+                              )}
+                              {p.note && <div className="text-slate-500">{p.note}</div>}
+                            </div>
+                          )}
+                          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                            <ActionButton
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              loading={printingPaymentId === p.id}
+                              onClick={() => handlePrintPaymentReceipt(p)}
+                              icon={<Printer className="w-3.5 h-3.5" />}
+                              className="min-h-11 text-primary hover:bg-slate-100 text-xs"
+                            >
+                              رسید
+                            </ActionButton>
+                            {isAdmin && !isReversal && !p.is_reversed && (
+                              <ActionButton
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setReversingPayment(p);
+                                  setReverseReason('');
+                                  setReverseError('');
+                                }}
+                                icon={<RotateCcw className="w-3.5 h-3.5" />}
+                                className="min-h-11 text-red-600 hover:bg-red-50 text-xs"
+                              >
+                                ابطال
+                              </ActionButton>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Desktop Payments Table */}
+                  <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200">
                   <table className="w-full text-right border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
@@ -607,7 +700,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                                   loading={printingPaymentId === p.id}
                                   onClick={() => handlePrintPaymentReceipt(p)}
                                   icon={<Printer className="w-3.5 h-3.5" />}
-                                  className="text-[#445D84] hover:bg-slate-100 text-[11px]"
+                                  className="text-primary hover:bg-slate-100 text-[11px]"
                                 >
                                   رسید
                                 </ActionButton>
@@ -635,14 +728,15 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </div>
 
             {/* Admin-only Term Audit Log */}
             {canSeeAuditLog && (
               <div className="space-y-2.5">
-                <h4 className="text-sm font-extrabold text-[#344868] flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-[#445D84]" />
+                <h4 className="text-sm font-extrabold text-primary-700 flex items-center gap-1.5">
+                  <History className="w-4 h-4 text-primary" />
                   <span>تاریخچه تغییرات این ترم</span>
                 </h4>
 
@@ -665,7 +759,7 @@ export const TuitionTermDetailsModal: React.FC<TuitionTermDetailsModalProps> = (
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
-                              <span className="font-bold text-[#344868]">
+                              <span className="font-bold text-primary-700">
                                 {TUITION_ACTION_LABELS[log.action] || log.action}
                               </span>
                               <span className="text-slate-500">توسط {log.actor.name}</span>

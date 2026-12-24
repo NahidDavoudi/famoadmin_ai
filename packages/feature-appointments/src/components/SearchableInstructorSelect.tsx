@@ -20,7 +20,7 @@ export interface SearchableInstructorSelectProps {
 
 /**
  * Searchable official-instructor selector built strictly with existing `@famo/ui` field
- * classes and admin `#445D84` / `slate` styling.
+ * classes and primary palette styling.
  */
 export const SearchableInstructorSelect: React.FC<SearchableInstructorSelectProps> = ({
   id,
@@ -115,7 +115,7 @@ export const SearchableInstructorSelect: React.FC<SearchableInstructorSelectProp
           <span className="flex min-w-0 items-center gap-2 truncate">
             {selectedInstructor ? (
               <>
-                <UserCheck className="h-4 w-4 shrink-0 text-[#445D84]" />
+                <UserCheck className="h-4 w-4 shrink-0 text-primary" />
                 <span className="truncate font-bold text-slate-800">
                   {selectedInstructor.name}
                 </span>
@@ -171,7 +171,7 @@ export const SearchableInstructorSelect: React.FC<SearchableInstructorSelectProp
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="جست‌وجوی نام، عنوان یا موبایل مدرس..."
-                  className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-8 pl-2.5 text-xs text-slate-700 outline-none focus:border-[#445D84] focus:ring-2 focus:ring-[#445D84]/15"
+                  className="w-full rounded-lg border border-slate-200 bg-white py-1.5 pr-8 pl-2.5 text-xs text-slate-700 outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
                 />
               </div>
             </div>
@@ -184,11 +184,11 @@ export const SearchableInstructorSelect: React.FC<SearchableInstructorSelectProp
                   aria-selected={value === null}
                   onClick={() => handleSelect(null)}
                   className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-right text-xs transition-colors hover:bg-slate-50 ${
-                    value === null ? 'bg-[#445D84]/5 font-bold text-[#445D84]' : 'text-slate-500'
+                    value === null ? 'bg-primary/5 font-bold text-primary' : 'text-slate-500'
                   }`}
                 >
                   <span>{emptyLabel}</span>
-                  {value === null && <Check className="h-3.5 w-3.5 shrink-0 text-[#445D84]" />}
+                  {value === null && <Check className="h-3.5 w-3.5 shrink-0 text-primary" />}
                 </button>
               )}
 
@@ -211,14 +211,14 @@ export const SearchableInstructorSelect: React.FC<SearchableInstructorSelectProp
                       aria-selected={isSelected}
                       onClick={() => handleSelect(inst.id)}
                       className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-right transition-colors hover:bg-slate-50 ${
-                        isSelected ? 'bg-[#445D84]/5' : ''
+                        isSelected ? 'bg-primary/5' : ''
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <span
                             className={`truncate text-xs font-bold ${
-                              isSelected ? 'text-[#445D84]' : 'text-slate-800'
+                              isSelected ? 'text-primary' : 'text-slate-800'
                             }`}
                           >
                             {inst.name}
@@ -237,7 +237,7 @@ export const SearchableInstructorSelect: React.FC<SearchableInstructorSelectProp
                           </p>
                         )}
                       </div>
-                      {isSelected && <Check className="h-4 w-4 shrink-0 text-[#445D84]" />}
+                      {isSelected && <Check className="h-4 w-4 shrink-0 text-primary" />}
                     </button>
                   );
                 })

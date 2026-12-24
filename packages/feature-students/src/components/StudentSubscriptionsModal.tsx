@@ -299,7 +299,7 @@ export const StudentSubscriptionsModal: React.FC<StudentSubscriptionsModalProps>
           {/* Summary Pills */}
           <div className="grid grid-cols-3 gap-2.5">
             <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#445D84]/10 text-[#445D84] flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <BookOpen className="w-4 h-4" />
               </div>
               <div>
@@ -341,7 +341,7 @@ export const StudentSubscriptionsModal: React.FC<StudentSubscriptionsModalProps>
             className="bg-slate-50/90 border border-slate-200/90 rounded-2xl p-4 space-y-3.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <h4 className="text-sm font-bold text-[#344868] flex items-center gap-1.5">
+              <h4 className="text-sm font-bold text-primary-700 flex items-center gap-1.5">
                 {editingSub ? (
                   <>
                     <Pencil className="w-4 h-4" />
@@ -513,7 +513,7 @@ export const StudentSubscriptionsModal: React.FC<StudentSubscriptionsModalProps>
           </form>
           ) : (
             <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-600 flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-[#445D84] shrink-0" />
+              <BookOpen className="w-4 h-4 text-primary shrink-0" />
               <span>دوره‌های ثبت‌شده‌ی دانش‌آموز (حالت نمایش؛ تغییر اشتراک فقط توسط مدیر یا پشتیبان انجام می‌شود).</span>
             </div>
           )}
@@ -529,7 +529,7 @@ export const StudentSubscriptionsModal: React.FC<StudentSubscriptionsModalProps>
                   type="checkbox"
                   checked={onlyActive}
                   onChange={(e) => setOnlyActive(e.target.checked)}
-                  className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                  className="rounded border-slate-300 text-primary focus:ring-primary"
                 />
                 <span>فقط اشتراک‌های فعال</span>
               </label>
@@ -585,7 +585,7 @@ export const StudentSubscriptionsModal: React.FC<StudentSubscriptionsModalProps>
                         {getSubscriptionStatusLabel(sub.status, sub.is_active)}
                       </span>
                       {sub.monthly_fee !== null && sub.monthly_fee !== undefined ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-[#445D84]/10 text-[#344868] tabular-nums">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-bold bg-primary/10 text-primary-700 tabular-nums">
                           <span>
                             شهریه ماهانه:{' '}
                             {sub.monthly_fee === 0
@@ -640,7 +640,7 @@ export const StudentSubscriptionsModal: React.FC<StudentSubscriptionsModalProps>
                         onChange={(e) =>
                           handleQuickStatusChange(sub, e.target.value as SubscriptionStatus)
                         }
-                        className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:border-[#445D84] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:border-primary cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
                           <option key={opt.value} value={opt.value}>

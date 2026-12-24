@@ -9,7 +9,7 @@ import {
   TUITION_ENTITY_TYPE_LABELS,
 } from '../lib/tuition';
 import type { ToastType, TuitionAuditLogItem } from '@famo/feature-core';
-import { ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
+import { ActionButton, DataTable, type Column, getFieldClass, JalaliDatePicker } from '@famo/ui';
 
 interface TuitionAuditLogTabProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -117,7 +117,7 @@ export const TuitionAuditLogTab: React.FC<TuitionAuditLogTabProps> = ({ showToas
               htmlFor="auditEntityId"
               className="block text-xs font-bold text-slate-700 mb-1.5"
             >
-              شناسه رکورد:
+              شناسه مورد:
             </label>
             <input
               id="auditEntityId"
@@ -173,7 +173,7 @@ export const TuitionAuditLogTab: React.FC<TuitionAuditLogTabProps> = ({ showToas
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
           <div className="text-xs text-slate-500 tabular-nums">
-            مجموع رکوردها: <strong className="text-slate-700">{toPersianDigits(total)}</strong>
+            مجموع موارد: <strong className="text-slate-700">{toPersianDigits(total)}</strong>
           </div>
           <div className="flex items-center gap-2">
             {hasFilters && (
@@ -211,83 +211,102 @@ export const TuitionAuditLogTab: React.FC<TuitionAuditLogTabProps> = ({ showToas
         ) : items.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <History className="w-10 h-10 text-slate-300 mx-auto" />
-            <p className="text-sm font-bold text-slate-600">رکوردی در لاگ ممیزی یافت نشد</p>
+            <p className="text-sm font-bold text-slate-600">موردی در لاگ ممیزی یافت نشد</p>
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-right border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold">
-                    <th className="py-3 px-3 whitespace-nowrap">تاریخ</th>
-                    <th className="py-3 px-3 whitespace-nowrap">اقدام‌کننده</th>
-                    <th className="py-3 px-3 whitespace-nowrap">عملیات / موجودیت</th>
-                    <th className="py-3 px-3 min-w-[260px]">تغییرات (قبل ← بعد)</th>
-                    <th className="py-3 px-3 min-w-[160px]">علت</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {items.map((log) => {
+            <DataTable<TuitionAuditLogItem>
+              columns={[
+                {
+                  key: 'action',
+                  header: 'عملیات / موجودیت',
+                  priority: 'primary',
+                  isMobileTitle: true,
+                  cell: (log) => (
+                    <div>
+                      <div className="font-extrabold text-primary-700">
+                        {TUITION_ACTION_LABELS[log.action] || log.action}
+                      </div>
+                      <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                        {TUITION_ENTITY_TYPE_LABELS[log.entity_type] || log.entity_type} #
+                        {toPersianDigits(log.entity_id)}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'created_at',
+                  header: 'تاریخ',
+                  priority: 'secondary',
+                  cellClassName: 'whitespace-nowrap tabular-nums text-xs text-slate-600',
+                  cell: (log) =>
+                    log.created_at
+                      ? toPersianDigits(formatGregorianToJalali(log.created_at))
+                      : '—',
+                },
+                {
+                  key: 'actor',
+                  header: 'اقدام‌کننده',
+                  priority: 'secondary',
+                  cell: (log) => (
+                    <div>
+                      <div className="font-bold text-slate-800">{log.actor.name}</div>
+                      {log.actor.role && (
+                        <div className="text-[10.5px] text-slate-400">{log.actor.role}</div>
+                      )}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'diffs',
+                  header: 'تغییرات (قبل ← بعد)',
+                  priority: 'secondary',
+                  cell: (log) => {
                     const diffs = buildAuditDiffEntries(log.before, log.after);
                     const changedDiffs = diffs.filter((d) => d.changed);
                     const displayDiffs = changedDiffs.length > 0 ? changedDiffs : diffs;
-
+                    if (displayDiffs.length === 0) {
+                      return <span className="text-slate-400">—</span>;
+                    }
                     return (
-                      <tr key={log.id} className="align-top hover:bg-slate-50/50">
-                        <td className="py-3 px-3 whitespace-nowrap tabular-nums text-slate-600">
-                          {log.created_at
-                            ? toPersianDigits(formatGregorianToJalali(log.created_at))
-                            : '—'}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-bold text-slate-800">{log.actor.name}</div>
-                          {log.actor.role && (
-                            <div className="text-[10.5px] text-slate-400">{log.actor.role}</div>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
-                          <div className="font-extrabold text-[#344868]">
-                            {TUITION_ACTION_LABELS[log.action] || log.action}
-                          </div>
-                          <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                            {TUITION_ENTITY_TYPE_LABELS[log.entity_type] || log.entity_type} #
-                            {toPersianDigits(log.entity_id)}
-                          </div>
-                        </td>
-                        <td className="py-3 px-3">
-                          {displayDiffs.length === 0 ? (
-                            <span className="text-slate-400">—</span>
-                          ) : (
-                            <div className="flex flex-wrap gap-1.5">
-                              {displayDiffs.map((d) => (
-                                <span
-                                  key={d.key}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px]"
-                                >
-                                  <span className="font-bold text-slate-600">{d.label}:</span>
-                                  {d.beforeText !== '—' && (
-                                    <>
-                                      <span className="text-slate-400 line-through">
-                                        {d.beforeText}
-                                      </span>
-                                      <span className="text-slate-400">←</span>
-                                    </>
-                                  )}
-                                  <span className="font-bold text-emerald-700">{d.afterText}</span>
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-slate-700">
-                          {log.reason || <span className="text-slate-400">—</span>}
-                        </td>
-                      </tr>
+                      <div className="flex flex-wrap gap-1.5">
+                        {displayDiffs.map((d) => (
+                          <span
+                            key={d.key}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px]"
+                          >
+                            <span className="font-bold text-slate-600">{d.label}:</span>
+                            {d.beforeText !== '—' && (
+                              <>
+                                <span className="text-slate-400 line-through">{d.beforeText}</span>
+                                <span className="text-slate-400">←</span>
+                              </>
+                            )}
+                            <span className="font-bold text-emerald-700">{d.afterText}</span>
+                          </span>
+                        ))}
+                      </div>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                  },
+                },
+                {
+                  key: 'reason',
+                  header: 'علت',
+                  priority: 'secondary',
+                  hideWhenEmpty: true,
+                  value: (log) => log.reason,
+                  cell: (log) =>
+                    log.reason ? (
+                      <span className="text-slate-700">{log.reason}</span>
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    ),
+                },
+              ]}
+              data={items}
+              rowKey={(log) => log.id}
+              ariaLabel="جدول لاگ ممیزی شهریه"
+            />
 
             {totalPages > 1 && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-xs">
@@ -302,6 +321,7 @@ export const TuitionAuditLogTab: React.FC<TuitionAuditLogTabProps> = ({ showToas
                     disabled={page <= 1 || loading}
                     onClick={() => loadLogs(page - 1)}
                     icon={<ChevronRight className="w-3.5 h-3.5" />}
+                    className="min-h-11 md:min-h-0"
                   >
                     قبلی
                   </ActionButton>
@@ -311,6 +331,7 @@ export const TuitionAuditLogTab: React.FC<TuitionAuditLogTabProps> = ({ showToas
                     size="sm"
                     disabled={page >= totalPages || loading}
                     onClick={() => loadLogs(page + 1)}
+                    className="min-h-11 md:min-h-0"
                   >
                     <span>بعدی</span>
                     <ChevronLeft className="w-3.5 h-3.5" />

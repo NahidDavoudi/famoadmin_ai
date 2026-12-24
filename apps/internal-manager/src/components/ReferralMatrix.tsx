@@ -182,7 +182,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <DoorOpen className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+              <DoorOpen className="w-5 h-5 text-primary" aria-hidden="true" />
               <span>جدول ارجاع رفع اشکال</span>
             </h2>
             <p className="text-xs text-slate-500 mt-1">
@@ -239,7 +239,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                     onClick={() => onActiveFieldChange(field)}
                     className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#445D84] text-white shadow-xs'
+                        ? 'bg-primary text-white shadow-xs'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
                     }`}
                   >
@@ -350,7 +350,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                   scope="col"
                   className="px-3 py-3 text-center min-w-[168px] border-l-2 border-slate-200 bg-indigo-50/60"
                 >
-                  <div className="inline-flex items-center justify-center gap-1 text-xs font-extrabold text-[#445D84]">
+                  <div className="inline-flex items-center justify-center gap-1 text-xs font-extrabold text-primary">
                     <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>آزمون</span>
                   </div>
@@ -397,7 +397,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                             <button
                               type="button"
                               onClick={() => onEditClassroomTeacher(col)}
-                              className="p-1 rounded-lg text-slate-400 hover:text-[#445D84] hover:bg-[#445D84]/10 cursor-pointer shrink-0"
+                              className="p-1 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/10 cursor-pointer shrink-0"
                               title={`تعیین یا تغییر مدرس جلسه برای ${col.name}`}
                               aria-label={`تغییر مدرس جلسه برای ${col.name}`}
                             >

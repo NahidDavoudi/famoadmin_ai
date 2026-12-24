@@ -50,7 +50,7 @@ const MOBILE_INPUT_CLASS = (hasError: boolean) =>
   `w-full min-h-[48px] h-12 px-3.5 py-2.5 rounded-xl border-2 text-base transition-colors focus:outline-none ${
     hasError
       ? 'border-rose-500 bg-rose-50/40 text-slate-900 focus:border-rose-600'
-      : 'border-slate-200 bg-white text-slate-800 focus:border-[#445D84]'
+      : 'border-slate-200 bg-white text-slate-800 focus:border-primary'
   }`;
 
 export interface RemedialTabPanelProps {
@@ -662,7 +662,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
                     }}
                     className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       remedialFieldTab === f
-                        ? 'bg-[#445D84] text-white shadow-xs'
+                        ? 'bg-primary text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -696,7 +696,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
                     onClick={() => handleChangeTeacherStatus(st.id)}
                     className={`min-h-[34px] px-2.5 py-1 rounded-lg font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                       teacherStatus === st.id
-                        ? 'bg-[#445D84] text-white'
+                        ? 'bg-primary text-white'
                         : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
@@ -738,7 +738,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
                 onClick={() => setRemedialStatusFilter('all')}
                 className={`min-h-[40px] inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
                   remedialStatusFilter === 'all'
-                    ? 'bg-[#445D84] text-white border-[#445D84]'
+                    ? 'bg-primary text-white border-primary'
                     : 'bg-white text-slate-700 border-slate-200'
                 }`}
               >
@@ -779,7 +779,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
               onClick={() => fetchRemedialAndAttendanceData(remedialDate)}
               className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-[#445D84]" />
+              <RefreshCw className="w-3.5 h-3.5 text-primary" />
               <span>بروزرسانی بورد کلاس‌ها</span>
             </button>
           </div>
@@ -806,7 +806,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
               <div className="hidden md:block rounded-xl border border-slate-200/80 overflow-hidden">
                 <table className="w-full text-start border-collapse">
                   <thead>
-                    <tr className="bg-[#344868] text-white text-xs">
+                    <tr className="bg-primary-700 text-white text-xs">
                       <th className="py-3.5 px-4 font-bold min-w-[170px]">
                         نام دانش‌آموز ({remedialFieldTab})
                       </th>
@@ -1151,7 +1151,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
                       return (
                         <div
                           key={col.id}
-                          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#344868] text-white text-xs"
+                          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-primary-700 text-white text-xs"
                         >
                           <span className="font-bold">{col.class_name}</span>
                           <span className="text-[11px] text-emerald-200">
@@ -1523,7 +1523,7 @@ export const RemedialTabPanel: React.FC<RemedialTabPanelProps> = ({
               <button
                 type="submit"
                 disabled={isSavingGuest}
-                className="w-full min-h-[48px] h-12 rounded-xl bg-[#445D84] hover:bg-[#344868] text-white font-bold text-base inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full min-h-[48px] h-12 rounded-xl bg-primary hover:bg-primary-700 text-white font-bold text-base inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {isSavingGuest && <RefreshCw className="w-4 h-4 animate-spin" />}
                 <span>ثبت حضور مهمان</span>

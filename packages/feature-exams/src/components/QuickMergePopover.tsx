@@ -53,7 +53,7 @@ export const QuickMergePopover: React.FC<QuickMergePopoverProps> = ({
               key={target.id}
               type="button"
               onClick={() => onSelectTarget(target.id)}
-              className="w-full text-start px-2.5 py-2 text-xs hover:bg-[#445D84]/5 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+              className="w-full text-start px-2.5 py-2 text-xs hover:bg-primary/5 flex items-center justify-between gap-2 cursor-pointer transition-colors"
             >
               <span className="font-semibold text-slate-800 truncate">
                 {toPersianDigits(targetIdx + 1)}. {target.subject || 'درس بدون عنوان'}
@@ -71,7 +71,7 @@ export const QuickMergePopover: React.FC<QuickMergePopoverProps> = ({
           type="checkbox"
           checked={includeSecondaryTopics}
           onChange={(e) => onIncludeSecondaryTopicsChange(e.target.checked)}
-          className="mt-0.5 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84] cursor-pointer"
+          className="mt-0.5 rounded border-slate-300 text-primary focus:ring-primary cursor-pointer"
         />
         <span>مباحث این ردیف هم به درس مقصد اضافه شود</span>
       </label>

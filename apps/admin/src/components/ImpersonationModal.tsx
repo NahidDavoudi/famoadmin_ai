@@ -154,8 +154,8 @@ export const ImpersonationModal: React.FC<ImpersonationModalProps> = ({
       onClose={() => {
         if (!submitting) onClose();
       }}
-      title="شروع ایمپرسونیشن"
-      subtitle="مشاهده پنل کاربر دیگر به صورت فقط‌خواندنی (۱۵ دقیقه)"
+      title="ورود موقت به پنل کاربر"
+      subtitle="شما به‌مدت ۱۵ دقیقه با سطح دسترسی این کاربر وارد پنل او می‌شوید"
       icon={<UserCog className="w-5 h-5" />}
       iconColorClass="bg-amber-500 text-white"
       size="sm"
@@ -281,7 +281,7 @@ export const ImpersonationModal: React.FC<ImpersonationModalProps> = ({
           disabled={loading || Boolean(loadError) || !selectedUserId}
           className="w-full py-2.5 bg-amber-600 hover:bg-amber-700"
         >
-          شروع مشاهده فقط‌خواندنی
+          ورود موقت به پنل کاربر
         </ActionButton>
       </form>
     </Modal>

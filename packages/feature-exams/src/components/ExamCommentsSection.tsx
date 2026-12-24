@@ -122,11 +122,11 @@ export const ExamCommentsSection: React.FC<ExamCommentsSectionProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border-2 border-[#445D84]/25 bg-slate-50/60 p-4 space-y-4">
+    <div className="rounded-2xl border-2 border-primary/25 bg-slate-50/60 p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-extrabold text-sm sm:text-base text-[#344868] flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+          <h3 className="font-extrabold text-sm sm:text-base text-primary-700 flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-primary" aria-hidden="true" />
             <span>۵. ثبت و ذخیره نظر رسمی استاد / مشاور در کارنامه آنلاین والدین:</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
@@ -138,7 +138,7 @@ export const ExamCommentsSection: React.FC<ExamCommentsSectionProps> = ({
           type="button"
           variant="secondary"
           onClick={handleImportFromFeedbackBoxes}
-          icon={<Sparkles className="w-3.5 h-3.5 text-[#445D84]" />}
+          icon={<Sparkles className="w-3.5 h-3.5 text-primary" />}
           className="px-3 py-1.5 text-xs"
         >
           <span>درج خودکار از نظرات دروس و جمع‌بندی بالا</span>
@@ -159,7 +159,7 @@ export const ExamCommentsSection: React.FC<ExamCommentsSectionProps> = ({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-[#445D84]" />
+                    <UserCheck className="w-4 h-4 text-primary" />
                     <span className="font-bold text-xs text-slate-800">
                       {item.author_name || getAuthorRoleLabel(item.author_role)}
                     </span>
@@ -236,7 +236,7 @@ export const ExamCommentsSection: React.FC<ExamCommentsSectionProps> = ({
           className={`w-full text-xs sm:text-sm text-slate-800 bg-white border-2 rounded-xl p-3 focus:outline-none resize-y ${
             commentError
               ? 'border-red-400 focus:border-red-500'
-              : 'border-slate-200 focus:border-[#445D84]'
+              : 'border-slate-200 focus:border-primary'
           }`}
         />
         <FieldError message={commentError || undefined} />

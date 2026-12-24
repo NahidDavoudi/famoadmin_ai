@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Inbox } from 'lucide-react';
 import type { TableSortControls } from '../lib/table-sort';
 
@@ -196,6 +196,7 @@ export function DataTable<T>({
   const activeSort = sortController ?? sortControlsProp;
   const customMobileCard = renderMobileCard ?? mobileCardRender;
   const resolvedAriaLabel = tableAriaLabel || ariaLabel;
+  const mobileSortSelectId = useId();
 
   const visibleColumns = useMemo(() => resolveVisibleColumns(columns, items), [columns, items]);
 
@@ -297,17 +298,17 @@ export function DataTable<T>({
       {hasSortOptions && activeSort && (
         <div className="md:hidden px-3 py-2.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center gap-2">
           <label
-            htmlFor="mobile-table-sort-select"
+            htmlFor={mobileSortSelectId}
             className="text-xs font-semibold text-slate-500 whitespace-nowrap"
           >
             {sortBarLabel}
           </label>
           <select
-            id="mobile-table-sort-select"
+            id={mobileSortSelectId}
             aria-label="مرتب‌سازی بر اساس"
             value={activeSort.sort}
             onChange={(e) => activeSort.setSortKey(e.target.value)}
-            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-primary"
+            className="flex-1 min-w-0 min-h-11 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:border-primary"
           >
             {activeSort.options.map((opt) => (
               <option key={opt.key} value={opt.key}>
@@ -320,7 +321,7 @@ export function DataTable<T>({
             onClick={() => activeSort.toggleDirection()}
             title={activeSort.order === 'asc' ? 'صعودی — تغییر به نزولی' : 'نزولی — تغییر به صعودی'}
             aria-label={activeSort.order === 'asc' ? 'جهت مرتب‌سازی صعودی' : 'جهت مرتب‌سازی نزولی'}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-primary hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1 min-w-11 min-h-11 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-primary hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
           >
             {activeSort.order === 'asc' ? (
               <>
@@ -507,7 +508,7 @@ export function DataTable<T>({
               type="button"
               disabled={pagination.page <= 1}
               onClick={() => pagination.onPageChange(pagination.page - 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-medium"
+              className="inline-flex items-center gap-1 min-h-11 md:min-h-0 px-3 py-2 md:py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-medium"
             >
               <ChevronRight className="w-3.5 h-3.5" />
               <span>قبلی</span>
@@ -516,7 +517,7 @@ export function DataTable<T>({
               type="button"
               disabled={pagination.page >= pagination.totalPages}
               onClick={() => pagination.onPageChange(pagination.page + 1)}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-medium"
+              className="inline-flex items-center gap-1 min-h-11 md:min-h-0 px-3 py-2 md:py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer font-medium"
             >
               <span>بعدی</span>
               <ChevronLeft className="w-3.5 h-3.5" />

@@ -29,7 +29,7 @@ import {
   type FieldErrors,
 } from '../lib/form-validation';
 import type { BlogPost, BlogSortKey, SortOrder, ToastType } from '../types';
-import { ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, type Column } from '@famo/ui';
+import { Badge, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, type Column, type RowActionItem } from '@famo/ui';
 
 const BLOG_SORT_CONFIG: TableSortConfig<BlogSortKey> = {
   allowedKeys: ['published_at', 'title', 'views', 'status'],
@@ -271,7 +271,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
     return (
       <div id="page-blog-editor" className="space-y-6">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <Newspaper className="w-6 h-6" aria-hidden="true" />
             <span>{editingPostId ? 'ویرایش پست وبلاگ' : 'افزودن پست جدید'}</span>
           </h1>
@@ -385,7 +385,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
               placeholder="خلاصه کوتاه برای پیش‌نمایش کارت..."
               value={formState.excerpt}
               onChange={(e) => setFormState({ ...formState, excerpt: e.target.value })}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -397,7 +397,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
               className={`border-2 rounded-xl overflow-hidden transition-colors ${
                 errors.content
                   ? 'border-red-500 bg-red-50/30 ring-2 ring-red-500/10 input-error-shake'
-                  : 'border-slate-200 focus-within:border-[#445D84]'
+                  : 'border-slate-200 focus-within:border-primary'
               }`}
             >
               <div
@@ -523,7 +523,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
               placeholder="توضیحات برای موتورهای جستجو (حداکثر ۳۰۰ کاراکتر)"
               value={formState.meta_description}
               onChange={(e) => setFormState({ ...formState, meta_description: e.target.value })}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -533,7 +533,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                 type="checkbox"
                 checked={formState.is_published}
                 onChange={(e) => setFormState({ ...formState, is_published: e.target.checked })}
-                className="w-4 h-4 rounded text-[#445D84]"
+                className="w-4 h-4 rounded text-primary"
               />
               <span className="text-sm font-medium text-slate-700">انتشار عمومی پست در وبلاگ</span>
             </label>
@@ -574,6 +574,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       header: 'عنوان',
       sortKey: 'title',
       priority: 'primary',
+      isMobileTitle: true,
       cellClassName: 'min-w-0',
       cell: (p) => (
         <div className="min-w-0">
@@ -602,6 +603,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       key: 'slug',
       header: 'اسلاگ',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'w-28 xl:w-36',
       cellClassName: 'w-28 xl:w-36 min-w-0',
       cell: (p) => (
@@ -618,16 +620,12 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       sortKey: 'status',
       priority: 'secondary',
       mobileLabel: 'وضعیت',
-      headerClassName: 'w-20 xl:w-24',
-      cellClassName: 'w-20 xl:w-24',
+      headerClassName: 'w-24 xl:w-28',
+      cellClassName: 'w-24 xl:w-28',
       cell: (p) => (
-        <span
-          className={`text-xs font-semibold ${
-            (p.published ?? p.is_published) ? 'text-emerald-700' : 'text-slate-500'
-          }`}
-        >
+        <Badge variant={(p.published ?? p.is_published) ? 'success' : 'neutral'} size="sm">
           {(p.published ?? p.is_published) ? 'منتشر شده' : 'پیش‌نویس'}
-        </span>
+        </Badge>
       ),
     },
     {
@@ -635,6 +633,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       header: 'بازدیدها',
       sortKey: 'views',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'w-20 xl:w-24 text-center',
       cellClassName: 'w-20 xl:w-24 text-center tabular-nums font-medium text-slate-600',
       cell: (p) => toPersianDigits(p.views || 0),
@@ -668,7 +667,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
   return (
     <div id="page-blog" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+        <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
           <Newspaper className="w-6 h-6" aria-hidden="true" />
           <span>مدیریت وبلاگ</span>
         </h1>
@@ -713,37 +712,35 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
             ariaLabel="جدول مقالات وبلاگ"
             sortController={sortCtrl}
             actionsHeader="عملیات"
-            actionsHeaderClassName="w-28"
-            actionsCellClassName="w-28 shrink-0"
-            renderActions={(p) => (
-              <div className="flex items-center gap-1 shrink-0">
-                <ActionButton
-                  type="button"
-                  variant="ghost"
-                  onClick={() => openEditor(p)}
-                  className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
-                  title="ویرایش"
-                  aria-label={`ویرایش پست ${p.title}`}
-                >
-                  <Pencil className="w-4 h-4" />
-                </ActionButton>
-                <ActionButton
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setDeleteTarget(p)}
-                  className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
-                  title="حذف"
-                  aria-label={`حذف پست ${p.title}`}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </ActionButton>
-              </div>
-            )}
+            actionsHeaderClassName="w-24 text-center"
+            actionsCellClassName="w-24 text-center whitespace-nowrap"
+            renderActions={(p) => {
+              const items: RowActionItem[] = [
+                {
+                  id: 'delete',
+                  label: 'حذف مطلب',
+                  icon: Trash2,
+                  group: 'danger',
+                  onSelect: () => setDeleteTarget(p),
+                },
+              ];
+              return (
+                <RowActions
+                  primary={{
+                    label: 'ویرایش',
+                    icon: Pencil,
+                    onClick: () => openEditor(p),
+                  }}
+                  items={items}
+                  rowLabel={p.title}
+                />
+              );
+            }}
           />
           {totalPages > 1 && (
             <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span className="tabular-nums">
-                کل {toPersianDigits(totalRecords)} رکورد • صفحه {toPersianDigits(page)} از{' '}
+                کل {toPersianDigits(totalRecords)} مطلب • صفحه {toPersianDigits(page)} از{' '}
                 {toPersianDigits(totalPages)}
               </span>
               <div className="flex items-center gap-1.5">
@@ -753,7 +750,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   disabled={page <= 1 || loading}
                   onClick={() => loadPosts(page - 1)}
                   aria-label="صفحه قبلی"
-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </ActionButton>
@@ -763,7 +760,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   disabled={page >= totalPages || loading}
                   onClick={() => loadPosts(page + 1)}
                   aria-label="صفحه بعدی"
-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </ActionButton>

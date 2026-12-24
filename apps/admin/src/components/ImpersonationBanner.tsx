@@ -31,7 +31,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({
     try {
       await onExit();
     } catch {
-      showToast('خطا در خروج از ایمپرسونیشن', 'error');
+      showToast('خطا در خروج از ورود موقت', 'error');
     }
   };
 
@@ -40,7 +40,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({
       onExpired();
       return;
     }
-    showToast('نشست ایمپرسونیشن منقضی شد', 'error');
+    showToast('مهلت ورود موقت به پایان رسید', 'error');
     API.clearImpersonationToken();
     window.location.reload();
   };

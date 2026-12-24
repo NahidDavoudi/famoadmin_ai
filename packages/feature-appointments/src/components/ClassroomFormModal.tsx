@@ -213,7 +213,7 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
                 checked={isActive}
                 onChange={(e) => setIsActive(e.target.checked)}
                 disabled={isSubmitting}
-                className="h-4 w-4 rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
               />
               <span>{isActive ? 'فعال' : 'غیرفعال'}</span>
             </label>

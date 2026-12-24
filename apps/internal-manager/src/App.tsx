@@ -38,7 +38,6 @@ import {
   logoutSession,
   redirectOnceToAuth,
   resolveInitialAuth,
-  subscribeForbidden,
   type AuthUserWithImpersonation,
 } from './auth';
 import { managerFeatureApiAdapter } from './lib/feature-api-adapter';
@@ -265,13 +264,6 @@ export default function App() {
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  }, []);
-
-  // Any HTTP 403 from the API switches cleanly to "دسترسی ندارید" without redirecting
-  useEffect(() => {
-    return subscribeForbidden(() => {
-      setAuthStatus('forbidden');
-    });
   }, []);
 
   useEffect(() => {

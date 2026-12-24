@@ -419,7 +419,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         setRows([createEmptyRow()]);
         showToast(
           warningMessage ||
-            'شلف منتسب و متصل شد اما سوال یا مبحث قابل استخراجی در دیتابیس یافت نشد؛ می‌توانید همگام‌سازی را بررسی کنید یا دروس را دستی وارد کنید.',
+            'شلف منتسب و متصل شد اما سوال یا مبحث قابل استخراجی یافت نشد؛ می‌توانید همگام‌سازی را بررسی کنید یا دروس را دستی وارد کنید.',
           'warning'
         );
       }
@@ -1164,7 +1164,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       <div className="no-print space-y-5">
         {/* Page Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <Pencil className="w-6 h-6" aria-hidden="true" />
             <span>ثبت نتایج آزمون</span>
           </h1>
@@ -1190,7 +1190,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             >
               <span>شلف‌ها و ثبت‌ها</span>
               {recentSubmissions.length > 0 && (
-                <span className="text-[#445D84] font-bold tabular-nums">
+                <span className="text-primary font-bold tabular-nums">
                   ({toPersianDigits(recentSubmissions.length)})
                 </span>
               )}
@@ -1264,7 +1264,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
             {/* Step 1: Student & Exam Date (Compact) */}
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-              <div className="bg-[#445D84] px-5 py-3.5 flex items-center justify-between gap-3 text-white">
+              <div className="bg-primary px-5 py-3.5 flex items-center justify-between gap-3 text-white">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center font-bold text-xs">
                     ۱
@@ -1284,7 +1284,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                       htmlFor="examStudentSelect"
                       className="block mb-1.5 font-medium text-slate-700 text-xs sm:text-sm flex items-center gap-1.5"
                     >
-                      <School className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                      <School className="w-4 h-4 text-primary" aria-hidden="true" />
                       <span>
                         دانش‌آموز <span className="text-red-500">*</span>
                       </span>
@@ -1344,7 +1344,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="font-medium text-slate-700 text-xs sm:text-sm flex items-center gap-1.5">
-                        <CalendarDays className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                        <CalendarDays className="w-4 h-4 text-primary" aria-hidden="true" />
                         <span>تاریخ آزمون (شمسی)</span>
                       </label>
                       {!isTodaySelected && (
@@ -1357,7 +1357,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                             setJDay(td);
                             setActiveSession(null);
                           }}
-                          className="text-[11px] font-semibold text-[#445D84] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                          className="text-[11px] font-semibold text-primary hover:underline inline-flex items-center gap-1 cursor-pointer"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>بازگشت به امروز</span>
@@ -1374,7 +1374,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                             setJYear(Number(e.target.value));
                             setActiveSession(null);
                           }}
-                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-primary tabular-nums"
                         >
                           {yearOptions.map((y) => (
                             <option key={y} value={y}>
@@ -1395,7 +1395,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                             setJMonth(Number(e.target.value));
                             setActiveSession(null);
                           }}
-                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84]"
+                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-primary"
                         >
                           {months.map((m, idx) => (
                             <option key={m} value={idx + 1}>
@@ -1416,7 +1416,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                             setJDay(Number(e.target.value));
                             setActiveSession(null);
                           }}
-                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-[#445D84] tabular-nums"
+                          className="w-full px-2.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-center bg-white focus:outline-none focus:border-primary tabular-nums"
                         >
                           {Array.from({ length: maxDaysInMonth }, (_, i) => i + 1).map((d) => (
                             <option key={d} value={d}>
@@ -1669,7 +1669,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                           isDropTarget
                             ? 'bg-amber-50/70 border-amber-400 ring-2 ring-amber-300/60'
                             : isDraggingThis
-                              ? 'opacity-50 bg-slate-100 border-dashed border-[#445D84]'
+                              ? 'opacity-50 bg-slate-100 border-dashed border-primary'
                               : Object.keys(rErr).length > 0
                                 ? 'bg-red-50/20 border-red-300'
                                 : isAutoSuggested
@@ -1679,7 +1679,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                       >
                         {/* Row Index & Drag Handle */}
                         <div className="flex flex-col items-center gap-1.5 shrink-0 mt-1">
-                          <div className="w-7 h-7 rounded-lg bg-[#445D84] text-white font-bold text-xs flex items-center justify-center tabular-nums">
+                          <div className="w-7 h-7 rounded-lg bg-primary text-white font-bold text-xs flex items-center justify-center tabular-nums">
                             {toPersianDigits(idx + 1)}
                           </div>
                           {rows.length >= 2 && (
@@ -1701,7 +1701,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                               }}
                               title="بکشید و روی درس مقصد رها کنید تا ادغام شود"
                               aria-label={`کشیدن ردیف ${idx + 1} برای ادغام در درس دیگر`}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-[#445D84] hover:bg-slate-200/70 cursor-grab active:cursor-grabbing transition-colors"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-200/70 cursor-grab active:cursor-grabbing transition-colors"
                             >
                               <GripVertical className="w-4 h-4" />
                             </div>
@@ -1752,7 +1752,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                     )}
                                     <span
                                       data-testid={`merged-sources-badge-${idx}`}
-                                      className="inline-flex items-center gap-1 font-semibold text-[#344868] tabular-nums"
+                                      className="inline-flex items-center gap-1 font-semibold text-primary-700 tabular-nums"
                                     >
                                       <GitMerge className="w-3 h-3 shrink-0" aria-hidden="true" />
                                       <span>{mergedSummaryText}</span>
@@ -1902,7 +1902,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                               </div>
                             </div>
                             <div className="col-span-2 sm:col-span-1">
-                              <label className="block text-xs font-medium text-[#445D84] mb-1 text-center">
+                              <label className="block text-xs font-medium text-primary mb-1 text-center">
                                 درصد
                               </label>
                               <div
@@ -1939,7 +1939,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                 data-testid={`quick-merge-btn-${idx}`}
                                 className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
                                   isQuickMergeOpen
-                                    ? 'bg-[#445D84] text-white'
+                                    ? 'bg-primary text-white'
                                     : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200/80'
                                 }`}
                               >
@@ -2040,7 +2040,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             {/* Keyboard Shortcuts Help Box */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
               <h3 className="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
-                <Settings className="w-3.5 h-3.5 text-[#445D84]" aria-hidden="true" />
+                <Settings className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
                 <span>میانبرهای سریع ورود نتایج</span>
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 text-xs text-slate-600">

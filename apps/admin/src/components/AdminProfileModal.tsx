@@ -200,7 +200,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
             onClick={() => setActiveTab('profile')}
             className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'profile'
-                ? 'bg-[#445D84] text-white shadow-xs'
+                ? 'bg-primary text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -214,7 +214,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({
             onClick={() => setActiveTab('password')}
             className={`flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               activeTab === 'password'
-                ? 'bg-[#445D84] text-white shadow-xs'
+                ? 'bg-primary text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >

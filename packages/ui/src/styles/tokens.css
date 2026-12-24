@@ -7,13 +7,13 @@
 
 :root {
   /* ── Brand Palette (Primary Scale) ── */
-  --ds-color-primary-100: #eef2f7;
-  --ds-color-primary-200: #d5e0ee;
-  --ds-color-primary-400: #5a779e;
-  --ds-color-primary-500: #445d84;
-  --ds-color-primary-700: #374a6b;
-  --ds-color-primary-800: #344868;
-  --ds-color-primary-900: #2d3d59;
+  --ds-color-primary-100: #EEF1F5;
+  --ds-color-primary-200: #D5DCE4;
+  --ds-color-primary-400: #667384;
+  --ds-color-primary-500: #182230;
+  --ds-color-primary-700: #121B27;
+  --ds-color-primary-800: #0F1720;
+  --ds-color-primary-900: #0B1118;
 
   /* Brand Semantic Aliases (reference scale only — never hardcode hex twice) */
   --ds-color-primary: var(--ds-color-primary-500);

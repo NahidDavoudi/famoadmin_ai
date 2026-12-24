@@ -154,7 +154,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
     isOpen: boolean;
     title: string;
     message: string;
-    variant?: 'danger' | 'primary';
+    variant?: 'danger' | 'primary' | 'warning';
     onConfirm: () => Promise<void> | void;
   }>({
     isOpen: false,
@@ -524,7 +524,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                 type="button"
                 onClick={() => setParentContactsStudent(s)}
                 data-testid={`student-has-parent-${s.id}`}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-[#445D84] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-primary transition-colors cursor-pointer"
               >
                 <Contact className="w-3 h-3 text-emerald-600 shrink-0" aria-hidden="true" />
                 <span className="truncate max-w-[180px]">
@@ -641,11 +641,20 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
     ) {
       menuItems.push({
         id: 'impersonate',
-        label: 'مشاهده پنل دانش‌آموز',
+        label: 'ورود موقت به پنل کاربر',
         icon: UserCheck,
         group: 'view',
         onSelect: () => {
-          void onImpersonateStudent(s);
+          setConfirmState({
+            isOpen: true,
+            title: 'ورود موقت به پنل دانش‌آموز',
+            message: `شما به‌صورت موقت و با دسترسی «${s.name}» وارد پنل کاربر می‌شوید. تمامی تغییرات در این حالت با حساب این کاربر ثبت می‌شود. آیا ادامه می‌دهید؟`,
+            variant: 'warning',
+            onConfirm: () => {
+              setConfirmState((prev) => ({ ...prev, isOpen: false }));
+              void onImpersonateStudent(s);
+            },
+          });
         },
       });
     }
@@ -735,7 +744,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   return (
     <div id="page-students" className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h1 className="text-2xl font-bold text-[#445D84]">دانش‌آموزان</h1>
+        <h1 className="text-2xl font-bold text-primary">دانش‌آموزان</h1>
         {allowCreateEdit && (
           <ActionButton
             type="button"
@@ -761,7 +770,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
               if (e.key === 'Enter') handleFilterClick();
             }}
             placeholder="جستجو نام، موبایل یا کد ملی..."
-            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
           />
           <select
             id="filterField"
@@ -772,7 +781,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
               setFieldFilter(val);
               fetchStudents(1, { field: val });
             }}
-            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
           >
             <option value="">همه رشته‌ها</option>
             {FIELDS.map((f) => (
@@ -793,7 +802,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
               fetchStudents(1, { grade: val });
             }}
             placeholder="پایه (۷ تا ۱۲)..."
-            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
           />
           <select
             id="filterStatus"
@@ -804,7 +813,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
               setStatusFilter(val);
               fetchStudents(1, { status: val });
             }}
-            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
           >
             <option value="">همه وضعیت‌ها</option>
             <option value="active">فعال</option>
@@ -818,7 +827,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
               onChange={(e) =>
                 setParentContactFilter(e.target.value as '' | 'missing' | 'has')
               }
-              className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+              className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
             >
               <option value="">همه والدین</option>
               <option value="missing">بدون اطلاعات والدین</option>
@@ -896,7 +905,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
           {totalPages > 1 && (
             <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
               <span className="tabular-nums">
-                کل {totalRecords} رکورد • صفحه {page} از {totalPages}
+                کل {totalRecords} دانش‌آموز • صفحه {page} از {totalPages}
               </span>
               <div className="flex items-center gap-1.5">
                 <ActionButton
@@ -905,7 +914,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                   disabled={page <= 1 || loading}
                   onClick={() => fetchStudents(page - 1)}
                   aria-label="صفحه قبلی"
-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </ActionButton>
@@ -915,7 +924,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
                   disabled={page >= totalPages || loading}
                   onClick={() => fetchStudents(page + 1)}
                   aria-label="صفحه بعدی"
-                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                  className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </ActionButton>
@@ -1222,7 +1231,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
           {allowViewParents && editingStudent && (
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
               <span className="text-xs text-slate-600 flex items-center gap-1.5">
-                <Contact className="w-4 h-4 text-[#445D84]" aria-hidden="true" />
+                <Contact className="w-4 h-4 text-primary" aria-hidden="true" />
                 <span>اطلاعات تماس والدین</span>
               </span>
               <ActionButton

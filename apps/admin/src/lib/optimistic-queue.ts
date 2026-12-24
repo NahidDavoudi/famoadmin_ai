@@ -215,7 +215,7 @@ export function classifyMutationError(
       itemStatus: 'failed',
       errorKind: 'network_pre_send',
       isAmbiguous: false,
-      message: parsed.message || 'خطای دسترسی یا یافت‌نشدن رکورد',
+      message: parsed.message || 'خطای دسترسی یا یافت‌نشدن مورد',
       code: parsed.code,
       fieldErrors: {},
       isConsentRequired: false,

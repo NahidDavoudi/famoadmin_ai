@@ -20,6 +20,9 @@ import {
   ChevronLeft,
   AlertCircle,
   CheckCircle2,
+  Ban,
+  LogIn,
+  SlidersHorizontal,
 } from 'lucide-react';
 import API from '../lib/api';
 import { validateSupporterForm, type FieldErrors } from '../lib/form-validation';
@@ -36,7 +39,7 @@ import type {
   Supporter,
   ToastType,
 } from '../types';
-import { Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, type Column } from '@famo/ui';
+import { Modal, ConfirmModal, ActionButton, Badge, FieldError, getFieldClass, DataTable, RowActions, type Column, type RowActionItem } from '@famo/ui';
 import { StudentAssignmentModal } from '../components/StudentAssignmentModal';
 
 interface SupportersPageProps {
@@ -129,6 +132,8 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalRecords, setTotalRecords] = useState<number>(0);
+  const [showAssignmentFilters, setShowAssignmentFilters] = useState<boolean>(false);
+  const [impersonateTarget, setImpersonateTarget] = useState<Supporter | null>(null);
 
   // Student Assignment & History Modal State
   const [selectedStudentForAssignment, setSelectedStudentForAssignment] =
@@ -449,7 +454,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0 bg-slate-100"
               />
             ) : (
-              <div className="w-8 h-8 rounded-full bg-[#E2D9C6] flex items-center justify-center text-[#445D84] font-bold text-xs shrink-0">
+              <div className="w-8 h-8 rounded-full bg-cream flex items-center justify-center text-primary font-bold text-xs shrink-0">
                 {s.name.charAt(0)}
               </div>
             )}
@@ -457,6 +462,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
           </div>
         );
       },
+      isMobileTitle: true,
     },
     {
       key: 'phone',
@@ -489,6 +495,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
       key: 'description',
       header: 'توضیحات',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden lg:table-cell',
       cellClassName: 'hidden lg:table-cell min-w-0 text-slate-600',
       cell: (s) => (
@@ -502,18 +509,19 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
       header: 'وضعیت',
       priority: 'secondary',
       mobileLabel: 'وضعیت',
-      headerClassName: 'w-16 lg:w-20',
-      cellClassName: 'w-16 lg:w-20',
+      headerClassName: 'w-20 lg:w-24',
+      cellClassName: 'w-20 lg:w-24',
       cell: (s) => {
         const active = s.is_active !== false && s.is_active !== 0;
         return (
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold ${
-              active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-            }`}
-          >
-            {active ? 'فعال' : 'غیرفعال'}
-          </span>
+          <Badge variant={active ? 'success' : 'danger'} size="sm">
+            {active ? (
+              <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+            ) : (
+              <Ban className="w-3 h-3" aria-hidden="true" />
+            )}
+            <span>{active ? 'فعال' : 'غیرفعال'}</span>
+          </Badge>
         );
       },
     },
@@ -521,6 +529,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
       key: 'reports',
       header: 'گزارش‌ها',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden xl:table-cell w-20 xl:w-24',
       cellClassName: 'hidden xl:table-cell w-20 xl:w-24 tabular-nums',
       cell: (s) => (
@@ -538,6 +547,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
       key: 'name',
       header: 'دانش‌آموز',
       priority: 'primary',
+      isMobileTitle: true,
       cellClassName: 'min-w-0 font-semibold text-slate-800 whitespace-normal break-words',
       cell: (row) => (
         <div className="min-w-0">
@@ -567,6 +577,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
       key: 'contact',
       header: 'موبایل / کد ملی',
       priority: 'desktop-only',
+      mobileVisible: false,
       headerClassName: 'hidden lg:table-cell w-28 xl:w-32 text-center',
       cellClassName: 'hidden lg:table-cell w-28 xl:w-32 text-center tabular-nums',
       cell: (row) => (
@@ -611,12 +622,101 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
   const previewInitial = formState.name ? formState.name.trim().charAt(0) : 'پ';
   const resolvedPreview = resolveEntityImageUrl(formState.image_url);
 
+  const activeAdvancedFilterCount =
+    Number(Boolean(supporterFilter)) +
+    Number(Boolean(fieldFilter)) +
+    Number(Boolean(gradeFilter)) +
+    Number(includeInactive);
+
+  const renderSupporterActions = (s: Supporter) => {
+    const canImpersonate =
+      typeof onImpersonateSupporter === 'function' &&
+      s.user_id &&
+      Number(s.user_id) > 0 &&
+      Number(s.is_active ?? 1) === 1;
+
+    const items: RowActionItem[] = [
+      {
+        id: 'students',
+        label: 'دانش‌آموزان این پشتیبان',
+        icon: Users,
+        group: 'view',
+        onSelect: () => loadSupporterAssignedStudents(s),
+      },
+    ];
+
+    if (canImpersonate) {
+      items.push({
+        id: 'impersonate',
+        label: 'ورود موقت به پنل کاربر',
+        icon: LogIn,
+        group: 'view',
+        onSelect: () => setImpersonateTarget(s),
+      });
+    }
+
+    items.push({
+      id: 'delete',
+      label: 'حذف پشتیبان',
+      icon: Trash2,
+      group: 'danger',
+      onSelect: () => setDeleteTarget(s),
+    });
+
+    return (
+      <RowActions
+        primary={{
+          label: 'ویرایش',
+          icon: Pencil,
+          onClick: () => openEdit(s),
+        }}
+        items={items}
+        rowLabel={s.name}
+      />
+    );
+  };
+
+  const renderAssignmentActions = (row: AssignmentStudentRow) => {
+    const hasActiveSupporter = Boolean(row.supporter_id);
+    const items: RowActionItem[] = [
+      {
+        id: 'history',
+        label: 'تاریخچه تغییرات پشتیبان',
+        icon: History,
+        group: 'view',
+        onSelect: () => setSelectedStudentForAssignment(row),
+      },
+    ];
+
+    if (hasActiveSupporter) {
+      items.push({
+        id: 'unassign',
+        label: 'لغو تخصیص پشتیبان',
+        icon: UserMinus,
+        group: 'danger',
+        onSelect: () => setUnassignConfirmTarget(row),
+      });
+    }
+
+    return (
+      <RowActions
+        primary={{
+          label: hasActiveSupporter ? 'تغییر پشتیبان' : 'تخصیص',
+          icon: UserCheck,
+          onClick: () => setSelectedStudentForAssignment(row),
+        }}
+        items={items}
+        rowLabel={row.name}
+      />
+    );
+  };
+
   return (
     <div id="page-supporters" className="space-y-6">
       {/* Top Header + Tabs */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-[#445D84] flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <Headset className="w-6 h-6" aria-hidden="true" />
             <span>پشتیبان‌ها و تخصیص دانش‌آموز</span>
           </h1>
@@ -639,7 +739,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
             onClick={() => setActiveTab('supporters')}
             className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === 'supporters'
-                ? 'bg-[#445D84] text-white shadow-xs'
+                ? 'bg-primary text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -654,7 +754,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
             onClick={() => setActiveTab('assignments')}
             className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer ${
               activeTab === 'assignments'
-                ? 'bg-[#445D84] text-white shadow-xs'
+                ? 'bg-primary text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -670,11 +770,11 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
           <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 flex-1">
               <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-[#445D84] text-white flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-xl bg-primary text-white flex items-center justify-center shrink-0">
                   <Headset className="w-5 h-5" />
                 </div>
                 <div>
-                  <div id="stat-supporters" className="text-xl font-bold text-[#445D84] tabular-nums">
+                  <div id="stat-supporters" className="text-xl font-bold text-primary tabular-nums">
                     {supporters.length}
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5">تعداد پشتیبان‌ها</div>
@@ -750,63 +850,9 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 rowKey={(s) => s.id}
                 ariaLabel="جدول پشتیبان‌ها"
                 actionsHeader="عملیات"
-                actionsHeaderClassName="w-36 lg:w-44 text-center"
-                actionsCellClassName="w-36 lg:w-44 shrink-0"
-                renderActions={(s) => {
-                  const canImpersonate =
-                    typeof onImpersonateSupporter === 'function' &&
-                    s.user_id &&
-                    Number(s.user_id) > 0 &&
-                    Number(s.is_active ?? 1) === 1;
-                  return (
-                    <div className="flex items-center justify-center gap-1 shrink-0">
-                      {canImpersonate && (
-                        <ActionButton
-                          type="button"
-                          variant="ghost"
-                          onClick={() => {
-                            void onImpersonateSupporter(s);
-                          }}
-                          className="min-w-11 min-h-11 p-2.5 rounded-xl text-amber-600 hover:bg-amber-50"
-                          title="مشاهده پنل پشتیبان"
-                          aria-label={`مشاهده پنل پشتیبان ${s.name}`}
-                        >
-                          <UserCheck className="w-4 h-4" />
-                        </ActionButton>
-                      )}
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        onClick={() => loadSupporterAssignedStudents(s)}
-                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-[#445D84] hover:bg-slate-100"
-                        title="مشاهده دانش‌آموزان این پشتیبان"
-                        aria-label={`دانش‌آموزان پشتیبان ${s.name}`}
-                      >
-                        <Users className="w-4 h-4" />
-                      </ActionButton>
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        onClick={() => openEdit(s)}
-                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
-                        title="ویرایش"
-                        aria-label={`ویرایش پشتیبان ${s.name}`}
-                      >
-                        <Pencil className="w-4 h-4" />
-                      </ActionButton>
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setDeleteTarget(s)}
-                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-red-600 hover:bg-red-50"
-                        title="حذف"
-                        aria-label={`حذف پشتیبان ${s.name}`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </ActionButton>
-                    </div>
-                  );
-                }}
+                actionsHeaderClassName="w-24 text-center"
+                actionsCellClassName="w-24 text-center whitespace-nowrap"
+                renderActions={renderSupporterActions}
               />
             </div>
           )}
@@ -820,11 +866,11 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
               <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center justify-between">
                 <div>
                   <div className="text-xs text-slate-500">دانش‌آموزان این صفحه / کل</div>
-                  <div className="text-xl font-bold text-[#445D84] tabular-nums mt-0.5">
+                  <div className="text-xl font-bold text-primary tabular-nums mt-0.5">
                     {assignmentStats.total} <span className="text-xs font-normal text-slate-400">از {totalRecords}</span>
                   </div>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#445D84] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-slate-100 text-primary flex items-center justify-center">
                   <Users className="w-5 h-5" />
                 </div>
               </div>
@@ -876,7 +922,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                   if (e.key === 'Enter') loadAssignments(1);
                 }}
                 placeholder="جستجو نام، موبایل یا کد ملی..."
-                className="px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+                className="px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
               />
 
               <select
@@ -887,67 +933,86 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                   setStatusFilter(val);
                   loadAssignments(1, { status: val });
                 }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
+                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
               >
                 <option value="all">همه وضعیت‌ها (دارای پشتیبان + بدون پشتیبان)</option>
                 <option value="assigned">فقط دارای پشتیبان</option>
                 <option value="unassigned">فقط بدون پشتیبان</option>
               </select>
 
-              <select
-                aria-label="فیلتر بر اساس پشتیبان"
-                value={supporterFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSupporterFilter(val);
-                  loadAssignments(1, { supporter_id: val });
-                }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
-              >
-                <option value="">همه پشتیبان‌ها</option>
-                {supporters.map((s) => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.name} (پایه {s.grade} - {s.field})
-                  </option>
-                ))}
-              </select>
+              <div className="lg:hidden flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAssignmentFilters((prev) => !prev)}
+                  aria-expanded={showAssignmentFilters}
+                  className="min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <span>فیلترهای بیشتر</span>
+                  {activeAdvancedFilterCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-primary text-white text-[10px] tabular-nums">
+                      {activeAdvancedFilterCount}
+                    </span>
+                  )}
+                </button>
+              </div>
 
-              <select
-                aria-label="فیلتر رشته دانش‌آموز"
-                value={fieldFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setFieldFilter(val);
-                  loadAssignments(1, { field: val });
-                }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
-              >
-                <option value="">همه رشته‌ها</option>
-                {FIELDS.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
+              <div className={`${showAssignmentFilters ? 'contents' : 'hidden lg:contents'}`}>
+                <select
+                  aria-label="فیلتر بر اساس پشتیبان"
+                  value={supporterFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSupporterFilter(val);
+                    loadAssignments(1, { supporter_id: val });
+                  }}
+                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="">همه پشتیبان‌ها</option>
+                  {supporters.map((s) => (
+                    <option key={s.id} value={String(s.id)}>
+                      {s.name} (پایه {s.grade} - {s.field})
+                    </option>
+                  ))}
+                </select>
 
-              <select
-                aria-label="فیلتر پایه دانش‌آموز"
-                value={gradeFilter}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setGradeFilter(val);
-                  loadAssignments(1, { grade: val });
-                }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-[#445D84]"
-              >
-                <option value="">همه پایه‌ها</option>
-                <option value="7">پایه هفتم</option>
-                <option value="8">پایه هشتم</option>
-                <option value="9">پایه نهم</option>
-                <option value="10">پایه دهم</option>
-                <option value="11">پایه یازدهم</option>
-                <option value="12">پایه دوازدهم</option>
-              </select>
+                <select
+                  aria-label="فیلتر رشته دانش‌آموز"
+                  value={fieldFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFieldFilter(val);
+                    loadAssignments(1, { field: val });
+                  }}
+                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="">همه رشته‌ها</option>
+                  {FIELDS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="فیلتر پایه دانش‌آموز"
+                  value={gradeFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setGradeFilter(val);
+                    loadAssignments(1, { grade: val });
+                  }}
+                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="">همه پایه‌ها</option>
+                  <option value="7">پایه هفتم</option>
+                  <option value="8">پایه هشتم</option>
+                  <option value="9">پایه نهم</option>
+                  <option value="10">پایه دهم</option>
+                  <option value="11">پایه یازدهم</option>
+                  <option value="12">پایه دوازدهم</option>
+                </select>
+              </div>
 
               <div className="flex items-center gap-2">
                 <ActionButton
@@ -973,7 +1038,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-1">
+            <div className={`${showAssignmentFilters ? 'flex' : 'hidden lg:flex'} items-center justify-between pt-1`}>
               <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -983,13 +1048,13 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                     setIncludeInactive(checked);
                     loadAssignments(1, { include_inactive: checked });
                   }}
-                  className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                  className="rounded border-slate-300 text-primary focus:ring-primary"
                 />
                 <span>نمایش دانش‌آموزان غیرفعال</span>
               </label>
 
               {supporterFilter && (
-                <span className="text-xs font-medium text-[#445D84]">
+                <span className="text-xs font-medium text-primary">
                   فیلتر فعال بر اساس پشتیبان انتخاب‌شده
                 </span>
               )}
@@ -1022,52 +1087,10 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 data={assignmentRows}
                 rowKey={(row) => row.student_id}
                 ariaLabel="جدول تخصیص دانش‌آموزان به پشتیبان"
-                actionsHeader="عملیات تخصیص"
-                actionsHeaderClassName="w-28 lg:w-36 text-center"
-                actionsCellClassName="w-28 lg:w-36 shrink-0"
-                renderActions={(row) => {
-                  const hasActiveSupporter = Boolean(row.supporter_id);
-                  return (
-                    <div className="flex items-center justify-center gap-1 shrink-0">
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setSelectedStudentForAssignment(row)}
-                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-[#445D84] hover:bg-slate-100"
-                        title={
-                          hasActiveSupporter
-                            ? 'تغییر پشتیبان و مشاهده تاریخچه'
-                            : 'تخصیص پشتیبان و تاریخچه'
-                        }
-                        aria-label={`تخصیص یا تغییر پشتیبان ${row.name}`}
-                      >
-                        <UserCheck className="w-4 h-4" />
-                      </ActionButton>
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setSelectedStudentForAssignment(row)}
-                        className="min-w-11 min-h-11 p-2.5 rounded-xl text-blue-600 hover:bg-blue-50"
-                        title="تاریخچه تغییرات پشتیبان"
-                        aria-label={`تاریخچه پشتیبان ${row.name}`}
-                      >
-                        <History className="w-4 h-4" />
-                      </ActionButton>
-                      {hasActiveSupporter && (
-                        <ActionButton
-                          type="button"
-                          variant="ghost"
-                          onClick={() => setUnassignConfirmTarget(row)}
-                          className="min-w-11 min-h-11 p-2.5 rounded-xl text-rose-600 hover:bg-rose-50"
-                          title="لغو تخصیص پشتیبان فعلی"
-                          aria-label={`لغو تخصیص پشتیبان ${row.name}`}
-                        >
-                          <UserMinus className="w-4 h-4" />
-                        </ActionButton>
-                      )}
-                    </div>
-                  );
-                }}
+                actionsHeader="عملیات"
+                actionsHeaderClassName="w-24 text-center"
+                actionsCellClassName="w-24 text-center whitespace-nowrap"
+                renderActions={renderAssignmentActions}
               />
 
               {/* Pagination */}
@@ -1083,7 +1106,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                       disabled={page <= 1 || assignmentsLoading}
                       onClick={() => loadAssignments(page - 1)}
                       aria-label="صفحه قبلی"
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                      className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </ActionButton>
@@ -1093,7 +1116,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                       disabled={page >= totalPages || assignmentsLoading}
                       onClick={() => loadAssignments(page + 1)}
                       aria-label="صفحه بعدی"
-                      className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
+                      className="min-w-11 min-h-11 md:min-w-0 md:min-h-0 p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </ActionButton>
@@ -1157,14 +1180,14 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 className="w-14 h-14 rounded-full object-cover border border-slate-200 shrink-0 bg-white"
               />
             ) : (
-              <div className="w-14 h-14 rounded-full bg-[#E2D9C6] flex items-center justify-center text-[#445D84] font-bold text-lg shrink-0">
+              <div className="w-14 h-14 rounded-full bg-cream flex items-center justify-center text-primary font-bold text-lg shrink-0">
                 {previewInitial}
               </div>
             )}
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="text-xs font-bold text-slate-700">تصویر پروفایل پشتیبان (اختیاری)</div>
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#445D84] hover:bg-[#344868] text-white text-xs font-semibold cursor-pointer transition-colors">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-700 text-white text-xs font-semibold cursor-pointer transition-colors">
                   <Upload className="w-3.5 h-3.5" />
                   <span>انتخاب تصویر</span>
                   <input
@@ -1283,7 +1306,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
               placeholder="سوابق، تخصص یا توضیحات تکمیلی پشتیبان..."
               value={formState.description}
               onChange={(e) => setFormState({ ...formState, description: e.target.value })}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm resize-none focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -1297,7 +1320,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
               dir="ltr"
               value={formState.chat_id}
               onChange={(e) => setFormState({ ...formState, chat_id: e.target.value })}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-start focus:outline-none focus:border-[#445D84]"
+              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm text-start focus:outline-none focus:border-primary"
             />
           </div>
 
@@ -1310,7 +1333,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                   onChange={(e) =>
                     setFormState({ ...formState, is_active: Number(e.target.value) })
                   }
-                  className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#445D84]"
+                  className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
                 >
                   <option value="1">فعال</option>
                   <option value="0">غیرفعال</option>
@@ -1495,7 +1518,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 icon={<Eye className="w-4 h-4" />}
                 className="py-2.5 px-4"
               >
-                <span>پیش‌نمایش آزمایشی (Dry Run)</span>
+                <span>پیش‌نمایش آزمایشی</span>
               </ActionButton>
               <ActionButton
                 type="button"
@@ -1532,7 +1555,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 type="checkbox"
                 checked={onlyUnassignedFill}
                 onChange={(e) => setOnlyUnassignedFill(e.target.checked)}
-                className="rounded border-slate-300 text-[#445D84] focus:ring-[#445D84]"
+                className="rounded border-slate-300 text-primary focus:ring-primary"
               />
               <span>فقط دانش‌آموزان بدون پشتیبان فعال بررسی شوند (پیشنهادی)</span>
             </label>
@@ -1554,7 +1577,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 )}
                 <span>
                   {initialFillReport.dry_run
-                    ? 'نتیجه پیش‌نمایش آزمایشی (هنوز در دیتابیس ذخیره نشده است)'
+                    ? 'نتیجه پیش‌نمایش آزمایشی (تغییری هنوز ثبت نشده است)'
                     : 'تخصیص خودکار با موفقیت در سامانه ثبت شد'}
                 </span>
               </div>
@@ -1617,7 +1640,7 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           {item.supporter_name && (
-                            <span className="font-semibold text-[#445D84]">
+                            <span className="font-semibold text-primary">
                               ← {item.supporter_name}
                             </span>
                           )}
@@ -1663,6 +1686,22 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
         variant="danger"
         onConfirm={handleConfirmQuickUnassign}
         onCancel={() => setUnassignConfirmTarget(null)}
+      />
+
+      <ConfirmModal
+        isOpen={Boolean(impersonateTarget)}
+        title="ورود موقت به پنل پشتیبان"
+        message={`شما به‌صورت موقت و با دسترسی «${impersonateTarget?.name || ''}» وارد پنل کاربر می‌شوید. تمامی تغییرات در این حالت با حساب این کاربر ثبت می‌شود. آیا ادامه می‌دهید؟`}
+        confirmText="ورود موقت به پنل"
+        variant="warning"
+        onConfirm={() => {
+          if (impersonateTarget && typeof onImpersonateSupporter === 'function') {
+            const target = impersonateTarget;
+            setImpersonateTarget(null);
+            void onImpersonateSupporter(target);
+          }
+        }}
+        onCancel={() => setImpersonateTarget(null)}
       />
 
       {/* Delete Supporter Confirmation Modal */}

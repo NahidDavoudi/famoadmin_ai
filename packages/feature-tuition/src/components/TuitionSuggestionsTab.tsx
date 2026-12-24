@@ -152,7 +152,7 @@ export const TuitionSuggestionsTab: React.FC<TuitionSuggestionsTabProps> = ({
               id="tuitionSuggestionsWithinDays"
               value={withinDays}
               onChange={(e) => setWithinDays(Number(e.target.value))}
-              className="px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-bold focus:outline-none focus:border-[#445D84]"
+              className="px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-bold focus:outline-none focus:border-primary"
             >
               <option value={3}>تا ۳ روز آینده</option>
               <option value={7}>تا ۷ روز آینده (پیش‌فرض)</option>
@@ -288,11 +288,120 @@ export const TuitionSuggestionsTab: React.FC<TuitionSuggestionsTabProps> = ({
                 {toPersianDigits(totalCount)} پیشنهاد
               </span>
               <span>
-                جمع مبلغ ردیف‌های فعلی: <strong className="text-[#344868]">{formatToman(totalDraftAmount)}</strong>
+                جمع مبلغ ردیف‌های فعلی: <strong className="text-primary-700">{formatToman(totalDraftAmount)}</strong>
               </span>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Editable Suggestion Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {rows.map((row) => {
+                const err = rowErrors[row.subscription_id];
+                const endIso = computeTuitionTermEndDate(row.start_date);
+                const amountDiffers =
+                  row.amount !== null && row.amount !== row.defaultAmount;
+                const debtWarning = formatSuggestionDebtWarning(
+                  row.student_total_remaining,
+                  row.previous_term?.remaining
+                );
+
+                return (
+                  <div key={row.subscription_id} className="p-4 space-y-3 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="font-extrabold text-sm text-slate-800">{row.student.name}</div>
+                        <div className="text-slate-500">{row.course.name}</div>
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100 font-extrabold text-slate-700 tabular-nums">
+                            ترم {toPersianDigits(row.term_number)}
+                          </span>
+                          {!row.previous_term && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 text-[10px] font-bold">
+                              اولین ترم اشتراک
+                            </span>
+                          )}
+                        </div>
+                        {debtWarning && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold tabular-nums">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{debtWarning}</span>
+                          </div>
+                        )}
+                      </div>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => removeRow(row.subscription_id)}
+                          title="حذف این ردیف از لیست ساخت"
+                          aria-label={`حذف پیشنهاد ${row.student.name}`}
+                          className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-600">
+                        تاریخ شروع (پایان ۲۸ روزه)
+                      </label>
+                      <JalaliDatePicker
+                        value={row.start_date}
+                        disabled={!isAdmin || submitting}
+                        hasError={Boolean(err?.start_date)}
+                        onChange={(iso) => updateRow(row.subscription_id, { start_date: iso })}
+                      />
+                      <div className="text-[11px] text-slate-500 tabular-nums">
+                        پایان: <strong>{toPersianDigits(formatGregorianToJalali(endIso))}</strong>
+                      </div>
+                      <FieldError message={err?.start_date} />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-600">مبلغ ترم</label>
+                      <MoneyInput
+                        value={row.amount}
+                        disabled={!isAdmin || submitting}
+                        onChange={(val) => updateRow(row.subscription_id, { amount: val })}
+                        error={err?.amount}
+                        inputClassName="py-2 text-xs"
+                      />
+                      <div className="text-[11px] text-slate-400 tabular-nums">
+                        پیش‌فرض: {formatToman(row.defaultAmount)}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-slate-600">علت تغییر مبلغ</label>
+                      <input
+                        type="text"
+                        disabled={!isAdmin || submitting}
+                        value={row.reason}
+                        onChange={(e) =>
+                          updateRow(row.subscription_id, { reason: e.target.value })
+                        }
+                        placeholder={
+                          amountDiffers
+                            ? 'اجباری (علت تفاوت با شهریه پیش‌فرض)...'
+                            : 'اختیاری'
+                        }
+                        className={getFieldClass(
+                          Boolean(err?.reason),
+                          `py-2 text-xs ${
+                            amountDiffers && !row.reason.trim()
+                              ? 'border-amber-400 bg-amber-50/40'
+                              : ''
+                          }`
+                        )}
+                      />
+                      <FieldError message={err?.reason} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-right border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold">
@@ -424,6 +533,7 @@ export const TuitionSuggestionsTab: React.FC<TuitionSuggestionsTabProps> = ({
                     disabled={page <= 1 || loading}
                     onClick={() => loadSuggestions(page - 1, withinDays, appliedSearch)}
                     icon={<ChevronRight className="w-3.5 h-3.5" />}
+                    className="min-h-11 md:min-h-0"
                   >
                     قبلی
                   </ActionButton>
@@ -433,6 +543,7 @@ export const TuitionSuggestionsTab: React.FC<TuitionSuggestionsTabProps> = ({
                     size="sm"
                     disabled={page >= totalPages || loading}
                     onClick={() => loadSuggestions(page + 1, withinDays, appliedSearch)}
+                    className="min-h-11 md:min-h-0"
                   >
                     <span>بعدی</span>
                     <ChevronLeft className="w-3.5 h-3.5" />

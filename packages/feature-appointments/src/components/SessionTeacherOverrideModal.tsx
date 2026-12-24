@@ -125,7 +125,7 @@ export const SessionTeacherOverrideModal: React.FC<SessionTeacherOverrideModalPr
             onClick={() => handleModeChange('default')}
             className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-right transition-colors ${
               mode === 'default'
-                ? 'border-[#445D84] bg-[#445D84]/5 text-[#445D84]'
+                ? 'border-primary bg-primary/5 text-primary'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -144,7 +144,7 @@ export const SessionTeacherOverrideModal: React.FC<SessionTeacherOverrideModalPr
             onClick={() => handleModeChange('official_substitute')}
             className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-right transition-colors ${
               mode === 'official_substitute'
-                ? 'border-[#445D84] bg-[#445D84]/5 text-[#445D84]'
+                ? 'border-primary bg-primary/5 text-primary'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -161,7 +161,7 @@ export const SessionTeacherOverrideModal: React.FC<SessionTeacherOverrideModalPr
             onClick={() => handleModeChange('guest')}
             className={`flex flex-col items-start gap-1 rounded-xl border p-3 text-right transition-colors ${
               mode === 'guest'
-                ? 'border-[#445D84] bg-[#445D84]/5 text-[#445D84]'
+                ? 'border-primary bg-primary/5 text-primary'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -177,7 +177,7 @@ export const SessionTeacherOverrideModal: React.FC<SessionTeacherOverrideModalPr
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3 text-xs text-slate-700">
             <span className="font-bold">مدرس مؤثر این جلسه: </span>
             {defaultTeacherName ? (
-              <span className="font-bold text-[#445D84]">{defaultTeacherName}</span>
+              <span className="font-bold text-primary">{defaultTeacherName}</span>
             ) : (
               <span className="text-slate-500">بدون مدرس پیش‌فرض</span>
             )}

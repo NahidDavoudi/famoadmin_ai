@@ -127,7 +127,7 @@ const MOBILE_INPUT_CLASS = (hasError: boolean) =>
   `w-full min-h-[48px] h-12 px-3.5 py-2.5 rounded-xl border-2 text-base transition-colors focus:outline-none ${
     hasError
       ? 'border-rose-500 bg-rose-50/40 text-slate-900 focus:border-rose-600'
-      : 'border-slate-200 bg-white text-slate-800 focus:border-[#445D84]'
+      : 'border-slate-200 bg-white text-slate-800 focus:border-primary'
   }`;
 
 function addDaysIso(isoDate: string, days: number): string {
@@ -985,7 +985,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
               onClick={() => handleShiftWeek(-7)}
               aria-label="هفته قبل"
               title="هفته قبل"
-              className="min-w-[40px] min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-[#445D84] transition-colors cursor-pointer shrink-0"
+              className="min-w-[40px] min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-primary transition-colors cursor-pointer shrink-0"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -1016,7 +1016,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
               onClick={() => handleShiftWeek(7)}
               aria-label="هفته بعد"
               title="هفته بعد"
-              className="min-w-[40px] min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-[#445D84] transition-colors cursor-pointer shrink-0"
+              className="min-w-[40px] min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-primary transition-colors cursor-pointer shrink-0"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -1029,7 +1029,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
               onClick={() => switchMainTab('appointments')}
               className={`min-h-[40px] flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'appointments'
-                  ? 'bg-[#445D84] text-white'
+                  ? 'bg-primary text-white'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -1041,7 +1041,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
               onClick={() => switchMainTab('list')}
               className={`min-h-[40px] flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                 activeTab === 'list'
-                  ? 'bg-[#445D84] text-white'
+                  ? 'bg-primary text-white'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -1055,7 +1055,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                 onClick={() => switchMainTab(tab.id)}
                 className={`min-h-[40px] flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === tab.id
-                    ? 'bg-[#445D84] text-white'
+                    ? 'bg-primary text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -1073,7 +1073,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
               className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
               aria-label="لاگ پیامک"
             >
-              <History className="w-4 h-4 text-[#445D84]" />
+              <History className="w-4 h-4 text-primary" />
               <span>لاگ پیامک ({toPersianDigits(smsLogs.length)})</span>
             </button>
 
@@ -1095,7 +1095,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
               className="min-w-[40px] min-h-[40px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw
-                className={`w-4 h-4 ${isLoading || listLoading ? 'animate-spin text-[#445D84]' : ''}`}
+                className={`w-4 h-4 ${isLoading || listLoading ? 'animate-spin text-primary' : ''}`}
               />
             </button>
           </div>
@@ -1128,7 +1128,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                       onClick={() => setSelectedDayIso(day.iso)}
                       className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 border ${
                         isSelectedDay
-                          ? 'bg-[#445D84] text-white border-[#445D84]'
+                          ? 'bg-primary text-white border-primary'
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                       }`}
                     >
@@ -1173,7 +1173,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                         onClick={() => setAppointmentFieldTab(field)}
                         className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
                           isActive
-                            ? 'bg-white text-[#445D84] shadow-xs'
+                            ? 'bg-white text-primary shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -1194,7 +1194,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="جستجوی نام شاگرد..."
-                    className="w-full min-h-[38px] ps-8 pe-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-[#445D84]"
+                    className="w-full min-h-[38px] ps-8 pe-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-primary"
                   />
                 </div>
               </div>
@@ -1211,7 +1211,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                     {isSavingOnly ? (
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Save className="w-3.5 h-3.5 text-[#445D84]" />
+                      <Save className="w-3.5 h-3.5 text-primary" />
                     )}
                     <span>
                       فقط ذخیره ({toPersianDigits(pendingChangesCount)})
@@ -1223,7 +1223,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                   type="button"
                   disabled={isSubmittingSheet || isSavingOnly}
                   onClick={() => handlePersistAndSend(true)}
-                  className="min-h-[40px] px-5 py-2 rounded-xl bg-[#445D84] hover:bg-[#344868] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                  className="min-h-[40px] px-5 py-2 rounded-xl bg-primary hover:bg-primary-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
                   {isSubmittingSheet ? (
                     <RefreshCw className="w-4 h-4 animate-spin" />
@@ -1277,7 +1277,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="text-xs font-bold text-[#445D84] hover:underline cursor-pointer"
+                  className="text-xs font-bold text-primary hover:underline cursor-pointer"
                 >
                   پاک کردن جستجو
                 </button>
@@ -1387,10 +1387,10 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                                 !isValidTime
                                   ? 'border-rose-400 bg-white text-rose-700 focus:border-rose-600'
                                   : isModified
-                                  ? 'border-amber-400 bg-white text-slate-900 focus:border-[#445D84]'
+                                  ? 'border-amber-400 bg-white text-slate-900 focus:border-primary'
                                   : trimmedVal
-                                  ? 'border-emerald-300 bg-white text-emerald-900 focus:border-[#445D84]'
-                                  : 'border-slate-200 bg-slate-50/70 text-slate-800 focus:bg-white focus:border-[#445D84]'
+                                  ? 'border-emerald-300 bg-white text-emerald-900 focus:border-primary'
+                                  : 'border-slate-200 bg-slate-50/70 text-slate-800 focus:bg-white focus:border-primary'
                               }`}
                             />
                             {(trimmedVal || existingTime) && (
@@ -1434,7 +1434,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                                     ثبت و پیامک شده ({toPersianDigits(existingTime)})
                                   </span>
                                 ) : (
-                                  <span className="text-[#445D84] font-bold">
+                                  <span className="text-primary font-bold">
                                     ثبت شده ({toPersianDigits(existingTime)})
                                   </span>
                                 )
@@ -1569,10 +1569,10 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                             !isValidTime
                               ? 'border-rose-400 bg-white text-rose-700 focus:border-rose-600'
                               : isModified
-                              ? 'border-amber-400 bg-white text-slate-900 focus:border-[#445D84]'
+                              ? 'border-amber-400 bg-white text-slate-900 focus:border-primary'
                               : trimmedVal
-                              ? 'border-emerald-300 bg-white text-emerald-900 focus:border-[#445D84]'
-                              : 'border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-[#445D84]'
+                              ? 'border-emerald-300 bg-white text-emerald-900 focus:border-primary'
+                              : 'border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary'
                           }`}
                         />
                         {(trimmedVal || existingTime) && (
@@ -1613,7 +1613,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                                 ثبت و پیامک شده ({toPersianDigits(existingTime)})
                               </span>
                             ) : (
-                              <span className="text-[#445D84] font-bold">
+                              <span className="text-primary font-bold">
                                 ثبت شده ({toPersianDigits(existingTime)})
                               </span>
                             )
@@ -1659,7 +1659,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                 type="button"
                 disabled={isSubmittingSheet || isSavingOnly}
                 onClick={() => handlePersistAndSend(true)}
-                className="min-h-[42px] px-6 py-2 rounded-xl bg-[#445D84] hover:bg-[#344868] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                className="min-h-[42px] px-6 py-2 rounded-xl bg-primary hover:bg-primary-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {isSubmittingSheet ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
@@ -1855,7 +1855,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-stretch sm:justify-end"
         >
           <div className="w-full sm:max-w-md max-h-[88vh] sm:max-h-full bg-white rounded-t-3xl sm:rounded-none shadow-2xl flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 bg-[#344868] text-white flex items-center justify-between gap-2 shrink-0">
+            <div className="px-5 py-4 border-b border-slate-100 bg-primary-700 text-white flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2">
                 <History className="w-4 h-4" />
                 <h3 className="text-sm font-bold">
@@ -1887,7 +1887,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                   onClick={() => setLogStatusFilter(tab.id)}
                   className={`min-h-[38px] px-3 py-1 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0 ${
                     logStatusFilter === tab.id
-                      ? 'bg-[#445D84] text-white'
+                      ? 'bg-primary text-white'
                       : 'bg-white text-slate-600 border border-slate-200'
                   }`}
                 >
@@ -2016,7 +2016,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
 
               <button
                 type="submit"
-                className="w-full min-h-[48px] h-12 rounded-xl bg-[#445D84] hover:bg-[#344868] text-white font-bold text-base cursor-pointer"
+                className="w-full min-h-[48px] h-12 rounded-xl bg-primary hover:bg-primary-700 text-white font-bold text-base cursor-pointer"
               >
                 مشاهده این هفته
               </button>

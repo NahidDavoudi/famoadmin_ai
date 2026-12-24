@@ -112,7 +112,7 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
     <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-5 flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Users className="w-5 h-5 text-[#445D84]" aria-hidden="true" />
+          <Users className="w-5 h-5 text-primary" aria-hidden="true" />
           <h2 className="text-base font-bold text-slate-800">وضعیت ورود مدرسین امروز</h2>
         </div>
         <div className="flex items-center gap-2">
@@ -142,7 +142,7 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
               onClick={() => setPickerMode('official')}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 pickerMode === 'official'
-                  ? 'bg-[#445D84] text-white'
+                  ? 'bg-primary text-white'
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >
@@ -153,7 +153,7 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
               onClick={() => setPickerMode('guest')}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 pickerMode === 'guest'
-                  ? 'bg-[#445D84] text-white'
+                  ? 'bg-primary text-white'
                   : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
               }`}
             >

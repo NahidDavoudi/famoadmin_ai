@@ -151,7 +151,7 @@ export const TuitionSuggestionsTab: React.FC<TuitionSuggestionsTabProps> = ({
               id="tuitionSuggestionsWithinDays"
               value={withinDays}
               onChange={(e) => setWithinDays(Number(e.target.value))}
-              className="px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-bold focus:outline-none focus:border-[#445D84]"
+              className="px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-700 font-bold focus:outline-none focus:border-primary"
             >
               <option value={3}>تا ۳ روز آینده</option>
               <option value={7}>تا ۷ روز آینده (پیش‌فرض)</option>
@@ -287,7 +287,7 @@ export const TuitionSuggestionsTab: React.FC<TuitionSuggestionsTabProps> = ({
                 {toPersianDigits(totalCount)} پیشنهاد
               </span>
               <span>
-                جمع مبلغ ردیف‌های فعلی: <strong className="text-[#344868]">{formatToman(totalDraftAmount)}</strong>
+                جمع مبلغ ردیف‌های فعلی: <strong className="text-primary-700">{formatToman(totalDraftAmount)}</strong>
               </span>
             </div>
 

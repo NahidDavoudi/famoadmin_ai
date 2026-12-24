@@ -940,7 +940,7 @@ class FamoApiClient {
     if (!res.ok || json.success === false) {
       const code =
         json.error && typeof json.error === 'object' ? json.error.code ?? null : null;
-      throw new ApiRequestError(extractErrorMessage(json.error, 'شروع ایمپرسونیشن ناموفق بود'), {
+      throw new ApiRequestError(extractErrorMessage(json.error, 'ورود موقت به پنل کاربر ناموفق بود'), {
         status: res.status,
         code,
       });
@@ -968,7 +968,7 @@ class FamoApiClient {
     if (!res.ok || json.success === false) {
       const errCode =
         json.error && typeof json.error === 'object' ? json.error.code ?? null : null;
-      throw new ApiRequestError(extractErrorMessage(json.error, 'تبدیل کد ایمپرسونیشن ناموفق بود'), {
+      throw new ApiRequestError(extractErrorMessage(json.error, 'تایید نشست ورود موقت ناموفق بود'), {
         status: res.status,
         code: errCode,
       });

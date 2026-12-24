@@ -4,7 +4,6 @@ import {
   buildAuthRedirectUrl,
   createFamoApiClient,
   isApiError,
-  type ApiError,
   type Schemas,
 } from '@famo/api-client';
 
@@ -64,25 +63,7 @@ export const ALLOWED_ROLES = ['admin', 'internal_manager', 'supporter'] as const
 const isProductionDomain =
   typeof window !== 'undefined' && window.location.hostname.endsWith('famoacademy.ir');
 
-const forbiddenListeners = new Set<(error: ApiError) => void>();
 let hasRedirectedToAuth = false;
-
-/**
- * Subscribe to global HTTP 403 responses so the app immediately shows the
- * "دسترسی ندارید" view without ever redirecting to auth.
- */
-export function subscribeForbidden(listener: (error: ApiError) => void): () => void {
-  forbiddenListeners.add(listener);
-  return () => {
-    forbiddenListeners.delete(listener);
-  };
-}
-
-function notifyForbidden(error: ApiError): void {
-  for (const listener of forbiddenListeners) {
-    listener(error);
-  }
-}
 
 /**
  * Redirects to auth portal at most ONCE per page load to prevent 401 redirect loops.
@@ -113,15 +94,9 @@ export const apiClient = createFamoApiClient({
       window.location.assign(redirectUrl);
     }
   },
-  onForbidden: (error) => {
-    // 403 ALWAYS displays "دسترسی ندارید" and NEVER triggers auth redirect.
-    // During read-only impersonation, mutating requests return 403 from AuthMiddleware.
-    // Keep the impersonation view mounted so toast/inline error shows without locking the screen.
-    if (apiClient.isImpersonationMode()) {
-      return;
-    }
-    notifyForbidden(error);
-  },
+  // Resource-level 403 responses are intentionally handled by each requesting
+  // page/component as a local error. Only account-level role checks in
+  // resolveInitialAuth() may lock the panel.
 });
 
 export function getLoginRedirectUrl(): string {
