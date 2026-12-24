@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ClipboardList, Search } from 'lucide-react';
+import { Keyboard, ClipboardList, Search, LogOut, ExternalLink } from 'lucide-react';
 import API from './lib/api';
 import { FeatureApiProvider } from '@famo/feature-core';
 import { adminFeatureApiAdapter } from './lib/feature-api-adapter';
-import { AppShell, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
+import { AppShell, AccessDeniedCard, ActionButton, Modal, toPersianDigits, type ToastItem, type ToastType } from '@famo/ui';
 import { ImpersonationModal } from './components/ImpersonationModal';
 import type { NavGroupId, PageId, UserRole } from './types';
 import { Sidebar } from './components/Sidebar';
@@ -474,6 +474,38 @@ export default function App() {
       <AuthLoadingScreen
         message={isProdHost ? undefined : 'برای دسترسی به پنل مدیریت ابتدا وارد حساب کاربری شوید'}
         loginUrl={isProdHost ? null : API.getLoginRedirectUrl()}
+      />
+    );
+  }
+
+  // Supporter and other non-admin roles must not enter the admin panel.
+  // They only have access to the internal-manager panel.
+  if (isAuthenticated && userRole !== 'admin') {
+    return (
+      <AccessDeniedCard
+        fullScreen
+        title="دسترسی ندارید"
+        description="پنل مدیریت فقط برای نقش مدیر سیستم در دسترس است. پشتیبان‌ها به پنل مدیر داخلی دسترسی دارند."
+        actions={
+          <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+            <ActionButton
+              variant="secondary"
+              icon={<LogOut className="w-4 h-4" />}
+              onClick={handleLogout}
+            >
+              خروج از حساب
+            </ActionButton>
+            <ActionButton
+              variant="outline"
+              icon={<ExternalLink className="w-4 h-4" />}
+              onClick={() => {
+                window.location.href = 'https://manager.famoacademy.ir';
+              }}
+            >
+              رفتن به پنل مدیر داخلی
+            </ActionButton>
+          </div>
+        }
       />
     );
   }

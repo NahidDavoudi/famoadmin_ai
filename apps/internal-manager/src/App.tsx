@@ -233,10 +233,11 @@ export default function App() {
 
   const handleSelectExamTab = useCallback(
     (nextTab: ManagerExamTabId) => {
+      if (effectiveRole === 'supporter' && nextTab !== 'exams') return;
       setActiveExamTab(nextTab);
       syncRouteToUrl('exams', nextTab);
     },
-    [syncRouteToUrl]
+    [effectiveRole, syncRouteToUrl]
   );
 
   useEffect(() => {
@@ -408,10 +409,7 @@ export default function App() {
 
   const handleExamPageNavigate = useCallback(
     (page: PageId) => {
-      if (
-        effectiveRole === 'supporter' &&
-        page !== 'exam_entry' && page !== 'exams' && page !== 'files'
-      ) {
+      if (effectiveRole === 'supporter' && page !== 'exams') {
         return;
       }
       if (page === 'exam_entry') {
@@ -513,6 +511,8 @@ export default function App() {
     effectiveRole === 'supporter' && activeGroup !== 'today' && activeGroup !== 'exams'
       ? 'exams'
       : activeGroup;
+  const visibleExamTab: ManagerExamTabId =
+    effectiveRole === 'supporter' && activeExamTab !== 'exams' ? 'exams' : activeExamTab;
   const visibleNavItems = getManagerNavItems(effectiveRole);
 
   const shortcutsModal = (
@@ -642,21 +642,25 @@ export default function App() {
         {visibleGroup === 'exams' && (
           <>
             <PageTabs<ManagerExamTabId>
-              tabs={MANAGER_EXAM_TABS}
-              active={activeExamTab}
+              tabs={
+                effectiveRole === 'supporter'
+                  ? MANAGER_EXAM_TABS.filter((t) => t.id === 'exams')
+                  : MANAGER_EXAM_TABS
+              }
+              active={visibleExamTab}
               onChange={handleSelectExamTab}
               ariaLabel="تب‌های بخش آزمون‌ها"
             />
-            <div role="tabpanel" aria-labelledby={`page-tab-${activeExamTab}`}>
-              {activeExamTab === 'exams' && (
+            <div role="tabpanel" aria-labelledby={`page-tab-${visibleExamTab}`}>
+              {visibleExamTab === 'exams' && (
                 <ExamsPage
                   showToast={showToast}
                   onNavigate={handleExamPageNavigate}
                   userRole={effectiveRole}
                 />
               )}
-              {activeExamTab === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
-              {activeExamTab === 'files' && (
+              {visibleExamTab === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
+              {visibleExamTab === 'files' && (
                 <FilesPage showToast={showToast} userRole={effectiveRole} />
               )}
             </div>
