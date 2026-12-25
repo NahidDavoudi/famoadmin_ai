@@ -689,6 +689,11 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     return toEnvelope(res, res.data);
   },
 
+  async getStandardLessons() {
+    const res = await apiClient.tutoring.standardLessons();
+    return toEnvelope(res, Array.isArray(res.data) ? res.data : []);
+  },
+
   async getInstructors() {
     const res = await apiClient.instructors.list();
     return toEnvelope(res, res.data);

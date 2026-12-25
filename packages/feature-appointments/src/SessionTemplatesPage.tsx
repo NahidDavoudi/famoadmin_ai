@@ -128,6 +128,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
 
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [allClassrooms, setAllClassrooms] = useState<SessionClassroomOption[]>([]);
+  const [standardLessons, setStandardLessons] = useState<string[]>([]);
   const [officialInstructors, setOfficialInstructors] = useState<OfficialInstructorOption[]>([]);
   const [instructorsLoading, setInstructorsLoading] = useState(false);
 
@@ -166,7 +167,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
     setInstructorsLoading(true);
     setForbidden(false);
     try {
-      const [templatesRes, studentsRes, classroomsRes, instructorsRes] = await Promise.all([
+      const [templatesRes, studentsRes, classroomsRes, instructorsRes, lessonsRes] = await Promise.all([
         API.getSessionTemplates(),
         API.getStudentsList(),
         API.getSessionClassrooms(),
@@ -174,16 +175,23 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
           showToast((err as Error)?.message || 'خطا در بارگذاری لیست مدرسین', 'error');
           return { success: false, data: [] };
         }),
+        typeof API.getStandardLessons === 'function'
+          ? API.getStandardLessons().catch(() => ({ success: false, data: [] as string[] }))
+          : Promise.resolve({ success: true, data: [] as string[] }),
       ]);
 
       const rawTemplates = normalizeSessionTemplatesList(templatesRes.data);
       const students = normalizeTemplateStudentsList(studentsRes.data);
       const classrooms = normalizeSessionClassroomsList(classroomsRes.data);
       const instructors = normalizeOfficialInstructorsList(instructorsRes.data);
+      const loadedLessons = Array.isArray(lessonsRes.data)
+        ? lessonsRes.data.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        : [];
 
       setAllStudents(students);
       setAllClassrooms(classrooms);
       setOfficialInstructors(instructors);
+      setStandardLessons(loadedLessons);
 
       // Hydrate Thursday (4) and Friday (5) template details when present
       const resolvedMap: Record<SessionTemplateWeekday, SessionTemplateRecord | null> = {
@@ -1325,6 +1333,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
         initialClassroom={editingClassroom}
         instructors={officialInstructors}
         instructorsLoading={instructorsLoading}
+        standardLessons={standardLessons}
         isSubmitting={isSavingClassroom}
         onSubmit={handleSaveClassroom}
       />

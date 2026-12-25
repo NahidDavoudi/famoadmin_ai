@@ -384,6 +384,7 @@ export interface FeatureApiAdapter {
     }
   ): Promise<ApiEnvelope<unknown>>;
   getSessionClassrooms(): Promise<ApiEnvelope<unknown>>;
+  getStandardLessons?(): Promise<ApiEnvelope<string[]>>;
   getInstructors(): Promise<ApiEnvelope<unknown>>;
   createSessionClassroom(payload: {
     name: string;
@@ -392,6 +393,7 @@ export interface FeatureApiAdapter {
     teacher_name?: string | null;
     sort_order?: number;
     is_active?: boolean;
+    lessons?: string[];
   }): Promise<ApiEnvelope<unknown>>;
   updateSessionClassroom(
     id: number,
@@ -402,6 +404,7 @@ export interface FeatureApiAdapter {
       teacher_name?: string | null;
       sort_order?: number;
       is_active?: boolean;
+      lessons?: string[];
     }
   ): Promise<ApiEnvelope<unknown>>;
   deleteSessionClassroom(id: number): Promise<ApiEnvelope<unknown>>;

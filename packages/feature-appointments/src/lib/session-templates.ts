@@ -57,6 +57,7 @@ export interface SessionClassroomOption {
   teacher_name: string | null;
   sort_order: number;
   is_active: boolean;
+  lessons: string[];
 }
 
 function normalizeFlag(val: unknown): boolean {
@@ -164,6 +165,11 @@ export function normalizeSessionClassroomsList(raw: unknown): SessionClassroomOp
         teacher_name: teacherNameStr || null,
         sort_order: Number(item.sort_order ?? idx + 1) || 0,
         is_active: item.is_active === undefined ? true : normalizeFlag(item.is_active),
+        lessons: Array.isArray(item.lessons)
+          ? item.lessons
+              .map((l) => safeTrim(l))
+              .filter((l): l is string => l.length > 0)
+          : [],
       };
     })
     .filter((item) => item.id > 0 && item.name.length > 0)

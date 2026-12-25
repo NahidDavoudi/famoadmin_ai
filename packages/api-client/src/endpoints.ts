@@ -774,6 +774,8 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
         get<OpData<'tutoringBoard'>>('/api/v1/tutoring/board', asQuery(query), options),
       listClassrooms: (options?: RequestOptions) =>
         get<OpData<'tutoringListClassrooms'>>('/api/v1/tutoring/classrooms', undefined, options),
+      standardLessons: (options?: RequestOptions) =>
+        get<string[]>('/api/v1/tutoring/standard-lessons', undefined, options),
       createClassroom: (body: CanonicalTutoringClassroomCreate, options?: RequestOptions) =>
         post<OpData<'tutoringCreateClassroom'>>('/api/v1/tutoring/classrooms', body, options),
       updateClassroom: (
@@ -1284,6 +1286,85 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
         post<OpData<'teacherQrCheckin'>>('/api/v1/checkin', body, options),
       list: (query?: OpQuery<'listTeacherCheckins'>, options?: RequestOptions) =>
         get<OpData<'listTeacherCheckins'>>('/api/v1/checkins', asQuery(query), options),
+    },
+
+    // ───────────────────── Teacher Question Marking ─────────────────────
+    teacherQuestions: {
+      listTags: (options?: RequestOptions) =>
+        get<Array<{ id: number; slug: string; label: string; sort_order: number }>>(
+          '/api/v1/teacher/question-mark-tags',
+          undefined,
+          options,
+        ),
+      listStudentExams: (
+        studentId: number,
+        query?: { referral_id?: number; instructor_id?: number },
+        options?: RequestOptions,
+      ) =>
+        get<Record<string, unknown>>(
+          `/api/v1/teacher/students/${encodeId(studentId)}/exams`,
+          asQuery(query),
+          options,
+        ),
+      getExamQuestions: (
+        examSessionId: number,
+        query?: { referral_id?: number; instructor_id?: number },
+        options?: RequestOptions,
+      ) =>
+        get<Record<string, unknown>>(
+          `/api/v1/teacher/exam-sessions/${encodeId(examSessionId)}/questions`,
+          asQuery(query),
+          options,
+        ),
+      upsertMark: (
+        examSessionId: number,
+        body: {
+          lernito_question_id: string;
+          sub_part_index?: number | null;
+          referral_id?: number | null;
+          tag_ids?: number[];
+          instructor_id?: number;
+        },
+        options?: RequestOptions,
+      ) =>
+        put<Record<string, unknown>>(
+          `/api/v1/teacher/exam-sessions/${encodeId(examSessionId)}/question-marks`,
+          body,
+          options,
+        ),
+      deleteMark: (
+        examSessionId: number,
+        query: {
+          lernito_question_id: string;
+          sub_part_index?: number | null;
+          referral_id?: number | null;
+          instructor_id?: number;
+        },
+        options?: RequestOptions,
+      ) => {
+        const cleanQuery: QueryParams = {
+          lernito_question_id: query.lernito_question_id,
+        };
+        if (query.sub_part_index !== undefined && query.sub_part_index !== null) {
+          cleanQuery.sub_part_index = query.sub_part_index;
+        }
+        if (query.referral_id !== undefined && query.referral_id !== null) {
+          cleanQuery.referral_id = query.referral_id;
+        }
+        if (query.instructor_id !== undefined && query.instructor_id !== null) {
+          cleanQuery.instructor_id = query.instructor_id;
+        }
+        return del<{
+          removed: boolean;
+          lernito_question_id: string;
+          sub_part_index: number | null;
+          unit_key: string;
+        }>(
+          `/api/v1/teacher/exam-sessions/${encodeId(examSessionId)}/question-marks`,
+          cleanQuery,
+          options,
+        );
+      },
     },
 
     // ───────────────────── Impersonation Helpers ─────────────────────
