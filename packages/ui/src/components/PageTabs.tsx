@@ -52,6 +52,12 @@ export interface PageTabsProps<TId extends string = string> {
   children?: React.ReactNode;
   /** Optional extra classes on the connected `<div role="tabpanel">` wrapper when `children` is supplied */
   panelClassName?: string;
+  /** Strips default panel padding/border/card chrome on mobile (< sm) so child layouts can span near-full width */
+  barePanelMobile?: boolean;
+  /** Removes default panel padding (`p-0`) while preserving card border/background */
+  noPanelPadding?: boolean;
+  /** Optional action buttons rendered inline at the end (left side in RTL) of the tab rail */
+  endSlot?: React.ReactNode;
 }
 
 export function PageTabs<TId extends string = string>({
@@ -64,6 +70,9 @@ export function PageTabs<TId extends string = string>({
   variant = 'primary',
   children,
   panelClassName = '',
+  barePanelMobile = false,
+  noPanelPadding = false,
+  endSlot,
 }: PageTabsProps<TId>) {
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -108,20 +117,23 @@ export function PageTabs<TId extends string = string>({
   };
 
   const railShellClasses = isSub
-    ? 'bg-slate-100/95 border border-b-0 border-slate-200/90 rounded-t-xl pt-1.5 px-2 sm:px-3'
+    ? `bg-slate-100/95 border border-b-0 border-slate-200/90 rounded-t-xl ${endSlot ? 'pt-1 px-1.5 sm:pt-1.5 sm:px-3' : 'pt-1.5 px-2 sm:px-3'}`
     : 'bg-slate-200/70 border border-b-0 border-slate-200/90 rounded-t-2xl pt-2 px-2 sm:px-3';
 
-  const panelClasses = isSub
-    ? `bg-white border border-t-0 border-slate-200/90 rounded-b-xl p-3.5 sm:p-5 print:border-0 print:p-0 print:bg-transparent ${panelClassName}`.trim()
-    : `bg-white border border-t-0 border-slate-200/90 rounded-b-2xl shadow-xs p-4 sm:p-6 print:border-0 print:shadow-none print:p-0 print:bg-transparent ${panelClassName}`.trim();
+  const panelClasses = barePanelMobile
+    ? `p-0 pt-2 border-0 bg-transparent shadow-none sm:bg-white sm:border sm:border-t-0 sm:border-slate-200/90 sm:rounded-b-2xl sm:shadow-xs sm:p-6 print:border-0 print:shadow-none print:p-0 print:bg-transparent ${panelClassName}`.trim()
+    : isSub
+    ? `bg-white border border-t-0 border-slate-200/90 rounded-b-xl ${noPanelPadding ? 'p-0' : 'p-3.5 sm:p-5'} print:border-0 print:p-0 print:bg-transparent ${panelClassName}`.trim()
+    : `bg-white border border-t-0 border-slate-200/90 rounded-b-2xl shadow-xs ${noPanelPadding ? 'p-0' : 'p-4 sm:p-6'} print:border-0 print:shadow-none print:p-0 print:bg-transparent ${panelClassName}`.trim();
 
   const tabRail = (
     <div
       dir="rtl"
       className={`no-print ${railShellClasses} ${children ? '' : 'mb-0'} ${className}`.trim()}
     >
+      <div className={endSlot ? 'flex items-end justify-between gap-1 min-w-0' : undefined}>
       <div
-        className="overflow-x-auto scroll-smooth"
+        className={`overflow-x-auto scroll-smooth ${endSlot ? 'min-w-0 flex-1' : ''}`.trim()}
         style={{ scrollbarWidth: 'none' }}
       >
         <div
@@ -141,8 +153,8 @@ export function PageTabs<TId extends string = string>({
             const Icon = tab.icon;
 
             const buttonSizeClasses = isSub
-              ? 'min-h-11 sm:min-h-[40px] px-3 sm:px-4 py-2 text-xs sm:text-sm rounded-t-lg'
-              : 'min-h-11 px-3.5 sm:px-5 py-2.5 text-xs sm:text-sm rounded-t-xl';
+              ? `${endSlot ? 'min-h-11 sm:min-h-[40px] px-2.5 sm:px-4 py-2 gap-1.5 sm:gap-2' : 'min-h-11 sm:min-h-[40px] px-3 sm:px-4 py-2 gap-2'} text-xs sm:text-sm rounded-t-lg`
+              : `${endSlot ? 'min-h-11 px-2.5 sm:px-5 py-2.5 gap-1.5 sm:gap-2' : 'min-h-11 px-3.5 sm:px-5 py-2.5 gap-2'} text-xs sm:text-sm rounded-t-xl`;
 
             const stateClasses = isActive
               ? 'z-10 bg-white text-primary font-bold border border-slate-200/90 border-b-0 shadow-[inset_0_2.5px_0_0_var(--ds-color-primary)]'
@@ -162,11 +174,11 @@ export function PageTabs<TId extends string = string>({
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => onChange(tab.id)}
                 onKeyDown={(e) => handleKeyDown(e, index)}
-                className={`relative whitespace-nowrap shrink-0 flex items-center gap-2 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary rounded-b-none ${buttonSizeClasses} ${stateClasses}`}
+                className={`relative whitespace-nowrap shrink-0 flex items-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary rounded-b-none ${buttonSizeClasses} ${stateClasses}`}
               >
                 {Icon && (
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
+                    className={`w-4 h-4 shrink-0 ${endSlot ? 'hidden sm:block ' : ''}${
                       isActive ? 'text-primary' : 'text-slate-500'
                     }`}
                     aria-hidden="true"
@@ -190,6 +202,12 @@ export function PageTabs<TId extends string = string>({
             );
           })}
         </div>
+      </div>
+      {endSlot && (
+        <div className="shrink-0 flex items-center gap-0.5 pb-0.5">
+          {endSlot}
+        </div>
+      )}
       </div>
     </div>
   );

@@ -677,6 +677,7 @@ export default function App() {
     <FeatureApiProvider adapter={adminFeatureApiAdapter}>
       <AppShell
         contentMaxWidthClass={currentPage === 'exam_entry' ? 'max-w-[1440px]' : 'max-w-7xl'}
+        contentPaddingClass={currentPage === 'appointments' ? 'px-2 pt-2 pb-4 md:p-8' : undefined}
         sidebar={
           <Sidebar
             activeGroup={activeGroup}
@@ -719,13 +720,13 @@ export default function App() {
         panelId="admin"
       >
         {showTabBar && (
-          <header className="no-print mb-5">
+          <header className={`no-print ${currentPage === 'appointments' ? 'mb-2.5 md:mb-5' : 'mb-5'}`}>
             <h1 className="text-xl sm:text-2xl font-bold text-primary flex items-center gap-2.5">
               <GroupHeaderIcon className="w-6 h-6 shrink-0" aria-hidden="true" />
               <span>{activeGroupConfig.label}</span>
             </h1>
             {groupMeta.subtitle && (
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">{groupMeta.subtitle}</p>
+              <p className={`text-xs sm:text-sm text-slate-500 mt-1 ${currentPage === 'appointments' ? 'hidden md:block' : ''}`}>{groupMeta.subtitle}</p>
             )}
           </header>
         )}
@@ -735,6 +736,7 @@ export default function App() {
             active={currentPage}
             onChange={navigateToPage}
             ariaLabel={`تب‌های ${activeGroupConfig.label}`}
+            barePanelMobile={currentPage === 'appointments'}
           >
             {pageContent}
           </PageTabs>

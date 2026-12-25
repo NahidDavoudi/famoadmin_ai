@@ -47,19 +47,25 @@ import type {
   UserRole,
 } from '@famo/feature-core';
 import { useFeatureApi, StudentParentContactsModal } from '@famo/feature-core';
-import { JalaliDatePicker, DataTable, PageTabs, useHasOuterTabGroup, type Column, type PageTabItem, ActionButton, FieldError } from '@famo/ui';
+import {
+  DataTable,
+  PageTabs,
+  useHasOuterTabGroup,
+  type Column,
+  type PageTabItem,
+  ActionButton,
+  ConfirmModal,
+} from '@famo/ui';
 import { useTableSort, type TableSortConfig, type TableSortState } from '@famo/ui';
 import {
   formatGregorianToJalali,
+  getJalaliMonths,
   getTodayGregorianIso,
+  toJalali,
   toPersianDigits,
   JALALI_WEEKDAYS,
 } from '@famo/ui';
-import {
-  validateWeekSessionForm,
-  hasErrors,
-  type FieldErrors,
-} from '@famo/feature-core';
+import { JalaliWeekCalendarModal } from './components/JalaliWeekCalendarModal';
 import {
   normalizeTimeInput,
   isValidAppointmentTimeHm,
@@ -123,12 +129,41 @@ type SpreadsheetField = 'تجربی' | 'ریاضی' | 'انسانی';
 
 const ACADEMIC_FIELDS: SpreadsheetField[] = ['تجربی', 'ریاضی', 'انسانی'];
 
-const MOBILE_INPUT_CLASS = (hasError: boolean) =>
-  `w-full min-h-[48px] h-12 px-3.5 py-2.5 rounded-xl border-2 text-base transition-colors focus:outline-none ${
-    hasError
-      ? 'border-rose-500 bg-rose-50/40 text-slate-900 focus:border-rose-600'
-      : 'border-slate-200 bg-white text-slate-800 focus:border-primary'
-  }`;
+const WEEKDAY_LETTERS = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'] as const;
+
+function parseIsoToJalaliTuple(iso: string): [number, number, number] | null {
+  const clean = iso.split('T')[0].split(' ')[0];
+  const parts = clean.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  return toJalali(parts[0], parts[1], parts[2]);
+}
+
+function formatWeekRangeLabel(satIso: string, friIso: string): string {
+  const months = getJalaliMonths();
+  const s = parseIsoToJalaliTuple(satIso);
+  const e = parseIsoToJalaliTuple(friIso);
+  if (!s || !e) {
+    return `${toPersianDigits(formatGregorianToJalali(satIso))} تا ${toPersianDigits(formatGregorianToJalali(friIso))}`;
+  }
+  const [sy, sm, sd] = s;
+  const [ey, em, ed] = e;
+  if (sy !== ey) {
+    return `${toPersianDigits(sd)} ${months[sm - 1]} ${toPersianDigits(sy)} تا ${toPersianDigits(ed)} ${months[em - 1]} ${toPersianDigits(ey)}`;
+  }
+  return `${toPersianDigits(sd)} ${months[sm - 1]} تا ${toPersianDigits(ed)} ${months[em - 1]}`;
+}
+
+function formatShortDayJalaliLabel(iso: string): string {
+  const months = getJalaliMonths();
+  const tuple = parseIsoToJalaliTuple(iso);
+  if (!tuple) return toPersianDigits(formatGregorianToJalali(iso));
+  const [gy, gm, gd] = iso.split('-').map(Number);
+  const weekdayIdx = !Number.isNaN(gy) && !Number.isNaN(gm) && !Number.isNaN(gd)
+    ? (new Date(Date.UTC(gy, gm - 1, gd)).getUTCDay() + 1) % 7
+    : -1;
+  const weekday = weekdayIdx >= 0 ? JALALI_WEEKDAYS[weekdayIdx] : '';
+  return `${weekday ? `${weekday} ` : ''}${toPersianDigits(tuple[2])} ${months[tuple[1] - 1]}`;
+}
 
 function addDaysIso(isoDate: string, days: number): string {
   const parts = isoDate.split('-').map(Number);
@@ -206,6 +241,9 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
 
   // Backend Data State
   const [items, setItems] = useState<AppointmentSmsPreviewItem[]>([]);
+  const [previewStudentIds, setPreviewStudentIds] = useState<Set<number>>(
+    () => new Set()
+  );
   const [serverSummary, setServerSummary] =
     useState<AppointmentSmsPreviewSummary | null>(null);
   const [smsLogs, setSmsLogs] = useState<AppointmentSmsLogItem[]>([]);
@@ -214,6 +252,9 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
   >({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorState, setErrorState] = useState<string | null>(null);
+
+  // Send SMS Confirmation Modal State
+  const [isSendConfirmOpen, setIsSendConfirmOpen] = useState<boolean>(false);
 
   // SMS Log Drawer State
   const [isLogDrawerOpen, setIsLogDrawerOpen] = useState<boolean>(false);
@@ -229,22 +270,22 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
   const [contactModalStudent, setContactModalStudent] =
     useState<AppointmentSmsPreviewItem | null>(null);
 
-  // New Week Session Modal State
+  // Week Calendar Modal State
   const [isNewWeekModalOpen, setIsNewWeekModalOpen] = useState<boolean>(false);
-  const [newWeekForm, setNewWeekForm] = useState({
-    title: '',
-    week_date: initialSatIso,
-    start_date_jalali: formatGregorianToJalali(initialSatIso),
-    end_date_jalali: formatGregorianToJalali(addDaysIso(initialSatIso, 6)),
-  });
-  const [newWeekErrors, setNewWeekErrors] = useState<
-    FieldErrors<'title' | 'start_date_jalali' | 'end_date_jalali'>
-  >({});
-
 
   const currentWeek = useMemo(
     () => weeks.find((w) => w.id === selectedWeekId) || weeks[0],
     [weeks, selectedWeekId]
+  );
+
+  const currentWeekEndIso = useMemo(
+    () => addDaysIso(currentWeek.week_date, 6),
+    [currentWeek.week_date]
+  );
+
+  const weekRangeLabel = useMemo(
+    () => formatWeekRangeLabel(currentWeek.week_date, currentWeekEndIso),
+    [currentWeek.week_date, currentWeekEndIso]
   );
 
   // Days of the current Saturday–Friday week
@@ -253,9 +294,13 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
       const iso = addDaysIso(currentWeek.week_date, idx);
       const jalali = formatGregorianToJalali(iso);
       const shortJalali = jalali.slice(5); // MM/DD
+      const tuple = parseIsoToJalaliTuple(iso);
+      const dayNumber = tuple ? String(tuple[2]) : jalali.slice(8);
       return {
         iso,
         weekday: JALALI_WEEKDAYS[idx] || '',
+        letter: WEEKDAY_LETTERS[idx] || '',
+        dayNumber,
         jalali,
         shortJalali,
       };
@@ -291,6 +336,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
         if (previewRes.status === 'fulfilled') {
           const data = previewRes.value.data;
           mergedItems = [...(data?.items || [])];
+          setPreviewStudentIds(new Set(mergedItems.map((i) => i.student_id)));
           setServerSummary(data?.summary || null);
 
           if (data?.week_start) {
@@ -314,6 +360,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
             );
           }
         } else {
+          setPreviewStudentIds(new Set());
           setServerSummary(null);
           const errMsg =
             (previewRes.reason as Error)?.message ||
@@ -393,6 +440,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
       } catch (err) {
         const errMsg = (err as Error)?.message || 'خطا در برقراری ارتباط با سرور';
         setItems([]);
+        setPreviewStudentIds(new Set());
         setServerSummary(null);
         setSmsLogs([]);
         setErrorState(errMsg);
@@ -737,6 +785,241 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
   const pendingChangesCount =
     syncPlan.toCreate.length + syncPlan.toUpdate.length + syncPlan.toDelete.length;
 
+  // Compute exact SMS recipient breakdown matching backend AppointmentService::sendSms
+  const smsConfirmPlan = useMemo(() => {
+    const itemsById = new Map<number, AppointmentSmsPreviewItem>();
+    for (const item of items) {
+      itemsById.set(item.student_id, item);
+    }
+
+    const getField = (item?: AppointmentSmsPreviewItem | null): SpreadsheetField =>
+      item?.field === 'ریاضی' || item?.field === 'انسانی' ? item.field : 'تجربی';
+
+    // Changes to persist on selectedDayIso (all 3 disciplines)
+    const changesByField: Record<
+      SpreadsheetField,
+      { create: number; update: number; delete: number }
+    > = {
+      تجربی: { create: 0, update: 0, delete: 0 },
+      ریاضی: { create: 0, update: 0, delete: 0 },
+      انسانی: { create: 0, update: 0, delete: 0 },
+    };
+    for (const c of syncPlan.toCreate) {
+      changesByField[getField(itemsById.get(c.student_id))].create += 1;
+    }
+    for (const u of syncPlan.toUpdate) {
+      changesByField[getField(itemsById.get(u.student_id))].update += 1;
+    }
+    for (const d of syncPlan.toDelete) {
+      changesByField[getField(itemsById.get(d.student_id))].delete += 1;
+    }
+
+    const targetIds = Array.from(
+      new Set([
+        ...syncPlan.toCreate.map((i) => i.student_id),
+        ...syncPlan.toUpdate.map((i) => i.student_id),
+        ...syncPlan.activeStudentIdsWithTime,
+      ])
+    );
+    const updateIds = new Set(syncPlan.toUpdate.map((u) => u.student_id));
+    const deleteIds = new Set(syncPlan.toDelete.map((d) => d.student_id));
+
+    type RecipientEntry = {
+      studentId: number;
+      dayIso: string;
+      field: SpreadsheetField;
+      kind: 'unsent' | 'changed';
+    };
+
+    const confirmedRecipients = new Map<number, RecipientEntry>();
+    const unknownStudents: string[] = [];
+    const noPhoneStudents: string[] = [];
+    let hasMultipleApptUncertainty = false;
+
+    // 1. Call #1 in handlePersistAndSend(true): mode='unsent', student_ids=targetIds
+    for (const sid of targetIds) {
+      const item = itemsById.get(sid);
+      const field = getField(item);
+      const inPreview = previewStudentIds.has(sid);
+
+      if (!item || !inPreview) {
+        unknownStudents.push(item?.student_name || `#${sid}`);
+        continue;
+      }
+
+      if (item.multiple_appointments && item.appointment_date !== selectedDayIso) {
+        hasMultipleApptUncertainty = true;
+      }
+
+      if (item.status === 'no_phone' || !item.mobile_mask) {
+        noPhoneStudents.push(item.student_name);
+        continue;
+      }
+
+      if (item.status === 'already_sent' || item.status === 'changed_since_sent' || item.status === 'failed') {
+        continue;
+      }
+
+      // will_send or no_appointment (with verified parent mobile in preview)
+      const effectiveDayIso =
+        item.appointment_date && item.appointment_date < selectedDayIso
+          ? item.appointment_date
+          : selectedDayIso;
+      confirmedRecipients.set(sid, {
+        studentId: sid,
+        dayIso: effectiveDayIso,
+        field,
+        kind: 'unsent',
+      });
+    }
+
+    // 2. Call #2 in handlePersistAndSend(true): mode='changed'
+    const willCallChanged =
+      syncPlan.toUpdate.length > 0 || summary.changed_since_sent > 0;
+    let changedUsesUndefinedStudentIds = false;
+
+    if (willCallChanged) {
+      if (syncPlan.toUpdate.length > 0) {
+        for (const upd of syncPlan.toUpdate) {
+          const item = itemsById.get(upd.student_id);
+          const inPreview = previewStudentIds.has(upd.student_id);
+          if (!item || !inPreview) {
+            if (!unknownStudents.includes(item?.student_name || `#${upd.student_id}`)) {
+              unknownStudents.push(item?.student_name || `#${upd.student_id}`);
+            }
+            continue;
+          }
+          if (item.multiple_appointments && item.appointment_date !== selectedDayIso) {
+            hasMultipleApptUncertainty = true;
+          }
+          if (item.status === 'no_phone' || !item.mobile_mask) {
+            continue;
+          }
+          if (item.status === 'already_sent' || item.status === 'changed_since_sent') {
+            const effectiveDayIso =
+              item.appointment_date && item.appointment_date < selectedDayIso
+                ? item.appointment_date
+                : selectedDayIso;
+            confirmedRecipients.set(upd.student_id, {
+              studentId: upd.student_id,
+              dayIso: effectiveDayIso,
+              field: getField(item),
+              kind: 'changed',
+            });
+          }
+        }
+      } else {
+        // student_ids is undefined -> backend sends to ALL changed_since_sent students across the whole week!
+        changedUsesUndefinedStudentIds = true;
+        for (const item of items) {
+          if (item.status !== 'changed_since_sent') continue;
+          if (deleteIds.has(item.student_id) && !item.multiple_appointments) continue;
+          if (deleteIds.has(item.student_id) && item.multiple_appointments) {
+            hasMultipleApptUncertainty = true;
+          }
+          if (!previewStudentIds.has(item.student_id) || !item.mobile_mask) {
+            continue;
+          }
+          confirmedRecipients.set(item.student_id, {
+            studentId: item.student_id,
+            dayIso: item.appointment_date || selectedDayIso,
+            field: getField(item),
+            kind: 'changed',
+          });
+        }
+      }
+    }
+
+    // Group confirmed recipients by day -> field
+    const byDayMap = new Map<
+      string,
+      {
+        dayIso: string;
+        total: number;
+        unsent: number;
+        changed: number;
+        fields: Record<SpreadsheetField, number>;
+      }
+    >();
+    for (const rec of confirmedRecipients.values()) {
+      let bucket = byDayMap.get(rec.dayIso);
+      if (!bucket) {
+        bucket = {
+          dayIso: rec.dayIso,
+          total: 0,
+          unsent: 0,
+          changed: 0,
+          fields: { تجربی: 0, ریاضی: 0, انسانی: 0 },
+        };
+        byDayMap.set(rec.dayIso, bucket);
+      }
+      bucket.total += 1;
+      if (rec.kind === 'unsent') bucket.unsent += 1;
+      else bucket.changed += 1;
+      bucket.fields[rec.field] += 1;
+    }
+
+    const byDay = Array.from(byDayMap.values()).sort((a, b) =>
+      a.dayIso.localeCompare(b.dayIso)
+    );
+
+    const otherDaysChangedCount = Array.from(confirmedRecipients.values()).filter(
+      (r) => r.kind === 'changed' && r.dayIso !== selectedDayIso
+    ).length;
+
+    const skippedOtherDaysChangedCount =
+      syncPlan.toUpdate.length > 0
+        ? items.filter(
+            (i) =>
+              i.status === 'changed_since_sent' &&
+              !updateIds.has(i.student_id)
+          ).length
+        : 0;
+
+    const isExact = unknownStudents.length === 0 && !hasMultipleApptUncertainty;
+
+    return {
+      confirmedTotal: confirmedRecipients.size,
+      byDay,
+      changesByField,
+      unknownCount: unknownStudents.length,
+      noPhoneCount: noPhoneStudents.length,
+      hasMultipleApptUncertainty,
+      changedUsesUndefinedStudentIds,
+      otherDaysChangedCount,
+      skippedOtherDaysChangedCount,
+      isExact,
+    };
+  }, [items, previewStudentIds, selectedDayIso, summary.changed_since_sent, syncPlan]);
+
+  // Open confirmation modal before running handlePersistAndSend(true)
+  const handleRequestSend = () => {
+    if (syncPlan.invalidRows.length > 0) {
+      const firstInvalid = syncPlan.invalidRows[0];
+      showToast(
+        `ساعت واردشده برای «${firstInvalid.student_name}» معتبر نیست (فرمت صحیح: مثلاً ۱۴:۳۰)`,
+        'error'
+      );
+      timeInputRefs.current[firstInvalid.student_id]?.focus();
+      return;
+    }
+
+    if (
+      pendingChangesCount === 0 &&
+      syncPlan.activeStudentIdsWithTime.length === 0 &&
+      summary.will_send === 0 &&
+      summary.changed_since_sent === 0
+    ) {
+      showToast(
+        'ابتدا ساعت نوبت حداقل یک دانش‌آموز را در جدول وارد کنید',
+        'warning'
+      );
+      return;
+    }
+
+    setIsSendConfirmOpen(true);
+  };
+
   // Excel-like Enter / ArrowDown / ArrowUp navigation between row inputs
   const handleTimeInputKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
@@ -953,28 +1236,22 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
     setContactModalStudent(item);
   };
 
-  const handleCreateNewWeek = (e: React.FormEvent) => {
-    e.preventDefault();
-    const errors = validateWeekSessionForm(newWeekForm);
-    setNewWeekErrors(errors);
-    if (hasErrors(errors)) return;
-
-    const satIso = getSaturdayOfWeek(
-      newWeekForm.week_date || getTodayGregorianIso()
-    );
+  // Select any Gregorian ISO date from the Jalali calendar modal and jump to its Saturday–Friday week
+  const handlePickWeekDate = (isoDate: string) => {
+    const satIso = getSaturdayOfWeek(isoDate);
+    const existing = weeks.find((w) => w.week_date === satIso);
+    if (existing) {
+      setSelectedWeekId(existing.id);
+      setSelectedDayIso(isoDate);
+      setIsNewWeekModalOpen(false);
+      return;
+    }
     const newId = Date.now();
-    const created: WeeklySessionInfo = {
-      id: newId,
-      title: newWeekForm.title.trim(),
-      week_date: satIso,
-      start_date_jalali: newWeekForm.start_date_jalali.trim(),
-      end_date_jalali: newWeekForm.end_date_jalali.trim(),
-    };
+    const created = buildWeekSession(satIso, newId);
     setWeeks((prev) => [created, ...prev]);
     setSelectedWeekId(newId);
-    setSelectedDayIso(satIso);
+    setSelectedDayIso(isoDate);
     setIsNewWeekModalOpen(false);
-    showToast(`«${created.title}» انتخاب شد`, 'success');
   };
 
 
@@ -983,6 +1260,8 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
       weekDays.find((d) => d.iso === selectedDayIso) || {
         iso: selectedDayIso,
         weekday: '',
+        letter: '',
+        dayNumber: '',
         jalali: formatGregorianToJalali(selectedDayIso),
         shortJalali: formatGregorianToJalali(selectedDayIso).slice(5),
       },
@@ -1010,95 +1289,75 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
     [summary.total, extraTabs]
   );
 
+  const sendButtonLabel = useMemo(() => {
+    if (isSubmittingSheet) return 'در حال ثبت و ارسال...';
+    if (!smsConfirmPlan.isExact) {
+      return pendingChangesCount > 0 ? 'ثبت و ارسال پیامک' : 'ارسال پیامک';
+    }
+    const n = smsConfirmPlan.confirmedTotal;
+    if (pendingChangesCount > 0 && n > 0) {
+      return `ثبت و ارسال (${toPersianDigits(n)} نفر)`;
+    }
+    if (pendingChangesCount > 0 && n === 0) {
+      return `ثبت تغییرات (${toPersianDigits(pendingChangesCount)})`;
+    }
+    if (n > 0) {
+      return `ارسال پیامک (${toPersianDigits(n)} نفر)`;
+    }
+    return 'ارسال پیامک';
+  }, [isSubmittingSheet, pendingChangesCount, smsConfirmPlan.confirmedTotal, smsConfirmPlan.isExact]);
+
+  const tabBarActions = (
+    <>
+      <button
+        type="button"
+        onClick={() => setIsLogDrawerOpen(true)}
+        aria-label={`لاگ پیامک (${toPersianDigits(smsLogs.length)})`}
+        title={`لاگ پیامک (${toPersianDigits(smsLogs.length)})`}
+        className="relative min-w-[44px] min-h-[44px] rounded-xl text-slate-600 hover:bg-white/80 hover:text-primary inline-flex items-center justify-center transition-colors cursor-pointer"
+      >
+        <History className="w-[18px] h-[18px] translate-y-0.5" aria-hidden="true" />
+        <span
+          className={`absolute top-1 left-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold leading-none inline-flex items-center justify-center tabular-nums pointer-events-none ${
+            smsLogs.length > 0
+              ? 'bg-primary text-white ring-1 ring-white'
+              : 'bg-slate-200 text-slate-600'
+          }`}
+        >
+          {toPersianDigits(smsLogs.length > 99 ? '99+' : smsLogs.length)}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        onClick={() => {
+          if (activeTab === 'list') {
+            fetchPaginatedAppointments(listSortRef.current?.page ?? 1, {
+              sort: listSortRef.current?.sort,
+              order: listSortRef.current?.order,
+            });
+          } else {
+            fetchWeekData(currentWeek.week_date, true);
+          }
+        }}
+        disabled={isLoading || listLoading}
+        aria-label="به‌روزرسانی از سرور"
+        title="به‌روزرسانی از سرور"
+        className="min-w-[44px] min-h-[44px] rounded-xl text-slate-600 hover:bg-white/80 hover:text-primary inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+      >
+        <RefreshCw
+          className={`w-[18px] h-[18px] ${isLoading || listLoading ? 'animate-spin text-primary' : ''}`}
+          aria-hidden="true"
+        />
+      </button>
+    </>
+  );
+
   return (
     <div
       id="page-appointments"
-      className="space-y-4 pb-24 max-w-full"
+      className="space-y-2 md:space-y-4 pb-24 md:pb-4 max-w-full"
     >
-      {/* Top Bar: Week Navigation + SMS Log & Server Refresh */}
-      <div className="bg-slate-50/90 rounded-2xl border border-slate-200/80 p-3 sm:p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Week Navigation */}
-          <div className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-1 bg-white border border-slate-200/80 rounded-xl p-1 shadow-2xs min-w-0 max-w-full">
-            <button
-              type="button"
-              onClick={() => handleShiftWeek(-7)}
-              aria-label="هفته قبل"
-              title="هفته قبل"
-              className="min-w-[44px] min-h-[44px] sm:min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-slate-50 hover:text-primary transition-colors cursor-pointer shrink-0"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setNewWeekForm({
-                  title: currentWeek.title,
-                  week_date: currentWeek.week_date,
-                  start_date_jalali: currentWeek.start_date_jalali,
-                  end_date_jalali: currentWeek.end_date_jalali,
-                });
-                setNewWeekErrors({});
-                setIsNewWeekModalOpen(true);
-              }}
-              className="flex-1 sm:flex-initial min-w-0 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-3 py-1 rounded-lg hover:bg-slate-50 transition-colors text-center cursor-pointer truncate"
-              title="تغییر بازه هفته"
-            >
-              <span className="text-[11px] sm:text-sm font-bold text-slate-800 tabular-nums whitespace-nowrap">
-                {toPersianDigits(currentWeek.start_date_jalali)} تا{' '}
-                {toPersianDigits(currentWeek.end_date_jalali)}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleShiftWeek(7)}
-              aria-label="هفته بعد"
-              title="هفته بعد"
-              className="min-w-[44px] min-h-[44px] sm:min-h-[40px] rounded-lg inline-flex items-center justify-center text-slate-600 hover:bg-slate-50 hover:text-primary transition-colors cursor-pointer shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Right Quick Utilities: SMS Logs + Server Refresh */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setIsLogDrawerOpen(true)}
-              className="min-h-[44px] px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-              aria-label="لاگ پیامک"
-            >
-              <History className="w-4 h-4 text-primary" />
-              <span>لاگ پیامک ({toPersianDigits(smsLogs.length)})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (activeTab === 'list') {
-                  fetchPaginatedAppointments(listSortRef.current?.page ?? 1, {
-                    sort: listSortRef.current?.sort,
-                    order: listSortRef.current?.order,
-                  });
-                } else {
-                  fetchWeekData(currentWeek.week_date, true);
-                }
-              }}
-              disabled={isLoading || listLoading}
-              aria-label="به‌روزرسانی از سرور"
-              title="به‌روزرسانی از سرور"
-              className="min-w-[44px] min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`w-4 h-4 ${isLoading || listLoading ? 'animate-spin text-primary' : ''}`}
-              />
-            </button>
-          </div>
-        </div>
-      </div>
-
       <PageTabs<AppointmentMainTab>
         tabs={appointmentViewTabs}
         active={activeTab}
@@ -1106,140 +1365,148 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
         ariaLabel="بخش‌های نوبت‌دهی"
         idPrefix="appointments-subtab"
         variant={hasOuterGroupHeader ? 'sub' : 'primary'}
-        panelClassName="p-0 sm:p-0 overflow-hidden"
+        noPanelPadding={true}
+        panelClassName="overflow-hidden"
+        endSlot={tabBarActions}
       >
       {activeTab === 'appointments' ? (
         /* ======================================================================
            Excel-Like Fast Appointment Scheduling View
-           1. Field Tabs (تجربی | ریاضی | انسانی)
-           2. Day Selector (شنبه تا جمعه)
-           3. Spreadsheet Table (Student Name + Time Input HH:MM)
-           4. Primary "ارسال" Button (Saves times & sends SMS)
+           1. Week range + 7-day strip (شنبه تا جمعه)
+           2. Field Tabs (تجربی | ریاضی | انسانی) + Search
+           3. Spreadsheet Table (desktop) / Compact List (mobile)
+           4. Fixed bottom bar (mobile) with secondary Save & primary Send SMS
            ====================================================================== */
         <div>
-          {/* Control Strip: Day Selector + Field Tabs + Search + Send Button */}
-          <div className="p-3.5 sm:p-4 border-b border-slate-200/80 space-y-3.5 bg-slate-50/50">
-            {/* Step 1: Select Day of the Week */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                <span className="text-xs font-bold text-slate-500 pe-1 whitespace-nowrap shrink-0">
-                  انتخاب روز نوبت:
+          {/* Compact Control Strip */}
+          <div className="px-0.5 py-2 sm:px-4 sm:py-3.5 border-b border-slate-200/80 space-y-2 sm:space-y-3 bg-slate-50/50">
+            {/* Week Range Navigation (tap text to open Jalali calendar modal) */}
+            <div className="flex items-center justify-between gap-1 px-1 sm:px-0">
+              <button
+                type="button"
+                onClick={() => handleShiftWeek(-7)}
+                aria-label="هفته قبل"
+                title="هفته قبل"
+                className="min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-primary transition-colors cursor-pointer shrink-0"
+              >
+                <ChevronRight className="w-5 h-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsNewWeekModalOpen(true)}
+                className="flex-1 sm:flex-initial min-w-0 min-h-[44px] px-2.5 rounded-xl hover:bg-white transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                title="انتخاب هفته از تقویم شمسی"
+                aria-label={`بازه هفته ${weekRangeLabel}، لمس برای باز کردن تقویم`}
+              >
+                <Calendar className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                <span className="text-sm font-bold text-slate-800 tabular-nums whitespace-nowrap truncate">
+                  {weekRangeLabel}
                 </span>
-                {weekDays.map((day) => {
-                  const isSelectedDay = day.iso === selectedDayIso;
-                  return (
-                    <button
-                      key={day.iso}
-                      type="button"
-                      onClick={() => setSelectedDayIso(day.iso)}
-                      className={`min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1.5 border ${
-                        isSelectedDay
-                          ? 'bg-primary text-white border-primary'
-                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleShiftWeek(7)}
+                aria-label="هفته بعد"
+                title="هفته بعد"
+                className="min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center text-slate-600 hover:bg-white hover:text-primary transition-colors cursor-pointer shrink-0"
+              >
+                <ChevronLeft className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 7-Day Strip (Saturday–Friday, single row, no horizontal scroll) */}
+            <div
+              role="group"
+              aria-label="انتخاب روز هفته"
+              className="grid grid-cols-7 gap-1"
+            >
+              {weekDays.map((day) => {
+                const isSelectedDay = day.iso === selectedDayIso;
+                const isToday = day.iso === todayIso;
+                return (
+                  <button
+                    key={day.iso}
+                    type="button"
+                    onClick={() => setSelectedDayIso(day.iso)}
+                    aria-label={`${day.weekday} ${toPersianDigits(day.jalali)}${isToday ? ' (امروز)' : ''}`}
+                    aria-pressed={isSelectedDay}
+                    className={`min-h-[48px] w-full px-0.5 py-1 rounded-xl transition-colors cursor-pointer flex flex-col items-center justify-center gap-0.5 border ${
+                      isSelectedDay
+                        ? 'bg-primary text-white border-primary shadow-xs'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <span
+                      className={`text-[11px] font-medium leading-none ${
+                        isSelectedDay ? 'text-white/80' : 'text-slate-500'
                       }`}
                     >
-                      <span>{day.weekday}</span>
-                      <span
-                        className={`tabular-nums text-[11px] ${
-                          isSelectedDay ? 'text-white/85' : 'text-slate-400'
-                        }`}
-                      >
-                        {toPersianDigits(day.shortJalali)}
+                      <span className="sm:hidden">{day.letter}</span>
+                      <span className="hidden sm:inline">{day.weekday}</span>
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold leading-tight tabular-nums">
+                      {toPersianDigits(day.dayNumber)}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isToday
+                          ? isSelectedDay
+                            ? 'bg-white'
+                            : 'bg-primary'
+                          : 'bg-transparent'
+                      }`}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Field Tabs (3 equal-width tabs, no "رشته" prefix) + Search */}
+            <div className="flex flex-col md:flex-row md:items-center gap-2 px-1 sm:px-0">
+              <div
+                role="tablist"
+                aria-label="تب‌های رشته تحصیلی"
+                className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/70 border border-slate-200/80 md:inline-grid md:min-w-[340px]"
+              >
+                {ACADEMIC_FIELDS.map((field) => {
+                  const isActive = appointmentFieldTab === field;
+                  const stat = fieldTabCounts[field];
+                  return (
+                    <button
+                      key={field}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setAppointmentFieldTab(field)}
+                      className={`min-h-[44px] md:min-h-[38px] px-1.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center justify-center gap-1 ${
+                        isActive
+                          ? 'bg-white text-primary shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <span>{field}</span>
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        ({toPersianDigits(stat.filled)}/{toPersianDigits(stat.total)})
                       </span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Jalali Date Picker */}
-              <JalaliDatePicker
-                value={selectedDayIso}
-                onChange={(iso) => setSelectedDayIso(iso)}
-                className="bg-white border border-slate-200 rounded-xl px-2 py-1 shrink-0"
-              />
-            </div>
-
-            {/* Step 2: Field Tabs (تجربی | ریاضی | انسانی) + Search + Primary Send CTA */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-2 border-t border-slate-200/60">
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  role="tablist"
-                  aria-label="تب‌های رشته تحصیلی"
-                  className="inline-flex flex-wrap p-1 rounded-xl bg-slate-200/70 border border-slate-200"
-                >
-                  {ACADEMIC_FIELDS.map((field) => {
-                    const isActive = appointmentFieldTab === field;
-                    const stat = fieldTabCounts[field];
-                    return (
-                      <button
-                        key={field}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        onClick={() => setAppointmentFieldTab(field)}
-                        className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                          isActive
-                            ? 'bg-white text-primary shadow-xs'
-                            : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                      >
-                        <span>رشته {field}</span>
-                        <span className="text-[11px] text-slate-400 tabular-nums">
-                          ({toPersianDigits(stat.filled)}/{toPersianDigits(stat.total)})
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Quick Student Name Filter */}
-                <div className="relative min-w-[200px] flex-1 sm:flex-initial">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="جستجوی نام شاگرد..."
-                    className="w-full min-h-[38px] ps-8 pe-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:border-primary"
-                  />
-                </div>
-              </div>
-
-              {/* Action Buttons: Save Only & Save + Send SMS */}
-              <div className="flex items-center gap-2 shrink-0">
-                {pendingChangesCount > 0 && (
-                  <button
-                    type="button"
-                    disabled={isSavingOnly || isSubmittingSheet}
-                    onClick={() => handlePersistAndSend(false)}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                  >
-                    {isSavingOnly ? (
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
-                      <Save className="w-3.5 h-3.5 text-primary" />
-                    )}
-                    <span>
-                      فقط ذخیره ({toPersianDigits(pendingChangesCount)})
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  disabled={isSubmittingSheet || isSavingOnly}
-                  onClick={() => handlePersistAndSend(true)}
-                  className="min-h-[40px] px-5 py-2 rounded-xl bg-primary hover:bg-primary-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                >
-                  {isSubmittingSheet ? (
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                  <span>
-                    {isSubmittingSheet ? 'در حال ثبت و ارسال...' : 'ارسال'}
-                  </span>
-                </button>
+              {/* Quick Student Name Filter */}
+              <div className="relative flex-1 min-w-0 md:max-w-xs">
+                <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="جستجوی نام شاگرد..."
+                  aria-label="جستجوی نام شاگرد"
+                  className="w-full min-h-[44px] md:min-h-[40px] ps-9 pe-3 py-1.5 rounded-xl border border-slate-200 bg-white text-sm md:text-xs focus:outline-none focus:border-primary"
+                />
               </div>
             </div>
           </div>
@@ -1495,8 +1762,8 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                 </tbody>
               </table>
 
-              {/* Mobile View: Card List */}
-              <ul className="md:hidden space-y-3 p-3" role="list">
+              {/* Mobile View: Compact Flat List (reduces nested cards & shows more rows above fold) */}
+              <ul className="md:hidden divide-y divide-slate-200/80" role="list">
                 {spreadsheetStudents.map((student) => {
                   const existingOnDay =
                     existingAppointmentsForSelectedDay[student.student_id];
@@ -1516,34 +1783,66 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                   return (
                     <li
                       key={student.student_id}
-                      className={`rounded-2xl border p-3.5 shadow-2xs space-y-3 ${
+                      className={`px-2 py-2 ${
                         !isValidTime
-                          ? 'border-rose-300 bg-rose-50/40'
+                          ? 'bg-rose-50/50'
                           : isModified
-                          ? 'border-amber-300 bg-amber-50/30'
+                          ? 'bg-amber-50/40'
                           : existingTime
-                          ? 'border-emerald-200 bg-emerald-50/20'
-                          : 'border-slate-200/90 bg-white'
+                          ? 'bg-emerald-50/20'
+                          : 'bg-white'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <div className="min-w-0 flex-1">
-                          <div className="text-sm font-extrabold text-slate-900 break-words">
+                          <div className="text-sm font-bold text-slate-900 truncate">
                             {student.student_name}
                           </div>
-                          {student.grade && (
-                            <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                              پایه {toPersianDigits(student.grade)}
-                            </div>
-                          )}
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
+                            {student.grade && (
+                              <span className="tabular-nums shrink-0">
+                                پایه {toPersianDigits(student.grade)}
+                              </span>
+                            )}
+                            {!isValidTime ? (
+                              <span className="text-rose-600 font-bold truncate">
+                                ساعت نامعتبر
+                              </span>
+                            ) : isModified && normalizedVal ? (
+                              <span className="text-amber-700 font-bold truncate">
+                                آماده ثبت ({toPersianDigits(normalizedVal)})
+                              </span>
+                            ) : isModified && !normalizedVal ? (
+                              <span className="text-rose-600 font-bold truncate">
+                                حذف پس از ثبت
+                              </span>
+                            ) : existingTime ? (
+                              student.status === 'already_sent' ? (
+                                <span className="text-emerald-700 font-bold truncate">
+                                  پیامک‌شده
+                                </span>
+                              ) : (
+                                <span className="text-primary font-bold truncate">
+                                  ثبت‌شده
+                                </span>
+                              )
+                            ) : student.appointment_date &&
+                              student.appointment_date !== selectedDayIso &&
+                              student.start_time ? (
+                              <span className="text-slate-400 truncate">
+                                نوبت {toPersianDigits(formatGregorianToJalali(student.appointment_date).slice(5))} ({toPersianDigits(student.start_time.slice(0, 5))})
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
+
                         <button
                           type="button"
                           onClick={() => openParentContactsModal(student)}
-                          className={`min-w-11 min-h-11 px-2.5 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                          className={`min-w-[44px] min-h-[44px] rounded-xl inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
                             hasPhone
-                              ? 'text-slate-600 bg-slate-100 hover:bg-slate-200'
-                              : 'text-orange-700 bg-orange-100 hover:bg-orange-200'
+                              ? 'text-slate-500 hover:bg-slate-100'
+                              : 'text-orange-700 bg-orange-50 hover:bg-orange-100'
                           }`}
                           title="مدیریت شماره موبایل ولی"
                           aria-label={`شماره ولی ${student.student_name}`}
@@ -1554,16 +1853,14 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                             <PhoneOff className="w-4 h-4" />
                           )}
                         </button>
-                      </div>
 
-                      <div className="flex items-center gap-2">
                         <input
                           type="text"
                           inputMode="numeric"
                           dir="ltr"
                           aria-label={`ساعت نوبت ${student.student_name}`}
                           value={inputVal}
-                          placeholder="ساعت نوبت (مثلاً 14:30)"
+                          placeholder="14:30"
                           onChange={(e) =>
                             handleTimeInputChange(
                               student.student_id,
@@ -1571,7 +1868,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                             )
                           }
                           onBlur={() => handleTimeInputBlur(student.student_id)}
-                          className={`flex-1 min-h-11 px-3 rounded-xl border font-mono text-sm font-bold text-center tabular-nums transition-colors focus:outline-none ${
+                          className={`w-[74px] min-h-[44px] px-1.5 rounded-xl border font-mono text-sm font-bold text-center tabular-nums transition-colors focus:outline-none shrink-0 ${
                             !isValidTime
                               ? 'border-rose-400 bg-white text-rose-700 focus:border-rose-600'
                               : isModified
@@ -1581,6 +1878,7 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                               : 'border-slate-200 bg-slate-50 text-slate-800 focus:bg-white focus:border-primary'
                           }`}
                         />
+
                         {(trimmedVal || existingTime) && (
                           <button
                             type="button"
@@ -1592,40 +1890,12 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
                             }
                             title="پاک کردن ساعت نوبت"
                             aria-label={`پاک کردن ساعت نوبت ${student.student_name}`}
-                            className="min-w-11 min-h-11 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="min-w-[44px] min-h-[44px] rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
                           >
                             <X className="w-4 h-4" />
                           </button>
                         )}
                       </div>
-
-                      {(!isValidTime || isModified || existingTime) && (
-                        <div className="text-xs pt-1 border-t border-slate-100">
-                          {!isValidTime ? (
-                            <span className="text-rose-600 font-bold">
-                              ساعت نامعتبر (مثال: 14:30)
-                            </span>
-                          ) : isModified && normalizedVal ? (
-                            <span className="text-amber-700 font-bold">
-                              آماده ثبت ({toPersianDigits(normalizedVal)})
-                            </span>
-                          ) : isModified && !normalizedVal ? (
-                            <span className="text-rose-600 font-bold">
-                              حذف نوبت پس از ارسال
-                            </span>
-                          ) : existingTime ? (
-                            student.status === 'already_sent' ? (
-                              <span className="text-emerald-700 font-bold">
-                                ثبت و پیامک شده ({toPersianDigits(existingTime)})
-                              </span>
-                            ) : (
-                              <span className="text-primary font-bold">
-                                ثبت شده ({toPersianDigits(existingTime)})
-                              </span>
-                            )
-                          ) : null}
-                        </div>
-                      )}
                     </li>
                   );
                 })}
@@ -1633,49 +1903,67 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
             </div>
           )}
 
-          {/* Bottom Quick Summary & Submit Bar */}
-          <div className="p-3.5 sm:p-4 bg-slate-50/80 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-            <div className="flex flex-wrap items-center gap-2">
-              <span>
-                روز انتخابی:{' '}
-                <strong className="text-slate-800">
-                  {selectedDayMeta.weekday}{' '}
-                  {toPersianDigits(selectedDayMeta.jalali)}
-                </strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                دارای ساعت در این روز:{' '}
-                <strong className="text-slate-800 tabular-nums">
-                  {toPersianDigits(syncPlan.activeStudentIdsWithTime.length)} نفر
-                </strong>
-              </span>
-              {pendingChangesCount > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="text-amber-700 font-bold tabular-nums">
-                    {toPersianDigits(pendingChangesCount)} تغییر ذخیره‌نشده
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={isSubmittingSheet || isSavingOnly}
-                onClick={() => handlePersistAndSend(true)}
-                className="min-h-[42px] px-6 py-2 rounded-xl bg-primary hover:bg-primary-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {isSubmittingSheet ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
+          {/* Action Bar: Fixed at bottom on mobile, normal footer bar on desktop */}
+          <div className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200 px-3 pt-2 pb-[max(0.625rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.08)] md:static md:z-auto md:bg-slate-50/80 md:backdrop-blur-none md:border-t md:border-slate-200/80 md:px-4 md:py-3 md:shadow-none">
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
+              <div className="hidden md:flex flex-wrap items-center gap-2 min-w-0">
                 <span>
-                  {isSubmittingSheet ? 'در حال ثبت و ارسال...' : 'ارسال'}
+                  روز انتخابی:{' '}
+                  <strong className="text-slate-800">
+                    {selectedDayMeta.weekday}{' '}
+                    {toPersianDigits(selectedDayMeta.jalali)}
+                  </strong>
                 </span>
-              </button>
+                <span aria-hidden="true">·</span>
+                <span>
+                  دارای ساعت در این روز:{' '}
+                  <strong className="text-slate-800 tabular-nums">
+                    {toPersianDigits(syncPlan.activeStudentIdsWithTime.length)} نفر
+                  </strong>
+                </span>
+                {pendingChangesCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="text-amber-700 font-bold tabular-nums">
+                      {toPersianDigits(pendingChangesCount)} تغییر ذخیره‌نشده
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
+                <button
+                  type="button"
+                  disabled={isSavingOnly || isSubmittingSheet || pendingChangesCount === 0}
+                  onClick={() => handlePersistAndSend(false)}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+                >
+                  {isSavingOnly ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4 text-slate-500" />
+                  )}
+                  <span>
+                    {pendingChangesCount > 0
+                      ? `ذخیره (${toPersianDigits(pendingChangesCount)})`
+                      : 'ذخیره'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isSubmittingSheet || isSavingOnly}
+                  onClick={handleRequestSend}
+                  className="flex-1 md:flex-initial min-h-[44px] px-4 md:px-6 py-2 rounded-xl bg-primary hover:bg-primary-700 text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  {isSubmittingSheet ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                  <span>{sendButtonLabel}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1959,80 +2247,180 @@ export const AppointmentsPage: React.FC<AppointmentsPageProps> = ({
         </div>
       )}
 
-      {/* Week Date Picker Modal */}
-      {isNewWeekModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="تغییر تاریخ هفته"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsNewWeekModalOpen(false);
-          }}
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-800">انتخاب هفته</h3>
-              <button
-                type="button"
-                onClick={() => setIsNewWeekModalOpen(false)}
-                className="min-w-[44px] min-h-[44px] rounded-full inline-flex items-center justify-center bg-slate-100 text-slate-500 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      {/* Jalali Calendar Modal for Week Selection */}
+      <JalaliWeekCalendarModal
+        isOpen={isNewWeekModalOpen}
+        selectedIso={selectedDayIso}
+        weekStartIso={currentWeek.week_date}
+        weekEndIso={currentWeekEndIso}
+        todayIso={todayIso}
+        onSelectDate={handlePickWeekDate}
+        onClose={() => setIsNewWeekModalOpen(false)}
+      />
+
+      {/* Send Confirmation Modal (exact breakdown before dispatching SMS) */}
+      <ConfirmModal
+        isOpen={isSendConfirmOpen}
+        variant={smsConfirmPlan.isExact ? 'primary' : 'warning'}
+        title="تأیید ثبت و ارسال پیامک"
+        message={
+          smsConfirmPlan.isExact
+            ? 'لطفاً خلاصه تغییرات قابل ذخیره و فهرست گیرندگان پیامک یادآوری را بررسی و تأیید کنید.'
+            : 'تعداد دقیق برخی گیرندگان از داده‌های فعلی صفحه قابل محاسبه نیست. لطفاً موارد زیر را بررسی کنید.'
+        }
+        confirmText={
+          smsConfirmPlan.isExact && smsConfirmPlan.confirmedTotal > 0
+            ? `تأیید و ارسال (${toPersianDigits(smsConfirmPlan.confirmedTotal)} نفر)`
+            : 'تأیید و ادامه'
+        }
+        cancelText="انصراف"
+        loading={isSubmittingSheet}
+        onCancel={() => {
+          if (!isSubmittingSheet) setIsSendConfirmOpen(false);
+        }}
+        onConfirm={async () => {
+          setIsSendConfirmOpen(false);
+          await handlePersistAndSend(true);
+        }}
+      >
+        <div className="space-y-3 text-xs">
+          {/* Section 1: Pending changes on selected day (all 3 disciplines) */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5">
+            <div className="font-bold text-slate-800 flex items-center justify-between gap-2">
+              <span>تغییرات ذخیره‌شونده ({formatShortDayJalaliLabel(selectedDayIso)})</span>
+              <span className="tabular-nums text-primary">
+                {toPersianDigits(pendingChangesCount)} مورد
+              </span>
             </div>
-            <form
-              noValidate
-              onSubmit={handleCreateNewWeek}
-              className="p-5 space-y-4"
-            >
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  تاریخ یکی از روزهای هفته *
-                </label>
-                <JalaliDatePicker
-                  value={newWeekForm.week_date}
-                  onChange={(iso) => {
-                    const sat = getSaturdayOfWeek(iso);
-                    const fri = addDaysIso(sat, 6);
-                    const sJal = formatGregorianToJalali(sat);
-                    const eJal = formatGregorianToJalali(fri);
-                    setNewWeekForm({
-                      title: `${toPersianDigits(sJal)} تا ${toPersianDigits(eJal)}`,
-                      week_date: sat,
-                      start_date_jalali: sJal,
-                      end_date_jalali: eJal,
-                    });
-                  }}
-                  className="w-full"
-                />
+            {pendingChangesCount === 0 ? (
+              <p className="text-slate-500">تغییر ذخیره‌نشده‌ای در جدول وجود ندارد.</p>
+            ) : (
+              <div className="space-y-1 pt-1">
+                {ACADEMIC_FIELDS.map((field) => {
+                  const ch = smsConfirmPlan.changesByField[field];
+                  const sum = ch.create + ch.update + ch.delete;
+                  if (sum === 0) return null;
+                  const parts: string[] = [];
+                  if (ch.create > 0) parts.push(`${toPersianDigits(ch.create)} جدید`);
+                  if (ch.update > 0) parts.push(`${toPersianDigits(ch.update)} ویرایش`);
+                  if (ch.delete > 0) parts.push(`${toPersianDigits(ch.delete)} حذف`);
+                  return (
+                    <div key={field} className="flex items-center justify-between text-slate-700">
+                      <span className="font-semibold">{field}</span>
+                      <span className="tabular-nums">{parts.join(' · ')}</span>
+                    </div>
+                  );
+                })}
               </div>
+            )}
+          </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200">
-                <div>
-                  شروع هفته:{' '}
-                  <strong className="text-slate-800">
-                    {toPersianDigits(newWeekForm.start_date_jalali)}
-                  </strong>
-                </div>
-                <div>
-                  پایان هفته:{' '}
-                  <strong className="text-slate-800">
-                    {toPersianDigits(newWeekForm.end_date_jalali)}
-                  </strong>
-                </div>
+          {/* Section 2: SMS recipients breakdown by day and discipline */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+            <div className="font-bold text-slate-800 flex items-center justify-between gap-2">
+              <span>گیرندگان پیامک یادآوری</span>
+              <span className="tabular-nums text-primary">
+                {smsConfirmPlan.isExact
+                  ? `${toPersianDigits(smsConfirmPlan.confirmedTotal)} نفر`
+                  : 'تعداد دقیق نامشخص'}
+              </span>
+            </div>
+
+            {smsConfirmPlan.byDay.length === 0 ? (
+              <p className="text-slate-500">
+                {smsConfirmPlan.isExact
+                  ? 'هیچ گیرنده‌ی واجد شرایطی برای ارسال پیامک شناسایی نشد.'
+                  : 'گیرنده‌ی تأییدشده‌ای در پیش‌نمایش فعلی وجود ندارد.'}
+              </p>
+            ) : (
+              <div className="space-y-2 pt-1 max-h-48 overflow-y-auto">
+                {smsConfirmPlan.byDay.map((dayGroup) => {
+                  const fieldParts = ACADEMIC_FIELDS.filter(
+                    (f) => dayGroup.fields[f] > 0
+                  ).map((f) => `${f}: ${toPersianDigits(dayGroup.fields[f])}`);
+                  const isOtherDay = dayGroup.dayIso !== selectedDayIso;
+                  return (
+                    <div
+                      key={dayGroup.dayIso}
+                      className={`rounded-lg border p-2 space-y-1 ${
+                        isOtherDay
+                          ? 'border-amber-200 bg-amber-50/50'
+                          : 'border-slate-100 bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-bold text-slate-800">
+                        <span>
+                          {formatShortDayJalaliLabel(dayGroup.dayIso)}
+                          {isOtherDay ? ' (روز دیگر)' : ''}
+                        </span>
+                        <span className="tabular-nums">
+                          {toPersianDigits(dayGroup.total)} نفر
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
+                        <span>{fieldParts.join(' · ')}</span>
+                        <span className="tabular-nums text-slate-500">
+                          {[
+                            dayGroup.unsent > 0
+                              ? `${toPersianDigits(dayGroup.unsent)} اولیه`
+                              : '',
+                            dayGroup.changed > 0
+                              ? `${toPersianDigits(dayGroup.changed)} تغییر ساعت`
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' + ')}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
+            )}
 
-              <button
-                type="submit"
-                className="w-full min-h-[48px] h-12 rounded-xl bg-primary hover:bg-primary-700 text-white font-bold text-base cursor-pointer"
-              >
-                مشاهده این هفته
-              </button>
-            </form>
+            {smsConfirmPlan.noPhoneCount > 0 && (
+              <div className="text-[11px] text-orange-700 bg-orange-50 border border-orange-200 rounded-lg p-2">
+                {toPersianDigits(smsConfirmPlan.noPhoneCount)} نفر به دلیل ثبت‌نشدن شماره ولی پیامک دریافت نمی‌کنند.
+              </div>
+            )}
+
+            {smsConfirmPlan.changedUsesUndefinedStudentIds &&
+              smsConfirmPlan.otherDaysChangedCount > 0 && (
+                <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                  به دلیل نبود ویرایش در روز انتخابی، ارسال حالت «تغییر ساعت» شامل{' '}
+                  {toPersianDigits(smsConfirmPlan.otherDaysChangedCount)} نفر از روزهای دیگر همین هفته هم می‌شود.
+                </div>
+              )}
+
+            {smsConfirmPlan.skippedOtherDaysChangedCount > 0 && (
+              <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-2">
+                {toPersianDigits(smsConfirmPlan.skippedOtherDaysChangedCount)} نفر با وضعیت «تغییر ساعت» در روزهای دیگر هفته در این ارسال قرار نمی‌گیرند.
+              </div>
+            )}
+
+            {!smsConfirmPlan.isExact && (
+              <div className="text-[11px] text-amber-900 bg-amber-50 border border-amber-300 rounded-lg p-2 space-y-1">
+                <div className="font-bold">چرا تعداد دقیق قابل محاسبه نیست؟</div>
+                {smsConfirmPlan.unknownCount > 0 && (
+                  <div>
+                    • وضعیت شماره ولی برای {toPersianDigits(smsConfirmPlan.unknownCount)} دانش‌آموز در پیش‌نمایش هفته موجود نیست.
+                  </div>
+                )}
+                {smsConfirmPlan.hasMultipleApptUncertainty && (
+                  <div>
+                    • برخی دانش‌آموزان چند نوبت فعال در این هفته دارند و نوبت ملاک سرور ممکن است متفاوت باشد.
+                  </div>
+                )}
+                {smsConfirmPlan.confirmedTotal > 0 && (
+                  <div className="pt-0.5 text-slate-700">
+                    موارد نمایش‌داده‌شده در بالا فقط گیرندگان قطعی تأییدشده ({toPersianDigits(smsConfirmPlan.confirmedTotal)} نفر) هستند.
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
-      )}
+      </ConfirmModal>
 
     </div>
   );

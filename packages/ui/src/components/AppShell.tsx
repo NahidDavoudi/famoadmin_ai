@@ -32,6 +32,8 @@ export interface AppShellProps<TId extends string = string> {
   children: React.ReactNode;
   /** Max-width utility class for the inner page container (defaults to `max-w-7xl`) */
   contentMaxWidthClass?: string;
+  /** Padding utility classes for the inner page container (defaults to `p-4 md:p-8`) */
+  contentPaddingClass?: string;
   /** Optional modals or overlays rendered at shell root */
   overlays?: React.ReactNode;
   /** Optional persistent banner rendered flush at the top of the main content area */
@@ -70,6 +72,7 @@ export function AppShell<TId extends string = string>({
   onCloseMobile,
   children,
   contentMaxWidthClass = 'max-w-7xl',
+  contentPaddingClass = 'p-4 md:p-8',
   overlays,
   topBanner,
   toasts,
@@ -146,7 +149,7 @@ export function AppShell<TId extends string = string>({
         } pt-16 md:pt-0 transition-[margin] duration-300 ease-out`}
       >
         {topBanner}
-        <div className={`p-4 md:p-8 mx-auto ${contentMaxWidthClass}`}>{children}</div>
+        <div className={`${contentPaddingClass} mx-auto ${contentMaxWidthClass}`}>{children}</div>
       </main>
 
       {overlays}

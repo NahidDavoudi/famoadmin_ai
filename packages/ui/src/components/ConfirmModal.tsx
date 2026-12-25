@@ -108,7 +108,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             type="button"
             disabled={isBusy}
             onClick={onCancel}
-            className="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+            className="min-h-[44px] py-2.5 px-5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm hover:bg-slate-200 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {resolvedCancel}
           </button>
@@ -116,7 +116,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             type="button"
             disabled={isBusy || confirmDisabled}
             onClick={handleConfirm}
-            className={`flex-1 py-2.5 px-4 rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${styles.btn}`}
+            className={`flex-1 min-h-[44px] py-2.5 px-4 rounded-xl font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed whitespace-nowrap ${styles.btn}`}
           >
             {isBusy && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{resolvedConfirm}</span>

@@ -581,6 +581,11 @@ export default function App() {
       <AppShell<ManagerGroupId>
         panelTitle="پنل مدیر داخلی فامو"
         contentMaxWidthClass={contentMaxWidthClass}
+        contentPaddingClass={
+          visibleGroup === 'appointments' && activeAppointmentTab === 'appointments'
+            ? 'px-2 pt-2 pb-4 md:p-8'
+            : undefined
+        }
         user={{ name: displayName, roleLabel: user ? getRoleLabel(user.role) : undefined }}
         navItems={visibleNavItems}
         activeItemId={visibleGroup}
@@ -611,12 +616,12 @@ export default function App() {
 
         {visibleGroup === 'appointments' && (
           <>
-            <header className="no-print mb-5">
+            <header className={`no-print ${activeAppointmentTab === 'appointments' ? 'mb-2.5 md:mb-5' : 'mb-5'}`}>
               <h1 className="text-xl sm:text-2xl font-bold text-primary flex items-center gap-2.5">
                 <Clock className="w-6 h-6 shrink-0" aria-hidden="true" />
                 <span>عملیات روزانه</span>
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              <p className={`text-xs sm:text-sm text-slate-500 mt-1 ${activeAppointmentTab === 'appointments' ? 'hidden md:block' : ''}`}>
                 نوبت‌دهی هفتگی و تنظیم الگوهای حضور و کلاس‌ها
               </p>
             </header>
@@ -626,6 +631,7 @@ export default function App() {
                 active={activeAppointmentTab}
                 onChange={handleSelectAppointmentTab}
                 ariaLabel="تب‌های عملیات روزانه"
+                barePanelMobile={activeAppointmentTab === 'appointments'}
               >
                 {activeAppointmentTab === 'appointments' && (
                   <AppointmentsPage showToast={showToast} userRole={effectiveRole} />
