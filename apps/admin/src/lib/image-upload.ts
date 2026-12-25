@@ -1,4 +1,19 @@
-const API_ORIGIN = 'https://api.famoacademy.ir';
+function getApiOrigin(): string {
+  if (typeof window !== 'undefined') {
+    const winEnv = (window as unknown as { FAMO_ENV?: Record<string, string> }).FAMO_ENV || {};
+    const apiBase = (winEnv.API_BASE || '').trim();
+    if (apiBase.startsWith('http://') || apiBase.startsWith('https://')) {
+      return apiBase.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '');
+    }
+    if (apiBase.startsWith('/')) {
+      return window.location.origin;
+    }
+    if (window.location.hostname === 'famo.localhost' || window.location.hostname.endsWith('.famo.localhost')) {
+      return 'https://api.famo.localhost';
+    }
+  }
+  return 'https://api.famoacademy.ir';
+}
 
 /**
  * Resolves an instructor or supporter image URL (DataURL, absolute URL, or relative backend path).
@@ -16,10 +31,11 @@ export function resolveEntityImageUrl(rawUrl?: string | null): string | null {
   ) {
     return trimmed;
   }
+  const apiOrigin = getApiOrigin();
   if (trimmed.startsWith('/')) {
-    return `${API_ORIGIN}${trimmed}`;
+    return `${apiOrigin}${trimmed}`;
   }
-  return `${API_ORIGIN}/${trimmed}`;
+  return `${apiOrigin}/${trimmed}`;
 }
 
 /**

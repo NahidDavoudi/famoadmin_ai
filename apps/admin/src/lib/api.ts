@@ -282,15 +282,20 @@ class FamoApiClient {
 
   /** Get the base URL for impersonation exchange for a target panel. */
   getImpersonationExchangeBase(panel: string): string {
+    const isLocalFamo =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'famo.localhost' ||
+        window.location.hostname.endsWith('.famo.localhost'));
+    const rootDomain = isLocalFamo ? 'famo.localhost' : 'famoacademy.ir';
     const bases: Record<string, string> = {
-      dash: 'https://dash.famoacademy.ir',
-      teacher: 'https://teacher.famoacademy.ir',
-      manager: 'https://manager.famoacademy.ir',
-      admin: 'https://admin.famoacademy.ir',
-      plan: 'https://plan.famoacademy.ir',
-      shelf: 'https://shelf.famoacademy.ir',
+      dash: `https://dash.${rootDomain}`,
+      teacher: `https://teacher.${rootDomain}`,
+      manager: `https://manager.${rootDomain}`,
+      admin: `https://admin.${rootDomain}`,
+      plan: `https://plan.${rootDomain}`,
+      shelf: `https://shelf.${rootDomain}`,
     };
-    return bases[panel] ?? 'https://famoacademy.ir';
+    return bases[panel] ?? `https://${rootDomain}`;
   }
 
   consumeUrlToken(): void {

@@ -520,7 +520,13 @@ export default function App() {
               variant="outline"
               icon={<ExternalLink className="w-4 h-4" />}
               onClick={() => {
-                window.location.href = 'https://manager.famoacademy.ir';
+                const isLocalFamo =
+                  typeof window !== 'undefined' &&
+                  (window.location.hostname === 'famo.localhost' ||
+                    window.location.hostname.endsWith('.famo.localhost'));
+                window.location.href = isLocalFamo
+                  ? 'https://manager.famo.localhost'
+                  : 'https://manager.famoacademy.ir';
               }}
             >
               رفتن به پنل مدیر داخلی
