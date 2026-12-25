@@ -129,23 +129,20 @@ export const PrintableAnswerSheetBack: React.FC<PrintableAnswerSheetBackProps> =
       </div>
 
       {/* Bottom Legend (outline only, B&W clear) */}
-      <div className="border border-black/70 px-2 py-1 mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[7.5pt] leading-tight">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-semibold">
-          <span>
-            <strong className="font-extrabold">✓</strong> پاسخ درست
-          </span>
-          <span>
-            <strong className="font-extrabold">✗</strong> پاسخ غلط
-          </span>
-          <span>
-            <strong className="font-extrabold">○</strong> گزینه‌ی صحیح (در سؤال غلط)
-          </span>
-          <span>
-            <strong className="font-extrabold">—</strong> بدون کلید / خارج از تصحیح
-          </span>
-          <span className="font-normal">سؤال بدون علامت: نزده</span>
-        </div>
-        <span className="text-[7pt] text-black/70">چاپ کم‌مصرف سیاه‌وسفید</span>
+      <div className="border border-black/70 px-2 py-1 mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[7.5pt] leading-tight font-semibold">
+        <span>
+          <strong className="font-extrabold">✓</strong> پاسخ درست
+        </span>
+        <span>
+          <strong className="font-extrabold">✗</strong> پاسخ غلط
+        </span>
+        <span>
+          <strong className="font-extrabold">○</strong> گزینه‌ی صحیح (در سؤال غلط)
+        </span>
+        <span>
+          <strong className="font-extrabold">—</strong> بدون کلید / خارج از تصحیح
+        </span>
+        <span className="font-normal">سؤال بدون علامت: نزده</span>
       </div>
     </section>
   );
