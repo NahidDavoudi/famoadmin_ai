@@ -34,12 +34,15 @@ import {
 } from '@famo/ui';
 import {
   calculateSubjectMetrics,
-  createInitialTeacherFeedbacks,
   normalizeDigitsToEnglish,
   type StudentExamTrendPoint,
   type SubjectDraft,
   type TeacherFeedbackRow,
 } from '@famo/feature-core';
+import {
+  buildDefaultSubjectDraftRows,
+  buildEligibleTeacherFeedbacks,
+} from './config/subject-config';
 import {
   buildExamSubmitPayload,
   buildSessionTopicsUpdatePayload,
@@ -953,7 +956,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             examDate: item.examDate,
             details: detailData,
             trendPoints,
-            teacherFeedbacks: createInitialTeacherFeedbacks(detailData),
+            teacherFeedbacks: buildEligibleTeacherFeedbacks(detailData.subjects),
             counselorNote: firstCommentBody,
             curriculumPathsById: { ...curriculumPathsRef.current },
           };
@@ -1339,6 +1342,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                 setActiveSession(null);
                                 setTopicsDirty(false);
                                 setSidebarTab('shelves');
+                                if (!rowsHaveEnteredScores(rows)) {
+                                  const defaults = buildDefaultSubjectDraftRows(s.field, s.grade);
+                                  setRows(defaults.length > 0 ? defaults : [createEmptyRow()]);
+                                  setRowErrors({});
+                                }
                               }}
                               className="w-full text-start px-4 py-2.5 text-sm hover:bg-slate-50 flex items-center justify-between cursor-pointer"
                             >

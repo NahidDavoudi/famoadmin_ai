@@ -31,7 +31,6 @@ import {
   safeNumber,
   safeTrim,
   formatFixed,
-  createInitialTeacherFeedbacks,
   getAuthorRoleLabel,
   canEditExamResults,
   groupExamRowsByStudent,
@@ -40,6 +39,7 @@ import {
   type TeacherFeedbackRow,
   type StudentExamTrendPoint,
 } from '@famo/feature-core';
+import { buildEligibleTeacherFeedbacks } from './config/subject-config';
 import { useTableSort, type TableSortConfig, type TableSortState } from '@famo/ui';
 import type {
   CurriculumNode,
@@ -595,7 +595,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
 
   const applyDetailsState = (data: ExamDetailsResponse | null) => {
     setDetails(data);
-    setTeacherFeedbacks(createInitialTeacherFeedbacks(data));
+    setTeacherFeedbacks(buildEligibleTeacherFeedbacks(data?.subjects));
     const firstCommentBody =
       data?.comments && data.comments.length > 0 ? String(data.comments[0].body || '').trim() : '';
     setCounselorNote(firstCommentBody);
@@ -809,7 +809,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
       if (!prev) return prev;
       const updated = applyUpdatedExamRowToDetails(prev, updatedExam, viewingDate);
       if (updated) {
-        setTeacherFeedbacks(createInitialTeacherFeedbacks(updated));
+        setTeacherFeedbacks(buildEligibleTeacherFeedbacks(updated.subjects));
       }
       return updated;
     });
@@ -834,7 +834,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
           const synced = applyUpdatedExamRowToDetails(refreshed.data, updatedExam, viewingDate);
           if (synced) {
             setDetails(synced);
-            setTeacherFeedbacks(createInitialTeacherFeedbacks(synced));
+            setTeacherFeedbacks(buildEligibleTeacherFeedbacks(synced.subjects));
             setDetailsCache((prev) => ({
               ...prev,
               [`${viewingDate}:${details.student.id}`]: synced,
@@ -2106,7 +2106,8 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 <StudentExamTrendChart data={effectiveTrendPoints} loading={trendLoading} />
               </div>
 
-              {/* Per-Subject Instructor Comments & Feedback Inputs */}
+              {/* Per-Subject Instructor Comments & Feedback Inputs (omitted completely if no eligible subject) */}
+              {teacherFeedbacks.length > 0 && (
               <div className="space-y-3 pt-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -2203,11 +2204,12 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                   ))}
                 </div>
               </div>
+              )}
 
               {/* Counselor Overall Note */}
               <div className="rounded-xl border border-slate-300 p-3.5 bg-slate-50/40">
                 <label className="block text-xs sm:text-sm font-bold text-primary-700 mb-1.5">
-                  ۴. جمع‌بندی و توصیه مشاور / پشتیبان آموزشی:
+                  {teacherFeedbacks.length > 0 ? '۴.' : '۳.'} جمع‌بندی و توصیه مشاور / پشتیبان آموزشی:
                 </label>
                 <textarea
                   rows={2}

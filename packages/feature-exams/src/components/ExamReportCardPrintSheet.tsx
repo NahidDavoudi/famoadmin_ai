@@ -11,6 +11,7 @@ import {
   PRINT_MAIN_TABLE_TOPIC_MAX_WIDTH_PX,
   PRINT_TEACHER_CELL_TOPIC_MAX_WIDTH_PX,
 } from '../lib/report-topic-summary';
+import { isSubjectEligibleForTeacherComment } from '../config/subject-config';
 import type { CurriculumNode, ExamDetailsResponse } from '@famo/feature-core';
 import { PrintableStudentTrendChart } from './Charts';
 import { PrintableTopicSummary } from './PrintableTopicSummary';
@@ -36,6 +37,10 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
   counselorNote,
   curriculumPathsById,
 }) => {
+  const visibleTeacherFeedbacks = teacherFeedbacks.filter(
+    (row) => row.subject.trim() !== '' && isSubjectEligibleForTeacherComment(row.subject)
+  );
+
   return (
     <div className="print-only-sheet hidden print:block w-full text-slate-900" dir="rtl">
       {/* Print Header Table */}
@@ -216,7 +221,8 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
         </div>
       )}
 
-      {/* 3. Teacher Comments & Feedback Table */}
+      {/* 3. Teacher Comments & Feedback Table (completely omitted if no eligible subject) */}
+      {visibleTeacherFeedbacks.length > 0 && (
       <div className="mb-2">
         <div className="text-xs font-extrabold text-slate-900 mb-1">
           ۳. نظرات، تحلیل و تکالیف پیشنهادی اساتید هر درس:
@@ -233,7 +239,7 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
             </tr>
           </thead>
           <tbody>
-            {teacherFeedbacks.map((row, idx) => {
+            {visibleTeacherFeedbacks.map((row, idx) => {
               const matchedSub =
                 details.subjects?.[idx]?.subject === row.subject
                   ? details.subjects[idx]
@@ -294,6 +300,7 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
           </tbody>
         </table>
       </div>
+      )}
 
       {/* 4. Counselor Note & Signatures Table */}
       <table className="w-full border-collapse print-avoid-break">
@@ -301,7 +308,7 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
           <tr>
             <td className="border border-slate-400 p-2 align-top w-2/3">
               <div className="text-[11px] font-extrabold text-slate-900 mb-1">
-                ۴. جمع‌بندی و توصیه مشاور / پشتیبان آموزشی:
+                {visibleTeacherFeedbacks.length > 0 ? '۴.' : '۳.'} جمع‌بندی و توصیه مشاور / پشتیبان آموزشی:
               </div>
               {counselorNote.trim() ? (
                 <div className="text-[11px] text-slate-800 whitespace-pre-wrap leading-5">
