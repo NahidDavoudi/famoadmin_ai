@@ -18,6 +18,7 @@ export interface ClassroomFormSubmitPayload {
   instructor_id: number | null;
   teacher_name: string | null;
   is_active?: boolean;
+  lessons?: string[];
 }
 
 export interface ClassroomFormModalProps {
@@ -28,6 +29,7 @@ export interface ClassroomFormModalProps {
   defaultField?: string;
   instructors: readonly OfficialInstructorOption[];
   instructorsLoading?: boolean;
+  standardLessons?: readonly string[];
   isSubmitting?: boolean;
   onSubmit: (payload: ClassroomFormSubmitPayload) => Promise<void> | void;
 }
@@ -45,12 +47,14 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
   defaultField = '',
   instructors,
   instructorsLoading = false,
+  standardLessons = [],
   isSubmitting = false,
   onSubmit,
 }) => {
   const [name, setName] = useState('');
   const [field, setField] = useState('');
   const [instructorId, setInstructorId] = useState<number | null>(null);
+  const [selectedLessons, setSelectedLessons] = useState<string[]>([]);
   const [isActive, setIsActive] = useState(true);
   const [errors, setErrors] = useState<ClassroomFormErrors>({});
 
@@ -60,15 +64,23 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
       setName(initialClassroom.name);
       setField(initialClassroom.field ?? '');
       setInstructorId(initialClassroom.instructor_id ?? null);
+      setSelectedLessons(Array.isArray(initialClassroom.lessons) ? initialClassroom.lessons : []);
       setIsActive(initialClassroom.is_active);
     } else {
       setName('');
       setField(defaultField);
       setInstructorId(null);
+      setSelectedLessons([]);
       setIsActive(true);
     }
     setErrors({});
   }, [isOpen, mode, initialClassroom, defaultField]);
+
+  const toggleLesson = (lesson: string) => {
+    setSelectedLessons((prev) =>
+      prev.includes(lesson) ? prev.filter((item) => item !== lesson) : [...prev, lesson]
+    );
+  };
 
   const selectedInstructor = useMemo(
     () => (instructorId !== null ? instructors.find((i) => i.id === instructorId) ?? null : null),
@@ -107,6 +119,7 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
       field: trimmedField || null,
       instructor_id: instructorId,
       teacher_name: resolvedTeacherName,
+      lessons: selectedLessons,
       ...(mode === 'edit' ? { is_active: isActive } : {}),
     });
   };
@@ -184,6 +197,45 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
           error={errors.instructor_id}
           helperText="مدرس پیش‌فرض برای جلسات آینده به این کلاس متصل می‌شود. در هر جلسه می‌توانید جایگزین رسمی یا مدرس مهمان تعیین کنید."
         />
+
+        {standardLessons.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-600">
+                درس‌های استاندارد متصل به این کلاس
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {selectedLessons.length > 0
+                  ? `${selectedLessons.length} درس انتخاب شده`
+                  : 'انتخاب نشده'}
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 max-h-44 overflow-y-auto">
+              {standardLessons.map((lesson) => {
+                const active = selectedLessons.includes(lesson);
+                return (
+                  <button
+                    key={lesson}
+                    type="button"
+                    disabled={isSubmitting}
+                    aria-pressed={active}
+                    onClick={() => toggleLesson(lesson)}
+                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                      active
+                        ? 'bg-primary text-white border-primary'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-primary/50'
+                    }`}
+                  >
+                    {lesson}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-500 leading-5">
+              استاد این کلاس فقط سؤال‌های همین درس‌ها را می‌بیند. علوم راهنمایی برای کلاس‌های فیزیک، شیمی و زیست‌شناسی به‌صورت خودکار قابل مشاهده است.
+            </p>
+          </div>
+        )}
 
         {legacyUnlinkedTeacherName && instructorId === null && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">

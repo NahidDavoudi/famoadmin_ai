@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   CheckCircle2,
+  ClipboardList,
   Clock,
   FileCheck2,
   Loader2,
@@ -23,6 +24,7 @@ export interface ReferralStudentCardProps {
   isBusy: boolean;
   onStart: (referral: TeacherReferralItem) => void;
   onRequestEnd: (referral: TeacherReferralItem) => void;
+  onOpenQuestions?: (referral: TeacherReferralItem) => void;
 }
 
 function StatusIcon({ status }: { status: VisibleReferralStatus }) {
@@ -45,6 +47,7 @@ export const ReferralStudentCard: React.FC<ReferralStudentCardProps> = ({
   isBusy,
   onStart,
   onRequestEnd,
+  onOpenQuestions,
 }) => {
   const statusView = getTeacherReferralStatusView(referral.status);
   const gradeLabel = formatGradeLabel(referral.grade);
@@ -155,6 +158,18 @@ export const ReferralStudentCard: React.FC<ReferralStudentCardProps> = ({
             <Square className="w-4 h-4 shrink-0 fill-current" aria-hidden="true" />
           )}
           <span>{isBusy ? 'در حال ثبت پایان...' : 'پایان'}</span>
+        </button>
+      )}
+
+      {onOpenQuestions && referral.status !== 'no_show' && (
+        <button
+          type="button"
+          disabled={!isOnline}
+          onClick={() => onOpenQuestions(referral)}
+          className="w-full min-h-[48px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-800 text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <ClipboardList className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
+          <span>سؤال‌های آزمون</span>
         </button>
       )}
     </article>

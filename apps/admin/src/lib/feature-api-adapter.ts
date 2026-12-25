@@ -179,6 +179,10 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
     const res = await famoApiClient.tutoring.listClassrooms();
     return { success: true, data: res.data };
   },
+  async getStandardLessons() {
+    const res = await famoApiClient.tutoring.standardLessons();
+    return { success: true, data: Array.isArray(res.data) ? res.data : [] };
+  },
   async getInstructors() {
     const res = await famoApiClient.instructors.list();
     return { success: true, data: res.data };

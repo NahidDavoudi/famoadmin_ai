@@ -148,6 +148,7 @@ export interface CanonicalTutoringClassroomCreate {
   instructor_id?: number | null;
   sort_order?: number;
   is_active?: boolean;
+  lessons?: string[];
 }
 
 export interface CanonicalTutoringClassroomUpdate {
@@ -157,6 +158,7 @@ export interface CanonicalTutoringClassroomUpdate {
   instructor_id?: number | null;
   sort_order?: number;
   is_active?: boolean;
+  lessons?: string[];
 }
 
 /**

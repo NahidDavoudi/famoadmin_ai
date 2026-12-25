@@ -36,8 +36,17 @@ import {
 } from './lib/teacher-panel';
 import { CheckinPage } from './pages/CheckinPage';
 import { MyClassesPage } from './pages/MyClassesPage';
+import { StudentExamQuestionsPage } from './pages/StudentExamQuestionsPage';
+import { extractReviewRouteParams } from './lib/question-marking';
+import type { TeacherReferralItem } from './lib/teacher-panel';
 
 type TeacherPageId = 'classes' | 'checkin';
+
+interface QuestionReviewTarget {
+  studentId: number;
+  referralId: number | null;
+  examSessionId: number | null;
+}
 
 const NAV_ITEMS: readonly SidebarNavItem<TeacherPageId>[] = [
   { id: 'classes', label: 'کلاس‌های من', icon: BookOpen },
@@ -87,6 +96,11 @@ export default function App() {
   const [knownCheckin, setKnownCheckin] = useState<TeacherCheckinState | null>(() =>
     readTodayCachedCheckin()
   );
+  const [reviewTarget, setReviewTarget] = useState<QuestionReviewTarget | null>(() =>
+    typeof window !== 'undefined'
+      ? extractReviewRouteParams(window.location.pathname, window.location.search)
+      : null
+  );
 
   // Preserve exact initial URL (including `/checkin?daily_session_id=...&token=...`) for auth redirect
   const initialHrefRef = useRef<string>(
@@ -120,6 +134,8 @@ export default function App() {
   // Sync browser Back/Forward with 2-page state
   useEffect(() => {
     const handlePopState = () => {
+      const nextReview = extractReviewRouteParams(window.location.pathname, window.location.search);
+      setReviewTarget(nextReview);
       const nextPage = resolvePageFromPath(window.location.pathname);
       setActivePage(nextPage);
       if (nextPage === 'checkin' && authStatus === 'authenticated') {
@@ -227,12 +243,44 @@ export default function App() {
   }, [showToast]);
 
   const navigateTo = useCallback((page: TeacherPageId) => {
+    setReviewTarget(null);
     setActivePage(page);
     if (typeof window !== 'undefined') {
       const targetPath = page === 'checkin' ? '/checkin' : '/';
       if (window.location.pathname !== targetPath || window.location.search) {
         window.history.pushState(null, '', targetPath);
       }
+    }
+  }, []);
+
+  const handleOpenStudentQuestions = useCallback((referral: TeacherReferralItem) => {
+    const next: QuestionReviewTarget = {
+      studentId: referral.student_id,
+      referralId: referral.id,
+      examSessionId: null,
+    };
+    setReviewTarget(next);
+    setActivePage('classes');
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams({
+        student_id: String(next.studentId),
+        referral_id: String(referral.id),
+      });
+      window.history.pushState(null, '', `/questions?${params.toString()}`);
+    }
+  }, []);
+
+  const handleExamSessionChange = useCallback((examSessionId: number | null) => {
+    setReviewTarget((prev) => (prev ? { ...prev, examSessionId } : prev));
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (examSessionId !== null) {
+        params.set('exam_session_id', String(examSessionId));
+      } else {
+        params.delete('exam_session_id');
+      }
+      const qs = params.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`);
     }
   }, []);
 
@@ -406,12 +454,23 @@ export default function App() {
           onGoToClasses={() => navigateTo('classes')}
           showToast={showToast}
         />
+      ) : reviewTarget ? (
+        <StudentExamQuestionsPage
+          studentId={reviewTarget.studentId}
+          referralId={reviewTarget.referralId}
+          initialExamSessionId={reviewTarget.examSessionId}
+          isOnline={isOnline}
+          onBack={() => navigateTo('classes')}
+          onExamSessionChange={handleExamSessionChange}
+          showToast={showToast}
+        />
       ) : (
         <MyClassesPage
           isOnline={isOnline}
           knownCheckin={knownCheckin}
           onCheckinObserved={handleCheckinObserved}
           onOpenCheckinPage={() => navigateTo('checkin')}
+          onOpenStudentQuestions={handleOpenStudentQuestions}
           showToast={showToast}
         />
       )}

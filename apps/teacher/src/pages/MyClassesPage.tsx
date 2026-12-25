@@ -36,6 +36,7 @@ export interface MyClassesPageProps {
   knownCheckin: TeacherCheckinState | null;
   onCheckinObserved: (state: TeacherCheckinState | null) => void;
   onOpenCheckinPage: () => void;
+  onOpenStudentQuestions?: (referral: TeacherReferralItem) => void;
   showToast: (message: string, type?: ToastType) => void;
 }
 
@@ -44,6 +45,7 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
   knownCheckin,
   onCheckinObserved,
   onOpenCheckinPage,
+  onOpenStudentQuestions,
   showToast,
 }) => {
   const [snapshot, setSnapshot] = useState<TeacherReferralsSnapshot | null>(null);
@@ -440,6 +442,7 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
                         isBusy={busyReferralId === referral.id}
                         onStart={handleStartReferral}
                         onRequestEnd={setConfirmEndTarget}
+                        onOpenQuestions={onOpenStudentQuestions}
                       />
                     ))}
                   </div>
