@@ -40,8 +40,14 @@ import {
 export interface ElectronicAnswerSheetProps {
   sessionId: number;
   shelfLabel: string;
-  /** Called when the admin falls back to the manual form. */
+  /** Called when the admin collapses the answer sheet to use the manual form. */
   onBackToManual: () => void;
+  /**
+   * Called whenever the count of entered (non-blank) answers changes, so the
+   * parent can show a live badge when collapsed and warn before manual submit
+   * conflicts with an untransferred answer sheet.
+   */
+  onDraftCountChange?: (count: number) => void;
   /**
    * Called after the sheet was saved as a draft and its graded buckets are
    * ready to pre-fill the manual form (for row merging before final submit).
@@ -65,17 +71,17 @@ const EXCLUSION_REASON_LABELS: Record<string, string> = {
 };
 
 /**
- * Electronic answer sheet (beta): raw question-number + choice entry, graded
+ * Electronic answer sheet: raw question-number + choice entry, graded
  * server-side against the shelf key snapshot.
  *
- * The sheet no longer commits results directly. It saves the raw answers as a
- * draft and hands the graded buckets to the manual form, where the admin can
- * merge split rows (e.g. two «مطالعات اجتماعی» buckets) before submitting.
+ * The sheet saves the raw answers as a draft and hands the graded buckets to
+ * the form, where the admin can review and merge split rows before submitting.
  */
 export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   sessionId,
   shelfLabel,
   onBackToManual,
+  onDraftCountChange,
   onTransferToForm,
   showToast,
 }) => {
@@ -114,6 +120,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           restored[entry.position] = entry.choice;
         }
         setEntries(restored);
+        onDraftCountChange?.(Object.keys(restored).length);
         setExclusions(restoreExclusionsFromSheet(data.sheet?.excluded_units, data.questions ?? []));
       })
       .catch((err: Error) => {
@@ -334,6 +341,10 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
     ]
   );
 
+  useEffect(() => {
+    onDraftCountChange?.(Object.keys(entries).length);
+  }, [entries, onDraftCountChange]);
+
   const requestTransfer = useCallback(() => {
     // Incomplete-but-usable sheets (mostly blanks) need an explicit confirmation.
     if (flags.length > 0) {
@@ -372,7 +383,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
         <div>
           <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 text-primary" aria-hidden="true" />
-            پاسخبرگ الکترونیک (beta)
+            پاسخبرگ الکترونیک
           </h2>
           <p className="text-xs text-slate-500 mt-1">شلف: {shelfLabel}</p>
           <p className="text-[11px] text-slate-500 mt-0.5">
@@ -386,7 +397,7 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
           icon={<RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />}
           onClick={onBackToManual}
         >
-          بازگشت به فرم دستی
+          بستن و استفاده از فرم دستی
         </ActionButton>
       </div>
 

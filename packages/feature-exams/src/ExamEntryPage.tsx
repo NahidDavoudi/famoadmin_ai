@@ -190,6 +190,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const [rowErrors, setRowErrors] = useState<Record<string, SubjectRowErrors>>({});
   const [submitting, setSubmitting] = useState(false);
   const [answerSheetOpen, setAnswerSheetOpen] = useState(false);
+  const [answerSheetEntryCount, setAnswerSheetEntryCount] = useState(0);
+  const [submitConflictOpen, setSubmitConflictOpen] = useState(false);
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   // Rows pre-filled from the electronic answer sheet (not yet submitted).
   const [answerSheetImport, setAnswerSheetImport] = useState<AnswerSheetImportContext | null>(null);
@@ -363,6 +365,9 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setTopicsDirty(false);
       setAnswerSheetImport(null);
       setPendingAnswerSheetTransfer(null);
+      setAnswerSheetOpen(false);
+      setAnswerSheetEntryCount(0);
+      setSubmitConflictOpen(false);
       setRows((prev) => prev.map((r) => ({ ...r, exam_session_topic_id: null })));
     }
   }, [gregorianDate, activeSession]);
@@ -371,6 +376,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   useEffect(() => {
     setAnswerSheetImport(null);
     setPendingAnswerSheetTransfer(null);
+    setAnswerSheetEntryCount(0);
+    setSubmitConflictOpen(false);
   }, [selectedStudent?.id]);
 
   const filteredSuggestions = studentQuery.trim()
@@ -414,6 +421,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setQuickMergeState(closeQuickMergeMenu());
       setAnswerSheetImport(null);
       setPendingAnswerSheetTransfer(null);
+      setAnswerSheetEntryCount(0);
+      setSubmitConflictOpen(false);
+      // Electronic answer sheet is the primary entry method: auto-open above the manual form
+      // whenever a shelf session is connected.
+      setAnswerSheetOpen(true);
 
       if (session.topics && session.topics.length > 0) {
         const drafts = sessionTopicsToSubjectDrafts(session.topics, session.results);
@@ -718,6 +730,9 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setTopicsDirty(false);
     setAnswerSheetImport(null);
     setPendingAnswerSheetTransfer(null);
+    setAnswerSheetOpen(false);
+    setAnswerSheetEntryCount(0);
+    setSubmitConflictOpen(false);
     setRows((prev) =>
       prev.map((r) => ({
         ...r,
@@ -824,6 +839,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     field: ExamEntryFocusField,
     rawValue: string
   ) => {
+    const targetRow = rows.find((r) => r.id === id);
+    if (answerSheetImport && targetRow?.origin === 'answer_sheet') {
+      showToast('برای اصلاح اعداد منتقل‌شده از پاسخبرگ، خود پاسخبرگ را ویرایش کنید', 'info');
+      return;
+    }
     const normalized = normalizeDigitsToEnglish(rawValue);
     setRows((prev) =>
       prev.map((row) => {
@@ -879,6 +899,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setAnswerSheetImport(null);
     setPendingAnswerSheetTransfer(null);
     setAnswerSheetOpen(false);
+    setAnswerSheetEntryCount(0);
+    setSubmitConflictOpen(false);
     setRows([createEmptyRow()]);
     setDraggingRowId(null);
     setDragOverRowId(null);
@@ -985,9 +1007,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     [printingKey, showToast]
   );
 
-  const handleSubmit = useCallback(
-    async (e?: React.FormEvent) => {
-      if (e) e.preventDefault();
+  const executeSubmit = useCallback(
+    async (options?: { bypassAnswerSheetConflict?: boolean }) => {
       if (submitting) return;
 
       const resolvedStudent =
@@ -1009,6 +1030,20 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           validation.studentError || 'لطفاً فیلدهای مشخص شده در نتایج دروس را تکمیل کنید',
           'error'
         );
+        return;
+      }
+
+      // Conflict guard: if BOTH the electronic answer sheet and the manual form have
+      // entered data and the sheet has not been transferred yet, stop and ask which
+      // source should be saved — never silently overwrite either one.
+      if (
+        !options?.bypassAnswerSheetConflict &&
+        activeSession &&
+        !answerSheetImport &&
+        answerSheetEntryCount > 0 &&
+        rowsHaveEnteredScores(rows)
+      ) {
+        setSubmitConflictOpen(true);
         return;
       }
 
@@ -1137,9 +1172,18 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       activeSession,
       topicsDirty,
       answerSheetImport,
+      answerSheetEntryCount,
       resetForm,
       showToast,
     ]
+  );
+
+  const handleSubmit = useCallback(
+    (e?: React.FormEvent) => {
+      if (e) e.preventDefault();
+      void executeSubmit();
+    },
+    [executeSubmit]
   );
 
   // Ctrl+S shortcut
@@ -1540,6 +1584,47 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
               </div>
             </div>
 
+            {/* Primary Entry: Electronic Answer Sheet (auto-opens above manual form when shelf is connected; stays mounted when collapsed so answers are NEVER lost) */}
+            {activeSession && (
+              <div className="space-y-2.5" data-testid="electronic-answer-sheet-section">
+                {!answerSheetOpen && (
+                  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
+                    <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700">
+                      <FileSpreadsheet className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                      <span className="font-bold">پاسخبرگ الکترونیک بسته است</span>
+                      {answerSheetEntryCount > 0 && (
+                        <span className="text-[11px] font-semibold bg-sky-50 text-sky-800 border border-sky-200 rounded-md px-2 py-0.5 tabular-nums">
+                          {toPersianDigits(String(answerSheetEntryCount))} پاسخ واردشده (حفظ‌شده)
+                        </span>
+                      )}
+                    </div>
+                    <ActionButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon={<FileSpreadsheet className="w-4 h-4" aria-hidden="true" />}
+                      onClick={() => setAnswerSheetOpen(true)}
+                    >
+                      {answerSheetImport
+                        ? 'باز کردن و ویرایش در پاسخبرگ'
+                        : 'باز کردن پاسخبرگ الکترونیک'}
+                    </ActionButton>
+                  </div>
+                )}
+                <div className={answerSheetOpen ? 'block' : 'hidden'}>
+                  <ElectronicAnswerSheet
+                    key={activeSession.id}
+                    sessionId={activeSession.id}
+                    shelfLabel={activeSession.shelf_title || `شلف #${activeSession.shelf_id}`}
+                    onBackToManual={() => setAnswerSheetOpen(false)}
+                    onDraftCountChange={setAnswerSheetEntryCount}
+                    onTransferToForm={handleAnswerSheetTransfer}
+                    showToast={showToast}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Step 2: Subject Rows */}
             <div className="bg-white rounded-2xl border border-slate-200 overflow-visible">
               <div className="bg-emerald-600 px-5 py-3.5 rounded-t-2xl flex flex-wrap items-center justify-between gap-3 text-white">
@@ -1575,29 +1660,43 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                 {answerSheetImport && (
                   <div
                     data-testid="answer-sheet-import-banner"
-                    className="rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 flex items-start gap-2 text-xs text-sky-950"
+                    className="rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 flex flex-wrap items-start justify-between gap-2 text-xs text-sky-950"
                   >
-                    <FileSpreadsheet
-                      className="w-4 h-4 text-sky-700 shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="font-bold">
-                        نتایج پاسخبرگ الکترونیک در فرم بارگذاری شد (هنوز ثبت نشده)
-                      </p>
-                      <p className="text-sky-900/90 tabular-nums">
-                        {toPersianDigits(String(answerSheetImport.questionCount))} سؤال · درست{' '}
-                        {toPersianDigits(String(answerSheetImport.correctCount))} · غلط{' '}
-                        {toPersianDigits(String(answerSheetImport.wrongCount))} · بی‌پاسخ{' '}
-                        {toPersianDigits(String(answerSheetImport.blankCount))}
-                        {answerSheetImport.excludedUnits.length > 0 &&
-                          ` · خارج از تصحیح: ${toPersianDigits(String(answerSheetImport.excludedUnits.length))}`}
-                      </p>
-                      <p className="text-sky-900/80">
-                        ردیف‌های تکراری (مثل دو ردیف «مطالعات اجتماعی») را با ابزار ادغام همین جدول
-                        یکی کنید؛ تعداد و درصد از مجموع ردیف‌ها دوباره محاسبه می‌شود.
-                      </p>
+                    <div className="flex items-start gap-2 min-w-0">
+                      <FileSpreadsheet
+                        className="w-4 h-4 text-sky-700 shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="font-bold">
+                          نتایج پاسخبرگ الکترونیک در فرم بارگذاری شد (فیلدهای عددی قفل هستند)
+                        </p>
+                        <p className="text-sky-900/90 tabular-nums">
+                          {toPersianDigits(String(answerSheetImport.questionCount))} سؤال · درست{' '}
+                          {toPersianDigits(String(answerSheetImport.correctCount))} · غلط{' '}
+                          {toPersianDigits(String(answerSheetImport.wrongCount))} · بی‌پاسخ{' '}
+                          {toPersianDigits(String(answerSheetImport.blankCount))}
+                          {answerSheetImport.excludedUnits.length > 0 &&
+                            ` · خارج از تصحیح: ${toPersianDigits(String(answerSheetImport.excludedUnits.length))}`}
+                        </p>
+                        <p className="text-sky-900/80">
+                          برای اصلاح تعداد کل، صحیح یا غلط، پاسخبرگ را دوباره باز و ویرایش کنید.
+                          ردیف‌های تکراری را می‌توانید با ابزار ادغام همین جدول یکی کنید.
+                        </p>
+                      </div>
                     </div>
+                    {activeSession && (
+                      <ActionButton
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        icon={<Edit3 className="w-3.5 h-3.5" aria-hidden="true" />}
+                        onClick={() => setAnswerSheetOpen(true)}
+                        className="shrink-0 bg-white border-sky-200 text-sky-900 hover:bg-sky-100/60"
+                      >
+                        ویرایش پاسخبرگ
+                      </ActionButton>
+                    )}
                   </div>
                 )}
 
@@ -1830,6 +1929,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                 inputMode="numeric"
                                 dir="ltr"
                                 placeholder="0"
+                                readOnly={Boolean(answerSheetImport && isAnswerSheetRow)}
+                                disabled={Boolean(answerSheetImport && isAnswerSheetRow)}
+                                title={
+                                  answerSheetImport && isAnswerSheetRow
+                                    ? 'برای اصلاح، پاسخبرگ الکترونیک را ویرایش کنید'
+                                    : undefined
+                                }
                                 aria-label={`کل سوالات ردیف ${idx + 1}`}
                                 aria-invalid={Boolean(rErr.total_q)}
                                 value={row.total_q}
@@ -1839,7 +1945,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                 }
                                 className={getFieldClass(
                                   Boolean(rErr.total_q),
-                                  'px-2 py-2 text-center font-semibold tabular-nums'
+                                  `px-2 py-2 text-center font-semibold tabular-nums${
+                                    answerSheetImport && isAnswerSheetRow
+                                      ? ' bg-slate-100 text-slate-500 cursor-not-allowed'
+                                      : ''
+                                  }`
                                 )}
                               />
                               <FieldError message={rErr.total_q} />
@@ -1858,6 +1968,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                 inputMode="numeric"
                                 dir="ltr"
                                 placeholder="0"
+                                readOnly={Boolean(answerSheetImport && isAnswerSheetRow)}
+                                disabled={Boolean(answerSheetImport && isAnswerSheetRow)}
+                                title={
+                                  answerSheetImport && isAnswerSheetRow
+                                    ? 'برای اصلاح، پاسخبرگ الکترونیک را ویرایش کنید'
+                                    : undefined
+                                }
                                 aria-label={`پاسخ صحیح ردیف ${idx + 1}`}
                                 aria-invalid={Boolean(rErr.correct)}
                                 value={row.correct}
@@ -1871,7 +1988,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                         true,
                                         'px-2 py-2 text-center font-semibold tabular-nums'
                                       )
-                                    : 'w-full px-2 py-2 border-2 border-emerald-200 bg-emerald-50/40 text-emerald-800 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-emerald-500'
+                                    : `w-full px-2 py-2 border-2 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none ${
+                                        answerSheetImport && isAnswerSheetRow
+                                          ? 'border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed'
+                                          : 'border-emerald-200 bg-emerald-50/40 text-emerald-800 focus:border-emerald-500'
+                                      }`
                                 }
                               />
                               <FieldError message={rErr.correct} />
@@ -1890,6 +2011,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                 inputMode="numeric"
                                 dir="ltr"
                                 placeholder="0"
+                                readOnly={Boolean(answerSheetImport && isAnswerSheetRow)}
+                                disabled={Boolean(answerSheetImport && isAnswerSheetRow)}
+                                title={
+                                  answerSheetImport && isAnswerSheetRow
+                                    ? 'برای اصلاح، پاسخبرگ الکترونیک را ویرایش کنید'
+                                    : undefined
+                                }
                                 aria-label={`پاسخ غلط ردیف ${idx + 1}`}
                                 aria-invalid={Boolean(rErr.wrong)}
                                 value={row.wrong}
@@ -1901,7 +2029,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                                         true,
                                         'px-2 py-2 text-center font-semibold tabular-nums'
                                       )
-                                    : 'w-full px-2 py-2 border-2 border-red-200 bg-red-50/40 text-red-800 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none focus:border-red-500'
+                                    : `w-full px-2 py-2 border-2 rounded-xl text-center text-sm font-semibold tabular-nums focus:outline-none ${
+                                        answerSheetImport && isAnswerSheetRow
+                                          ? 'border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed'
+                                          : 'border-red-200 bg-red-50/40 text-red-800 focus:border-red-500'
+                                      }`
                                 }
                               />
                               <FieldError message={rErr.wrong} />
@@ -2034,30 +2166,6 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
               </form>
             </div>
 
-            {/* Electronic Answer Sheet (beta) — optional alternative to the manual form */}
-            {activeSession && (
-              <div className="space-y-3">
-                <ActionButton
-                  type="button"
-                  variant={answerSheetOpen ? 'secondary' : 'outline'}
-                  size="sm"
-                  icon={<FileSpreadsheet className="w-4 h-4" aria-hidden="true" />}
-                  onClick={() => setAnswerSheetOpen((open) => !open)}
-                >
-                  {answerSheetOpen ? 'بستن پاسخبرگ الکترونیک' : 'استفاده از پاسخبرگ الکترونیک (beta)'}
-                </ActionButton>
-                {answerSheetOpen && (
-                  <ElectronicAnswerSheet
-                    sessionId={activeSession.id}
-                    shelfLabel={activeSession.shelf_title || `شلف #${activeSession.shelf_id}`}
-                    onBackToManual={() => setAnswerSheetOpen(false)}
-                    onTransferToForm={handleAnswerSheetTransfer}
-                    showToast={showToast}
-                  />
-                )}
-              </div>
-            )}
-
             {/* Keyboard Shortcuts Help Box */}
             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
               <h3 className="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
@@ -2136,9 +2244,10 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
         <ConfirmModal
           isOpen={pendingAnswerSheetTransfer !== null}
-          title="جایگزینی ردیف‌های فعلی"
-          message="ردیف‌های فعلی فرم شامل امتیازهای واردشده هستند. با انتقال نتایج پاسخبرگ، این ردیف‌ها با ردیف‌های تصحیح‌شده جایگزین می‌شوند. ادامه می‌دهید؟"
-          confirmText="انتقال و جایگزینی"
+          title="تعارض بین پاسخبرگ و فرم دستی"
+          message="هم در فرم دستی امتیاز وارد شده و هم پاسخ‌های پاسخبرگ آماده انتقال هستند. کدام مبنا باشد؟ با انتخاب «استفاده از پاسخبرگ»، امتیازهای دستی با نتایج تصحیح‌شده جایگزین و فیلدهای عددی قفل می‌شوند."
+          confirmText="استفاده از پاسخبرگ"
+          cancelText="نگه‌داشتن فرم دستی"
           variant="warning"
           onConfirm={() => {
             if (pendingAnswerSheetTransfer) {
@@ -2146,6 +2255,23 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             }
           }}
           onCancel={() => setPendingAnswerSheetTransfer(null)}
+        />
+
+        <ConfirmModal
+          isOpen={submitConflictOpen}
+          title="تعارض بین فرم دستی و پاسخبرگ منتقل‌نشده"
+          message={`در پاسخبرگ الکترونیک ${toPersianDigits(String(answerSheetEntryCount))} پاسخ وارد شده که هنوز به فرم منتقل نشده‌اند، و هم‌زمان در فرم دستی هم امتیاز وارد شده است. کدام ثبت شود؟`}
+          confirmText="ثبت از فرم دستی"
+          cancelText="بازگشت به پاسخبرگ"
+          variant="warning"
+          onConfirm={() => {
+            setSubmitConflictOpen(false);
+            void executeSubmit({ bypassAnswerSheetConflict: true });
+          }}
+          onCancel={() => {
+            setSubmitConflictOpen(false);
+            setAnswerSheetOpen(true);
+          }}
         />
       </div>
 
