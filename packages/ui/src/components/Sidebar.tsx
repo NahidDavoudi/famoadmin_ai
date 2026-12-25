@@ -174,7 +174,7 @@ export function Sidebar<TId extends string = string>({
         } ${isOpenMobile ? 'translate-x-0' : 'translate-x-full md:translate-x-0'}`}
       >
         <div
-          className={`border-b border-white/10 ${
+          className={`border-b border-white/10 shrink-0 ${
             collapsed ? 'px-2 py-4' : 'p-6'
           } flex flex-col items-center gap-2`}
         >
@@ -230,7 +230,7 @@ export function Sidebar<TId extends string = string>({
           )}
         </div>
 
-        <nav className="p-3 flex-1 overflow-y-auto space-y-1" aria-label={resolvedNavAriaLabel}>
+        <nav className="p-3 flex-1 min-h-0 overflow-y-auto space-y-1" aria-label={resolvedNavAriaLabel}>
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -294,7 +294,7 @@ export function Sidebar<TId extends string = string>({
 
         {(footerExtra || onLogout || onToggleCollapsedDesktop) && (
           <div
-            className={`border-t border-white/10 space-y-2 ${
+            className={`border-t border-white/10 space-y-2 shrink-0 ${
               collapsed ? 'px-2 py-4 flex flex-col items-center' : 'p-4'
             }`}
           >
