@@ -207,6 +207,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const autocompleteRef = useRef<HTMLDivElement | null>(null);
   const studentInputRef = useRef<HTMLInputElement | null>(null);
   const submitButtonRef = useRef<HTMLButtonElement | null>(null);
+  const answerSheetSectionRef = useRef<HTMLDivElement | null>(null);
+  const resultsSectionRef = useRef<HTMLDivElement | null>(null);
   const quickMergePopoverRef = useRef<HTMLDivElement | null>(null);
   const rowElementRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const numericInputRefs = useRef<
@@ -402,15 +404,40 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     []
   );
 
-  const focusNumericField = useCallback((rowIndex: number, field: ExamEntryFocusField) => {
-    window.setTimeout(() => {
-      const target = numericInputRefs.current[rowIndex]?.[field];
-      if (target) {
-        target.focus();
-        target.select();
-      }
-    }, 60);
-  }, []);
+  const smoothScrollTo = useCallback(
+    (el: HTMLElement | null | undefined, block: ScrollLogicalPosition = 'start') => {
+      if (!el || typeof el.scrollIntoView !== 'function') return;
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block });
+    },
+    []
+  );
+
+  const openAnswerSheetAndScroll = useCallback(() => {
+    setAnswerSheetOpen(true);
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        smoothScrollTo(answerSheetSectionRef.current, 'start');
+      }, 60);
+    });
+  }, [smoothScrollTo]);
+
+  const focusNumericField = useCallback(
+    (rowIndex: number, field: ExamEntryFocusField) => {
+      window.setTimeout(() => {
+        const target = numericInputRefs.current[rowIndex]?.[field];
+        if (target && !target.disabled) {
+          target.focus({ preventScroll: true });
+          target.select();
+          smoothScrollTo(target, 'nearest');
+        }
+      }, 80);
+    },
+    [smoothScrollTo]
+  );
 
   const applySessionToForm = useCallback(
     (session: ExamSession, toastMessage?: string, warningMessage?: string) => {
@@ -424,13 +451,13 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       setAnswerSheetEntryCount(0);
       setSubmitConflictOpen(false);
       // Electronic answer sheet is the primary entry method: auto-open above the manual form
-      // whenever a shelf session is connected.
+      // whenever a shelf session is connected, and smoothly scroll to it instead of yanking
+      // focus down to the manual score inputs.
       setAnswerSheetOpen(true);
 
       if (session.topics && session.topics.length > 0) {
         const drafts = sessionTopicsToSubjectDrafts(session.topics, session.results);
         setRows(drafts);
-        focusNumericField(0, 'correct');
         if (warningMessage) {
           showToast(warningMessage, 'warning');
         } else if (toastMessage) {
@@ -444,8 +471,14 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           'warning'
         );
       }
+
+      window.requestAnimationFrame(() => {
+        window.setTimeout(() => {
+          smoothScrollTo(answerSheetSectionRef.current, 'start');
+        }, 120);
+      });
     },
-    [focusNumericField, showToast]
+    [showToast, smoothScrollTo]
   );
 
   /**
@@ -486,13 +519,17 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
       });
       setPendingAnswerSheetTransfer(null);
       setAnswerSheetOpen(false);
-      focusNumericField(0, 'correct');
+      window.requestAnimationFrame(() => {
+        window.setTimeout(() => {
+          smoothScrollTo(resultsSectionRef.current, 'start');
+        }, 100);
+      });
       showToast(
         `نتایج پاسخبرگ در ${toPersianDigits(String(draftRows.length))} ردیف وارد شد؛ قبل از ثبت نهایی ردیف‌های تکراری را ادغام کنید.`,
         'success'
       );
     },
-    [activeSession, focusNumericField, showToast]
+    [activeSession, showToast, smoothScrollTo]
   );
 
   const handleAnswerSheetTransfer = useCallback(
@@ -876,12 +913,17 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     const nextTarget = getNextExamEntryFocusTarget(rowIndex, field, rows.length);
     if (nextTarget.type === 'field') {
       const el = numericInputRefs.current[nextTarget.rowIndex]?.[nextTarget.field];
-      if (el) {
-        el.focus();
+      if (el && !el.disabled) {
+        el.focus({ preventScroll: true });
         el.select();
+        smoothScrollTo(el, 'nearest');
       }
     } else {
-      submitButtonRef.current?.focus();
+      const btn = submitButtonRef.current;
+      if (btn) {
+        btn.focus({ preventScroll: true });
+        smoothScrollTo(btn, 'nearest');
+      }
     }
   };
 
@@ -1586,7 +1628,11 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
             {/* Primary Entry: Electronic Answer Sheet (auto-opens above manual form when shelf is connected; stays mounted when collapsed so answers are NEVER lost) */}
             {activeSession && (
-              <div className="space-y-2.5" data-testid="electronic-answer-sheet-section">
+              <div
+                ref={answerSheetSectionRef}
+                className="space-y-2.5 scroll-mt-20"
+                data-testid="electronic-answer-sheet-section"
+              >
                 {!answerSheetOpen && (
                   <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 shadow-2xs">
                     <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700">
@@ -1603,7 +1649,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                       variant="outline"
                       size="sm"
                       icon={<FileSpreadsheet className="w-4 h-4" aria-hidden="true" />}
-                      onClick={() => setAnswerSheetOpen(true)}
+                      onClick={openAnswerSheetAndScroll}
                     >
                       {answerSheetImport
                         ? 'باز کردن و ویرایش در پاسخبرگ'
@@ -1626,7 +1672,10 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             )}
 
             {/* Step 2: Subject Rows */}
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-visible">
+            <div
+              ref={resultsSectionRef}
+              className="bg-white rounded-2xl border border-slate-200 overflow-visible scroll-mt-20"
+            >
               <div className="bg-emerald-600 px-5 py-3.5 rounded-t-2xl flex flex-wrap items-center justify-between gap-3 text-white">
                 <div className="flex items-center gap-2.5">
                   <span className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center font-bold text-xs">
@@ -1691,7 +1740,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                         variant="secondary"
                         size="sm"
                         icon={<Edit3 className="w-3.5 h-3.5" aria-hidden="true" />}
-                        onClick={() => setAnswerSheetOpen(true)}
+                        onClick={openAnswerSheetAndScroll}
                         className="shrink-0 bg-white border-sky-200 text-sky-900 hover:bg-sky-100/60"
                       >
                         ویرایش پاسخبرگ
@@ -2270,7 +2319,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
           }}
           onCancel={() => {
             setSubmitConflictOpen(false);
-            setAnswerSheetOpen(true);
+            openAnswerSheetAndScroll();
           }}
         />
       </div>

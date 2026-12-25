@@ -111,4 +111,30 @@
     break-inside: avoid-page;
     page-break-inside: avoid;
   }
+
+  /* Report card duplex A4 lock: front = 1 page, back answer sheet = 1 page (only when present). */
+  #printable-report-card .report-card-front-page {
+    max-height: 277mm;
+    overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #printable-report-card .report-card-front-page.report-card-has-back {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  #printable-report-card .answer-sheet-print-back {
+    break-before: page;
+    page-break-before: always;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    max-height: 277mm;
+    overflow: hidden;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
 }

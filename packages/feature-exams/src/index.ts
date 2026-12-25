@@ -10,6 +10,7 @@ export { ExamStandardizeModal } from './components/ExamStandardizeModal';
 export { WeeklyRankingView } from './components/WeeklyRankingView';
 export { CurriculumSubjectPicker } from './components/CurriculumSubjectPicker';
 export { PrintableTopicSummary } from './components/PrintableTopicSummary';
+export { PrintableAnswerSheetBack, type PrintableAnswerSheetBackProps } from './components/PrintableAnswerSheetBack';
 export { QuickMergePopover, type QuickMergePopoverProps } from './components/QuickMergePopover';
 export {
   RadialGauge,
@@ -24,4 +25,5 @@ export * from './lib/weekly-ranking';
 export * from './lib/report-topic-summary';
 export * from './lib/answer-sheet-layout';
 export * from './lib/answer-sheet-results';
+export * from './lib/answer-sheet-print';
 export * from './lib/shelf-connect-flow';

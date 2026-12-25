@@ -15,6 +15,7 @@ import { isSubjectEligibleForTeacherComment } from '../config/subject-config';
 import type { CurriculumNode, ExamDetailsResponse } from '@famo/feature-core';
 import { PrintableStudentTrendChart } from './Charts';
 import { PrintableTopicSummary } from './PrintableTopicSummary';
+import { PrintableAnswerSheetBack } from './PrintableAnswerSheetBack';
 
 export interface ExamReportCardPrintSheetProps {
   details: ExamDetailsResponse;
@@ -40,9 +41,16 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
   const visibleTeacherFeedbacks = teacherFeedbacks.filter(
     (row) => row.subject.trim() !== '' && isSubjectEligibleForTeacherComment(row.subject)
   );
+  const answerSheetPrint =
+    details.answer_sheet_print &&
+    Array.isArray(details.answer_sheet_print.questions) &&
+    details.answer_sheet_print.questions.length > 0
+      ? details.answer_sheet_print
+      : null;
 
   return (
     <div className="print-only-sheet hidden print:block w-full text-slate-900" dir="rtl">
+      <div className={answerSheetPrint ? 'report-card-front-page report-card-has-back' : 'report-card-front-page'}>
       {/* Print Header Table */}
       <table className="w-full border-collapse mb-2.5">
         <tbody>
@@ -346,6 +354,16 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
           </tr>
         </tbody>
       </table>
+      </div>
+
+      {/* Back page (ONLY rendered when per-question electronic answer sheet data exists) */}
+      {answerSheetPrint && (
+        <PrintableAnswerSheetBack
+          studentName={details.student?.name || ''}
+          examDate={activeExamDate}
+          sheet={answerSheetPrint}
+        />
+      )}
     </div>
   );
 };

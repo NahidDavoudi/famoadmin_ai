@@ -167,7 +167,12 @@ export const ElectronicAnswerSheet: React.FC<ElectronicAnswerSheetProps> = ({
   const focusQuestionRow = useCallback((targetFlatIndex: number) => {
     const el = rowRefs.current[targetFlatIndex];
     if (el) {
-      el.focus();
+      el.focus({ preventScroll: true });
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({ behavior: prefersReduced ? 'auto' : 'smooth', block: 'nearest' });
     }
   }, []);
 

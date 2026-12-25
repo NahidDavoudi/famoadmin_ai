@@ -557,6 +557,27 @@ export interface ExamEntrySubmitSubject {
   percentage?: number;
 }
 
+export interface AnswerSheetPrintQuestion {
+  position: number;
+  choice: number | null;
+  correct: number | null;
+  outcome: 'correct' | 'wrong' | 'blank' | 'no_key' | 'excluded' | string;
+  choice_count: number;
+  lesson?: string;
+  excluded?: boolean;
+}
+
+export interface AnswerSheetPrintData {
+  exam_session_id: number;
+  question_count: number;
+  correct_count: number;
+  wrong_count: number;
+  blank_count: number;
+  no_key_count: number;
+  excluded_count: number;
+  questions: AnswerSheetPrintQuestion[];
+}
+
 export interface ExamDetailsResponse {
   student: {
     id: number;
@@ -569,6 +590,8 @@ export interface ExamDetailsResponse {
   subjects: SubjectResult[];
   comments?: ExamComment[];
   exam_sessions?: ExamSession[];
+  /** Staff-only persisted per-question grading data for printing the A4 answer sheet back page. */
+  answer_sheet_print?: AnswerSheetPrintData | null;
 }
 
 export type ExamShareLinkStatus = 'active' | 'expired' | 'revoked';
