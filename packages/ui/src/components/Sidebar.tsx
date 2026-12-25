@@ -200,34 +200,32 @@ export function Sidebar<TId extends string = string>({
                 </div>
               )}
             </div>
-            {!collapsed && onOpenShortcuts && (
+            {!collapsed && onToggleCollapsedDesktop && (
               <button
                 type="button"
-                onClick={onOpenShortcuts}
-                title="کلیدهای میانبر (؟)"
-                aria-label="کلیدهای میانبر"
-                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                onClick={onToggleCollapsedDesktop}
+                aria-expanded={true}
+                aria-controls="sidebar"
+                aria-label="جمع کردن منوی کنار"
+                title="جمع کردن منو"
+                className="hidden md:inline-flex w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white items-center justify-center transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
               >
-                <Keyboard className="w-4 h-4" aria-hidden="true" />
+                <PanelRightClose className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
           </div>
 
-          {onToggleCollapsedDesktop && (
+          {collapsed && onToggleCollapsedDesktop && (
             <button
               type="button"
               onClick={onToggleCollapsedDesktop}
-              aria-expanded={!collapsed}
+              aria-expanded={false}
               aria-controls="sidebar"
-              aria-label={collapsed ? 'باز کردن منوی کنار' : 'جمع کردن منوی کنار'}
-              title={collapsed ? 'باز کردن منو' : 'جمع کردن منو'}
+              aria-label="باز کردن منوی کنار"
+              title="باز کردن منو"
               className="hidden md:inline-flex w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white items-center justify-center transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
             >
-              {collapsed ? (
-                <PanelRightOpen className="w-4.5 h-4.5" aria-hidden="true" />
-              ) : (
-                <PanelRightClose className="w-4.5 h-4.5" aria-hidden="true" />
-              )}
+              <PanelRightOpen className="w-4.5 h-4.5" aria-hidden="true" />
             </button>
           )}
         </div>
