@@ -57,20 +57,42 @@ import {
 import type { ApiResult, Pagination } from '@famo/api-client';
 import { APP_CONFIG, apiClient } from '../auth';
 
+type ExtendedPagination = Pagination & {
+  has_more?: boolean;
+  has_next?: boolean;
+  has_prev?: boolean;
+};
+
 function toEnvelope<T>(res: ApiResult<unknown>, data: T): ApiEnvelope<T> {
-  const p = res.pagination as Pagination | null | undefined;
+  const p = res.pagination as ExtendedPagination | null | undefined;
+  if (!p) {
+    return { success: true, data, pagination: undefined };
+  }
+  const hasTotal = typeof p.total === 'number' && Number.isFinite(p.total);
+  const hasTotalPages = typeof p.total_pages === 'number' && Number.isFinite(p.total_pages);
   return {
     success: true,
     data,
-    pagination: p
-      ? {
-          total: safeNumber(p.total, 0),
-          page: safeNumber(p.page, 1),
-          per_page: safeNumber(p.per_page, 20),
-          total_pages: safeNumber(p.total_pages, 1),
-        }
-      : undefined,
+    pagination: {
+      page: safeNumber(p.page, 1),
+      per_page: safeNumber(p.per_page, 20),
+      ...(hasTotal ? { total: p.total } : {}),
+      ...(hasTotalPages ? { total_pages: p.total_pages } : {}),
+      ...(typeof p.has_more === 'boolean' ? { has_more: p.has_more } : {}),
+      ...(typeof p.has_next === 'boolean' ? { has_next: p.has_next } : {}),
+      ...(typeof p.has_prev === 'boolean' ? { has_prev: p.has_prev } : {}),
+    },
   };
+}
+
+// Shared TTL + in-flight dedup cache for the full student dropdown roster across tabs.
+const STUDENTS_LIST_CACHE_TTL_MS = 5 * 60 * 1000;
+let studentsListCache: { envelope: ApiEnvelope<Student[]>; fetchedAt: number } | null = null;
+let studentsListInFlight: Promise<ApiEnvelope<Student[]>> | null = null;
+
+function invalidateStudentsListCache(): void {
+  studentsListCache = null;
+  studentsListInFlight = null;
 }
 
 function asRecord(val: unknown): Record<string, unknown> {
@@ -122,8 +144,26 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
   },
 
   async getStudentsList() {
-    const res = await apiClient.students.listAll();
-    return toEnvelope(res, extractArray<Student>(res.data, 'students', 'items'));
+    if (
+      studentsListCache &&
+      Date.now() - studentsListCache.fetchedAt <= STUDENTS_LIST_CACHE_TTL_MS
+    ) {
+      return studentsListCache.envelope;
+    }
+    if (studentsListInFlight) {
+      return studentsListInFlight;
+    }
+    studentsListInFlight = apiClient.students
+      .listAll()
+      .then((res) => {
+        const envelope = toEnvelope(res, extractArray<Student>(res.data, 'students', 'items'));
+        studentsListCache = { envelope, fetchedAt: Date.now() };
+        return envelope;
+      })
+      .finally(() => {
+        studentsListInFlight = null;
+      });
+    return studentsListInFlight;
   },
 
   async addStudent(payload) {
@@ -136,6 +176,7 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
       ...(payload.major_id ? { major_id: payload.major_id } : {}),
       ...(payload.supporter_id !== undefined ? { supporter_id: payload.supporter_id } : {}),
     } as never);
+    invalidateStudentsListCache();
     return toEnvelope(res, res.data as unknown as Student);
   },
 
@@ -149,16 +190,19 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
       ...(payload.major_id ? { major_id: payload.major_id } : {}),
       ...(payload.supporter_id !== undefined ? { supporter_id: payload.supporter_id } : {}),
     } as never);
+    invalidateStudentsListCache();
     return toEnvelope(res, res.data as unknown as Student);
   },
 
   async deleteStudent(id) {
     const res = await apiClient.students.delete(id);
+    invalidateStudentsListCache();
     return toEnvelope(res, null);
   },
 
   async toggleStudentStatus(id) {
     const res = await apiClient.students.toggleStatus(id);
+    invalidateStudentsListCache();
     return toEnvelope(res, res.data as unknown as { id: number; status: number });
   },
 
@@ -379,18 +423,25 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
   },
 
   async getExamsForDateRange(dateFrom, dateTo, signal) {
-    const collected: ExamListItem[] = [];
-    let page = 1;
-    let totalPages = 1;
-    do {
-      const res = await this.getExamsList(
-        { date_from: dateFrom, date_to: dateTo, page, per_page: 100 },
-        signal
+    const firstRes = await this.getExamsList(
+      { date_from: dateFrom, date_to: dateTo, page: 1, per_page: 100 },
+      signal
+    );
+    const collected: ExamListItem[] = [...(firstRes.data?.exams || [])];
+    const totalPages = Math.min(10, Math.max(1, safeNumber(firstRes.pagination?.total_pages, 1)));
+    if (totalPages > 1) {
+      const rest = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, i) =>
+          this.getExamsList(
+            { date_from: dateFrom, date_to: dateTo, page: i + 2, per_page: 100 },
+            signal
+          )
+        )
       );
-      collected.push(...(res.data?.exams || []));
-      totalPages = Math.max(1, safeNumber(res.pagination?.total_pages, 1));
-      page += 1;
-    } while (page <= totalPages && page <= 10);
+      for (const res of rest) {
+        collected.push(...(res.data?.exams || []));
+      }
+    }
     return collected;
   },
 

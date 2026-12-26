@@ -452,32 +452,12 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
         setStudentsTotalPages(pagTotalPages);
         setStudentsTotal(pagTotal);
 
-        if (rawStudents.length > 0) {
-          const settled = await Promise.allSettled(
-            rawStudents.map((s) => API.getExamDetails(examDate, s.student_id))
-          );
-          if (guard && !guard.isLatest()) return;
-          const nextCache: Record<string, ExamDetailsResponse> = {};
-          const enrichedStudents = rawStudents.map((s, idx) => {
-            const outcome = settled[idx];
-            if (outcome.status === 'fulfilled' && outcome.value?.data) {
-              const detailData = outcome.value.data;
-              nextCache[`${examDate}:${s.student_id}`] = detailData;
-              return {
-                ...s,
-                subject_count: detailData.subjects?.length || s.subject_count,
-                avg_percentage: detailData.avg_percentage,
-              };
-            }
-            return s;
-          });
-
-          setDetailsCache((prev) => ({ ...prev, ...nextCache }));
-          setStudents(enrichedStudents);
-
+        // subject_count and avg_percentage are already aggregated in SQL by /exams/students.
+        // Full report-card details are fetched lazily only when the operator clicks a row.
+        if (rawStudents.length > 0 && pagTotalPages === 1) {
           const totalAvg =
-            enrichedStudents.reduce((sum, s) => sum + safeNumber(s.avg_percentage), 0) /
-            enrichedStudents.length;
+            rawStudents.reduce((sum, s) => sum + safeNumber(s.avg_percentage), 0) /
+            rawStudents.length;
           const roundedDateAvg = Math.round(totalAvg * 10) / 10;
           setDates((prev) =>
             prev.map((d) =>
