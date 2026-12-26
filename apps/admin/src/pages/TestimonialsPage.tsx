@@ -37,7 +37,7 @@ import type {
   ToastType,
   UserRole,
 } from '../types';
-import { Modal, ConfirmModal, ActionButton, PageTabs, getFieldClass, useHasOuterTabGroup, type PageTabItem } from '@famo/ui';
+import { Modal, ConfirmModal, ActionButton, getFieldClass, useHasOuterTabGroup } from '@famo/ui';
 import { TestimonialFormModal } from '../components/TestimonialFormModal';
 
 interface TestimonialsPageProps {
@@ -319,18 +319,13 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
     [selectedIds]
   );
 
-  const statusPageTabs: PageTabItem<TestimonialStatus>[] = useMemo(
+  const statusFilterOptions = useMemo(
     () =>
-      STATUS_TABS.map((t) =>
-        t.id === 'pending'
-          ? {
-              id: t.id,
-              label: t.label,
-              badgeCount: pendingCount,
-              badgeAriaLabel: `${toPersianDigits(pendingCount)} نظر در انتظار`,
-            }
-          : { id: t.id, label: t.label }
-      ),
+      STATUS_TABS.map((t) => ({
+        id: t.id,
+        label: t.label,
+        badgeCount: t.id === 'pending' ? pendingCount : undefined,
+      })),
     [pendingCount]
   );
 
@@ -359,19 +354,56 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
 
   return (
     <div id="page-testimonials" className="space-y-5">
-      {/* Header */}
-      <div className={`flex flex-col sm:flex-row ${hasOuterGroupHeader ? 'justify-end' : 'justify-between'} items-start sm:items-center gap-3`}>
-        {!hasOuterGroupHeader && (
-          <div>
-            <h1 className="text-2xl font-bold text-primary flex items-center gap-2.5">
-              <MessageSquareQuote className="w-7 h-7" aria-hidden="true" />
-              <span>مدیریت نظرات</span>
-            </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              بررسی، ویرایش، تأیید یا رد دیدگاه‌های دانش‌آموزان و والدین و ثبت مستقیم نظرات ادمین
-            </p>
-          </div>
-        )}
+      {!hasOuterGroupHeader && (
+        <div>
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2.5">
+            <MessageSquareQuote className="w-7 h-7" aria-hidden="true" />
+            <span>مدیریت نظرات</span>
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            بررسی، ویرایش، تأیید یا رد دیدگاه‌های دانش‌آموزان و والدین و ثبت مستقیم نظرات ادمین
+          </p>
+        </div>
+      )}
+
+      {/* Single-row Toolbar: Status Filter Switch + Primary CTA */}
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+        <div
+          role="group"
+          aria-label="فیلتر وضعیت نظرات"
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 self-start max-w-full overflow-x-auto"
+        >
+          {statusFilterOptions.map((opt) => {
+            const isActive = activeTab === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => handleTabChange(opt.id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                  isActive
+                    ? 'bg-white text-primary shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>{opt.label}</span>
+                {typeof opt.badgeCount === 'number' && opt.badgeCount > 0 && (
+                  <span
+                    aria-label={`${toPersianDigits(opt.badgeCount)} نظر در انتظار`}
+                    className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums ${
+                      isActive
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-amber-500 text-white'
+                    }`}
+                  >
+                    {toPersianDigits(opt.badgeCount)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
         <ActionButton
           type="button"
@@ -386,16 +418,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
         </ActionButton>
       </div>
 
-      {/* Connected Browser-style Status Tabs + Panel */}
-      <PageTabs<TestimonialStatus>
-        tabs={statusPageTabs}
-        active={activeTab}
-        onChange={handleTabChange}
-        ariaLabel="فیلتر وضعیت نظرات"
-        idPrefix="testimonials-subtab"
-        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
-      >
-        <div className="space-y-4">
+      <div className="space-y-4">
           {/* Search + Multi-select Bulk Bar */}
           <div className="bg-slate-50/80 rounded-xl p-3 sm:p-3.5 border border-slate-200/80 space-y-3">
             <div className="flex items-center gap-2">
@@ -742,8 +765,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
           )}
         </div>
       )}
-        </div>
-      </PageTabs>
+      </div>
 
       {/* Admin Add / Edit Modal */}
       <TestimonialFormModal

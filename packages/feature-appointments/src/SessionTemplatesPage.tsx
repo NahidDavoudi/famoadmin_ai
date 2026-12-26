@@ -23,12 +23,10 @@ import {
   Badge,
   ConfirmModal,
   DataTable,
-  PageTabs,
   RowActions,
   toPersianDigits,
   useHasOuterTabGroup,
   type Column,
-  type PageTabItem,
   type RowActionItem,
 } from '@famo/ui';
 import {
@@ -631,14 +629,14 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
     }
   };
 
-  const subTabs: PageTabItem<'templates' | 'classrooms'>[] = useMemo(
+  const subTabOptions = useMemo(
     () => [
       {
-        id: 'templates',
+        id: 'templates' as const,
         label: 'لیست شاگردان و الگوها',
       },
       {
-        id: 'classrooms',
+        id: 'classrooms' as const,
         label: 'کلاس‌ها',
         badgeCount: allClassrooms.length,
       },
@@ -740,22 +738,52 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
 
   return (
     <div id="page-session-templates" className="space-y-5">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      {!hasOuterGroupHeader && (
         <div>
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <CalendarDays className="w-5 h-5" aria-hidden="true" />
-              <span>الگوهای حضور</span>
-            </h2>
-          ) : (
-            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-              <CalendarDays className="w-6 h-6" aria-hidden="true" />
-              <span>الگوهای حضور</span>
-            </h1>
-          )}
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+            <CalendarDays className="w-6 h-6" aria-hidden="true" />
+            <span>الگوهای حضور</span>
+          </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             مدیریت فهرست دانش‌آموزان پیش‌فرض (پنجشنبه و جمعه)، ستون‌ها و کلاس‌های رفع اشکال
           </p>
+        </div>
+      )}
+
+      {/* Single-row Toolbar: Segmented View Switch + Actions */}
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+        <div
+          role="group"
+          aria-label="نمای الگوهای حضور"
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 self-start max-w-full overflow-x-auto"
+        >
+          {subTabOptions.map((opt) => {
+            const isActive = activeSubTab === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveSubTab(opt.id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                  isActive
+                    ? 'bg-white text-primary shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <span>{opt.label}</span>
+                {typeof opt.badgeCount === 'number' && (
+                  <span
+                    className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums ${
+                      isActive ? 'bg-slate-200/80 text-slate-700' : 'bg-slate-200/70 text-slate-600'
+                    }`}
+                  >
+                    {toPersianDigits(opt.badgeCount)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
@@ -798,16 +826,6 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
           )}
         </div>
       </div>
-
-      {/* Sub-navigation: Students/Templates vs Classrooms Management */}
-      <PageTabs<'templates' | 'classrooms'>
-        tabs={subTabs}
-        active={activeSubTab}
-        onChange={setActiveSubTab}
-        ariaLabel="زیربخش‌های الگوهای حضور"
-        idPrefix="templates-subtab"
-        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
-      >
 
       {activeSubTab === 'classrooms' ? (
         <section className="space-y-4">
@@ -1319,7 +1337,6 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
       )}
         </>
       )}
-      </PageTabs>
       {/* Shared Classroom Create/Edit Modal */}
       <ClassroomFormModal
         isOpen={classroomModalOpen}
