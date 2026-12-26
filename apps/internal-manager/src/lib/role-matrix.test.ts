@@ -45,10 +45,10 @@ function renderWithApi(element: React.ReactElement): string {
   );
 }
 
-test('Internal-manager sidebar has 5 groups, Daily Ops has 2 tabs, and Exams has 3 tabs', () => {
+test('Internal-manager sidebar has 4 groups (no tuition), Daily Ops has 2 tabs, and Exams has 3 tabs', () => {
   assert.deepEqual(
     MANAGER_NAV_ITEMS.map((item) => item.id),
-    ['today', 'appointments', 'exams', 'tuition', 'students']
+    ['today', 'appointments', 'exams', 'students']
   );
   assert.deepEqual(
     MANAGER_APPOINTMENT_TABS.map((tab) => tab.id),
@@ -65,7 +65,7 @@ test('Supporter gets only the internal-manager daily exam board and exam section
     getManagerNavItems('supporter').map((item) => item.id),
     ['today', 'exams']
   );
-  assert.deepEqual(getManagerNavItems('admin').map((item) => item.id), ['today', 'appointments', 'exams', 'tuition', 'students']);
+  assert.deepEqual(getManagerNavItems('admin').map((item) => item.id), ['today', 'appointments', 'exams', 'students']);
 });
 
 test('Internal-manager URL route helpers resolve & build tab/section params cleanly', () => {

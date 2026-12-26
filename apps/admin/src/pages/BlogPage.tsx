@@ -676,13 +676,8 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
 
   return (
     <div id="page-blog" className="space-y-5">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        {hasOuterGroupHeader ? (
-          <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-            <Newspaper className="w-5 h-5" aria-hidden="true" />
-            <span>مدیریت وبلاگ</span>
-          </h2>
-        ) : (
+      <div className={`flex flex-col sm:flex-row ${hasOuterGroupHeader ? 'justify-end' : 'justify-between'} items-start sm:items-center gap-3`}>
+        {!hasOuterGroupHeader && (
           <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <Newspaper className="w-6 h-6" aria-hidden="true" />
             <span>مدیریت وبلاگ</span>

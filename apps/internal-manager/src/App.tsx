@@ -9,7 +9,6 @@ import {
   LogIn,
   Search,
   Users,
-  Wallet,
 } from 'lucide-react';
 import {
   AccessDeniedCard,
@@ -31,7 +30,6 @@ import { FeatureApiProvider, type PageId, type UserRole } from '@famo/feature-co
 import { AppointmentsPage, SessionTemplatesPage } from '@famo/feature-appointments';
 import { ExamEntryPage, ExamsPage, FilesPage } from '@famo/feature-exams';
 import { StudentsPage } from '@famo/feature-students';
-import { TuitionPage } from '@famo/feature-tuition';
 import {
   APP_CONFIG,
   apiClient,
@@ -45,21 +43,19 @@ import { managerFeatureApiAdapter } from './lib/feature-api-adapter';
 import { TodaySessionPage } from './pages/TodaySessionPage';
 import { ExamTodayBoard } from './components/ExamTodayBoard';
 
-export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'tuition' | 'students';
+export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'students';
 export type ManagerAppointmentTabId = 'appointments' | 'session_templates';
 export type ManagerExamTabId = 'exams' | 'exam_entry' | 'files';
 export type ManagerSectionId =
   | 'today'
   | ManagerAppointmentTabId
   | ManagerExamTabId
-  | 'tuition'
   | 'students';
 
 export const MANAGER_NAV_ITEMS: readonly SidebarNavItem<ManagerGroupId>[] = [
   { id: 'today', label: 'جلسه‌ی امروز', icon: CalendarCheck },
   { id: 'appointments', label: 'عملیات روزانه', icon: Clock },
   { id: 'exams', label: 'آزمون‌ها', icon: FileSpreadsheet },
-  { id: 'tuition', label: 'شهریه', icon: Wallet },
   { id: 'students', label: 'دانش‌آموزان', icon: Users },
 ];
 
@@ -91,7 +87,6 @@ const VALID_MANAGER_GROUPS: ReadonlySet<string> = new Set<ManagerGroupId>([
   'today',
   'appointments',
   'exams',
-  'tuition',
   'students',
 ]);
 
@@ -420,9 +415,6 @@ export default function App() {
       } else if (page === 'students') {
         setActiveGroup('students');
         syncRouteToUrl('students');
-      } else if (page === 'tuition') {
-        setActiveGroup('tuition');
-        syncRouteToUrl('tuition');
       } else if (page === 'appointments') {
         setActiveGroup('appointments');
         setActiveAppointmentTab('appointments');
@@ -690,10 +682,6 @@ export default function App() {
             </>
           );
         })()}
-
-        {visibleGroup === 'tuition' && effectiveRole !== 'supporter' && (
-          <TuitionPage showToast={showToast} userRole={effectiveRole} authLoaded={true} />
-        )}
 
         {visibleGroup === 'students' && effectiveRole !== 'supporter' && (
           <StudentsPage

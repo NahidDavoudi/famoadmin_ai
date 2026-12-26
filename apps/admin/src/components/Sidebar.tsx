@@ -4,7 +4,6 @@ import {
   Users,
   BookOpen,
   ClipboardList,
-  CalendarClock,
   Newspaper,
   LineChart,
   HatGlasses,
@@ -45,7 +44,6 @@ const GROUP_ICONS: Record<NavGroupId, React.ComponentType<{ className?: string }
   people: Users,
   'courses-tuition': BookOpen,
   exams: ClipboardList,
-  'daily-ops': CalendarClock,
   'site-content': Newspaper,
   monitoring: LineChart,
 };

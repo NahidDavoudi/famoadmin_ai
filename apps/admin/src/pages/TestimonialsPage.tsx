@@ -349,7 +349,7 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
         <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
           <ShieldAlert className="w-7 h-7" aria-hidden="true" />
         </div>
-        <h1 className="text-lg font-bold text-slate-800">دسترسی غیرمجاز</h1>
+        <h2 className="text-lg font-bold text-slate-800">دسترسی غیرمجاز</h2>
         <p className="text-sm text-slate-500 max-w-md mx-auto">
           صف تأیید و مدیریت «نظرات» فقط برای نقش مدیر سیستم (Admin) در دسترس است.
         </p>
@@ -360,23 +360,18 @@ export const TestimonialsPage: React.FC<TestimonialsPageProps> = ({
   return (
     <div id="page-testimonials" className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <MessageSquareQuote className="w-5 h-5" aria-hidden="true" />
-              <span>مدیریت نظرات</span>
-            </h2>
-          ) : (
+      <div className={`flex flex-col sm:flex-row ${hasOuterGroupHeader ? 'justify-end' : 'justify-between'} items-start sm:items-center gap-3`}>
+        {!hasOuterGroupHeader && (
+          <div>
             <h1 className="text-2xl font-bold text-primary flex items-center gap-2.5">
               <MessageSquareQuote className="w-7 h-7" aria-hidden="true" />
               <span>مدیریت نظرات</span>
             </h1>
-          )}
-          <p className="text-xs text-slate-500 mt-1">
-            بررسی، ویرایش، تأیید یا رد دیدگاه‌های دانش‌آموزان و والدین و ثبت مستقیم نظرات ادمین
-          </p>
-        </div>
+            <p className="text-xs text-slate-500 mt-1">
+              بررسی، ویرایش، تأیید یا رد دیدگاه‌های دانش‌آموزان و والدین و ثبت مستقیم نظرات ادمین
+            </p>
+          </div>
+        )}
 
         <ActionButton
           type="button"

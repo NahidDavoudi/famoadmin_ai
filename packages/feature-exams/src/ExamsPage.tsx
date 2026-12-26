@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ClipboardList,
   Calendar,
-  Users,
   Eye,
   ChevronRight,
   ChevronLeft,
@@ -15,7 +14,6 @@ import {
   Share2,
   Link2,
   Pencil,
-  ListFilter,
   RefreshCw,
   Database,
   Award,
@@ -60,7 +58,7 @@ import {
   RadialGauge,
   StudentExamTrendChart,
 } from './components/Charts';
-import { ActionButton, DataTable, PageTabs, RowActions, useHasOuterTabGroup, type Column, type PageTabItem, type RowActionItem, JalaliDatePicker, ConfirmModal } from '@famo/ui';
+import { ActionButton, DataTable, RowActions, useHasOuterTabGroup, type Column, type RowActionItem, JalaliDatePicker, ConfirmModal } from '@famo/ui';
 import { ExamShareLinksModal } from './components/ExamShareLinksModal';
 import { ExamCommentsSection } from './components/ExamCommentsSection';
 import { EditExamResultModal } from './components/EditExamResultModal';
@@ -110,7 +108,7 @@ function getInitialExamsViewFromUrl(): {
     };
   }
   if (urlView === 'list') {
-    return { view: 'list', examDate: null, weekDate: null };
+    return { view: 'dates', examDate: null, weekDate: null };
   }
   if (urlView === 'students' && /^\d{4}-\d{2}-\d{2}$/.test(urlExamDate)) {
     return { view: 'students', examDate: urlExamDate, weekDate: null };
@@ -122,11 +120,18 @@ export interface ExamsPageProps {
   showToast: (message: string, type?: ToastType) => void;
   onNavigate: (page: PageId) => void;
   userRole?: UserRole | string | null;
+  /** Hide the empty-state "ثبت اولین آزمون" button (e.g. Admin panel where entry lives in internal-manager). */
+  hideEmptyEntryAction?: boolean;
 }
 
 type ExamViewLevel = 'dates' | 'students' | 'details' | 'list' | 'weekly_ranking';
 
-export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, userRole }) => {
+export const ExamsPage: React.FC<ExamsPageProps> = ({
+  showToast,
+  onNavigate,
+  userRole,
+  hideEmptyEntryAction = false,
+}) => {
   const API = useFeatureApi();
   const effectiveRole = safeTrim(userRole ?? '').toLowerCase();
   const canEdit = canEditExamResultsByRole(effectiveRole);
@@ -137,7 +142,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const [view, setView] = useState<ExamViewLevel>(initialUrlState.view);
   const [selectedDate, setSelectedDate] = useState<string | null>(initialUrlState.examDate);
   const [rankingWeekDate, setRankingWeekDate] = useState<string | null>(initialUrlState.weekDate);
-  const [monthFilter, setMonthFilter] = useState('');
+  const [monthFilter] = useState('');
   const [loading, setLoading] = useState(true);
 
   const [dates, setDates] = useState<ExamDateSummary[]>([]);
@@ -904,7 +909,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
       setDetails(null);
       syncExamsUrlMeta('students', selectedDate);
     } else if (view === 'details') {
-      await handleOpenListView();
+      await loadDates(monthFilter);
     } else {
       await loadDates(monthFilter);
     }
@@ -913,20 +918,6 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   const activeExamDate = selectedDate || details?.exam_date || '';
   const hasOuterGroupHeader = useHasOuterTabGroup();
   const isTopTabbedView = view === 'dates' || view === 'list' || view === 'weekly_ranking';
-  const examViewTabs: PageTabItem<'dates' | 'list' | 'weekly_ranking'>[] = [
-    { id: 'dates', label: 'بر اساس تاریخ' },
-    { id: 'list', label: 'فهرست نتایج', icon: ListFilter },
-    { id: 'weekly_ranking', label: 'رتبه‌بندی هفتگی', icon: Award },
-  ];
-  const handleSelectExamViewTab = (tabId: 'dates' | 'list' | 'weekly_ranking') => {
-    if (tabId === 'dates') {
-      void loadDates(monthFilter);
-    } else if (tabId === 'list') {
-      void handleOpenListView();
-    } else {
-      void handleOpenWeeklyRanking();
-    }
-  };
 
   const effectiveTrendPoints: StudentExamTrendPoint[] =
     trendPoints.length > 0
@@ -958,19 +949,23 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
   return (
     <div id="page-exams" className="space-y-5">
       <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div className="min-w-0">
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <ClipboardList className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{pageTitle}</span>
-            </h2>
-          ) : (
-            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-              <ClipboardList className="w-6 h-6 shrink-0" aria-hidden="true" />
-              <span>{pageTitle}</span>
-            </h1>
-          )}
-        </div>
+        {!(hasOuterGroupHeader && view === 'dates') ? (
+          <div className="min-w-0">
+            {hasOuterGroupHeader ? (
+              <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
+                <ClipboardList className="w-5 h-5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{pageTitle}</span>
+              </h2>
+            ) : (
+              <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+                <ClipboardList className="w-6 h-6 shrink-0" aria-hidden="true" />
+                <span>{pageTitle}</span>
+              </h1>
+            )}
+          </div>
+        ) : (
+          <div aria-hidden="true" />
+        )}
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
           {view === 'students' && selectedDate && (
@@ -1096,47 +1091,50 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
             </ActionButton>
           )}
           {view === 'dates' && (
-            <>
-              <input
-                type="month"
-                aria-label="فیلتر ماه آزمون"
-                value={monthFilter}
-                onChange={(e) => setMonthFilter(e.target.value)}
-                className="px-3.5 py-2 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-              />
-              {monthFilter && (
-                <ActionButton
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setMonthFilter('')}
-                  icon={<X className="w-4 h-4" aria-hidden="true" />}
-                  aria-label="حذف فیلتر ماه"
-                  className="px-3.5 py-2 whitespace-nowrap"
-                >
-                  <span>حذف فیلتر</span>
-                </ActionButton>
-              )}
-            </>
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => handleOpenWeeklyRanking()}
+              icon={<Award className="w-4 h-4" aria-hidden="true" />}
+              aria-label="رتبه‌بندی هفتگی"
+              title="رتبه‌بندی هفتگی"
+              className="px-3.5 py-2 whitespace-nowrap"
+            >
+              <span>رتبه‌بندی هفتگی</span>
+            </ActionButton>
+          )}
+          {view === 'weekly_ranking' && (
+            <ActionButton
+              type="button"
+              variant="secondary"
+              onClick={() => void loadDates('')}
+              icon={<ChevronRight className="w-4 h-4" aria-hidden="true" />}
+              aria-label="بازگشت به لیست آزمون‌ها"
+              title="بازگشت به لیست آزمون‌ها"
+              className="px-3.5 py-2 whitespace-nowrap"
+            >
+              <span>بازگشت</span>
+            </ActionButton>
           )}
         </div>
       </div>
 
       {isTopTabbedView ? (
-        <PageTabs<'dates' | 'list' | 'weekly_ranking'>
-          tabs={examViewTabs}
-          active={view as 'dates' | 'list' | 'weekly_ranking'}
-          onChange={handleSelectExamViewTab}
-          ariaLabel="حالت نمایش آزمون‌ها"
-          idPrefix="exams-view-tab"
-          variant={hasOuterGroupHeader ? 'sub' : 'primary'}
-        >
-          {loading ? (
-            <div className="space-y-3 no-print">
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="h-16 rounded-xl bg-slate-200 animate-pulse" />
-              ))}
-            </div>
-          ) : view === 'dates' ? (
+        view === 'weekly_ranking' ? (
+          <WeeklyRankingView
+            examDates={dates}
+            studentDirectory={studentDirectory}
+            initialWeekDate={rankingWeekDate}
+            onWeekDateChange={handleWeeklyRankingDateChange}
+            showToast={showToast}
+          />
+        ) : loading ? (
+          <div className="space-y-3 no-print">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-16 rounded-xl bg-slate-200 animate-pulse" />
+            ))}
+          </div>
+        ) : view === 'dates' ? (
             <div className="bg-white rounded-xl border border-slate-200/80">
           <DataTable<ExamDateSummary>
             tableAriaLabel="جدول آزمون‌های برگزار شده"
@@ -1150,16 +1148,20 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                 </div>
                 <h3 className="text-lg font-bold text-slate-700 mb-2">هنوز آزمونی ثبت نشده</h3>
                 <p className="text-sm text-slate-500 mb-6">
-                  برای ثبت نتایج آزمون جدید از بخش «ثبت نتایج» استفاده کنید.
+                  {hideEmptyEntryAction
+                    ? 'نتایج آزمون‌ها پس از ثبت توسط مدیر داخلی در این بخش نمایش داده می‌شود.'
+                    : 'برای ثبت نتایج آزمون جدید از بخش «ثبت نتایج» استفاده کنید.'}
                 </p>
-                <ActionButton
-                  type="button"
-                  onClick={() => onNavigate('exam_entry')}
-                  icon={<Plus className="w-4 h-4" />}
-                  className="px-5 py-2.5"
-                >
-                  <span>ثبت اولین آزمون</span>
-                </ActionButton>
+                {!hideEmptyEntryAction && (
+                  <ActionButton
+                    type="button"
+                    onClick={() => onNavigate('exam_entry')}
+                    icon={<Plus className="w-4 h-4" />}
+                    className="px-5 py-2.5"
+                  >
+                    <span>ثبت اولین آزمون</span>
+                  </ActionButton>
+                )}
               </div>
             }
             columns={
@@ -1212,29 +1214,6 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
                     >
                       {formatFixed(exam.avg_percentage, 1)}%
                     </span>
-                  ),
-                },
-                {
-                  key: 'actions',
-                  header: 'عملیات',
-                  priority: 'secondary',
-                  isAction: true,
-                  headerClassName: 'w-44',
-                  cellClassName: 'w-44 shrink-0',
-                  cell: (exam) => (
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        return handleSelectDate(exam.exam_date);
-                      }}
-                      icon={<Users className="w-4 h-4" />}
-                      className="min-h-11 md:min-h-0 px-3 md:px-2.5 rounded-lg text-blue-600 hover:bg-blue-50 font-medium text-xs shrink-0 whitespace-nowrap"
-                    >
-                      <span>مشاهده شرکت‌کنندگان</span>
-                    </ActionButton>
                   ),
                 },
               ] satisfies Column<ExamDateSummary>[]
@@ -1643,8 +1622,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({ showToast, onNavigate, use
           onWeekDateChange={handleWeeklyRankingDateChange}
           showToast={showToast}
         />
-      )}
-        </PageTabs>
+      )
       ) : loading ? (
         <div className="space-y-3 no-print">
           {[1, 2, 3].map((n) => (

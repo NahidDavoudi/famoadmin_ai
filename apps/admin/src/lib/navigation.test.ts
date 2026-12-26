@@ -19,21 +19,24 @@ import {
   resolveRouteFromSearch,
 } from './navigation';
 
-test('NAV_GROUPS defines the 7 groups in exact order and excludes analytics/blog-editor from VALID_PAGE_IDS', () => {
+test('NAV_GROUPS defines the 6 groups in exact order and excludes analytics/blog-editor/daily-ops from VALID_PAGE_IDS', () => {
   assert.deepEqual(VALID_GROUP_IDS, [
     'overview',
     'people',
     'courses-tuition',
     'exams',
-    'daily-ops',
     'site-content',
     'monitoring',
   ]);
 
-  assert.equal(NAV_GROUPS.length, 7);
-  assert.equal(VALID_PAGE_IDS.length, 19);
+  assert.equal(NAV_GROUPS.length, 6);
+  assert.equal(VALID_PAGE_IDS.length, 15);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('analytics'), false);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('blog-editor'), false);
+  assert.equal((VALID_PAGE_IDS as readonly string[]).includes('appointments'), false);
+  assert.equal((VALID_PAGE_IDS as readonly string[]).includes('session_templates'), false);
+  assert.equal((VALID_PAGE_IDS as readonly string[]).includes('exam_entry'), false);
+  assert.equal((VALID_PAGE_IDS as readonly string[]).includes('files'), false);
 
   assert.deepEqual(
     NAV_GROUPS.map((g) => ({ id: g.id, tabs: g.tabs.map((t) => t.id) })),
@@ -41,8 +44,7 @@ test('NAV_GROUPS defines the 7 groups in exact order and excludes analytics/blog
       { id: 'overview', tabs: ['overview'] },
       { id: 'people', tabs: ['students', 'supporters', 'instructors', 'internal_managers'] },
       { id: 'courses-tuition', tabs: ['courses', 'tuition'] },
-      { id: 'exams', tabs: ['exams', 'exam_entry', 'files'] },
-      { id: 'daily-ops', tabs: ['appointments', 'session_templates'] },
+      { id: 'exams', tabs: ['exams'] },
       { id: 'site-content', tabs: ['admissions', 'testimonials', 'blog'] },
       { id: 'monitoring', tabs: ['activity_logs', 'teacher_checkins', 'lernito_sync', 'reports'] },
     ]
@@ -59,10 +61,10 @@ test('LEGACY_TAB_MAP redirects every legacy ?tab=<old> URL via replaceState targ
     ['courses', 'courses-tuition', 'courses'],
     ['tuition', 'courses-tuition', 'tuition'],
     ['exams', 'exams', 'exams'],
-    ['exam_entry', 'exams', 'exam_entry'],
-    ['files', 'exams', 'files'],
-    ['appointments', 'daily-ops', 'appointments'],
-    ['session_templates', 'daily-ops', 'session_templates'],
+    ['exam_entry', 'exams', 'exams'],
+    ['files', 'exams', 'exams'],
+    ['appointments', 'overview', 'overview'],
+    ['session_templates', 'overview', 'overview'],
     ['admissions', 'site-content', 'admissions'],
     ['testimonials', 'site-content', 'testimonials'],
     ['blog', 'site-content', 'blog'],
@@ -167,7 +169,7 @@ test('buildNavigationSearch updates tab & section and clears stale page params w
 
 test('role guards filter tabs and remove empty groups for admin, supporter, and teacher', () => {
   const adminGroups = getVisibleNavGroups('admin', true);
-  assert.equal(adminGroups.length, 7);
+  assert.equal(adminGroups.length, 6);
   assert.deepEqual(
     adminGroups.find((g) => g.id === 'site-content')?.visibleTabs.map((t) => t.id),
     ['admissions', 'testimonials', 'blog']
@@ -181,7 +183,7 @@ test('role guards filter tabs and remove empty groups for admin, supporter, and 
   const supporterGroups = getVisibleNavGroups('supporter', true);
   assert.deepEqual(
     supporterGroups.map((g) => g.id),
-    ['overview', 'people', 'courses-tuition', 'exams', 'daily-ops', 'monitoring']
+    ['overview', 'people', 'courses-tuition', 'exams', 'monitoring']
   );
   assert.deepEqual(
     getVisibleTabsForGroup('people', 'supporter', true).map((t) => t.id),
@@ -191,10 +193,10 @@ test('role guards filter tabs and remove empty groups for admin, supporter, and 
     getVisibleTabsForGroup('courses-tuition', 'supporter', true).map((t) => t.id),
     ['courses', 'tuition']
   );
-  // Single visible tab in daily-ops for supporter -> tab bar hidden
+  // Single visible tab in exams -> tab bar hidden
   assert.deepEqual(
-    getVisibleTabsForGroup('daily-ops', 'supporter', true).map((t) => t.id),
-    ['appointments']
+    getVisibleTabsForGroup('exams', 'supporter', true).map((t) => t.id),
+    ['exams']
   );
   assert.deepEqual(
     getVisibleTabsForGroup('monitoring', 'supporter', true).map((t) => t.id),

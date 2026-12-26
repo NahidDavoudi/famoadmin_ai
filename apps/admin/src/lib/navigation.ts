@@ -40,7 +40,7 @@ export const NAV_GROUPS: readonly NavGroupConfig[] = [
     label: 'افراد و کاربران',
     tabs: [
       { id: 'students', label: 'دانش‌آموزان' },
-      { id: 'supporters', label: 'پشتیبان‌ها و تخصیص' },
+      { id: 'supporters', label: 'پشتیبان‌ها' },
       { id: 'instructors', label: 'اساتید' },
       { id: 'internal_managers', label: 'مدیران داخلی', guard: 'adminOnly' },
     ],
@@ -49,26 +49,14 @@ export const NAV_GROUPS: readonly NavGroupConfig[] = [
     id: 'courses-tuition',
     label: 'دوره‌ها و شهریه',
     tabs: [
-      { id: 'courses', label: 'دوره‌ها و اشتراک‌ها' },
+      { id: 'courses', label: 'دوره‌ها' },
       { id: 'tuition', label: 'شهریه', guard: 'tuitionAccess' },
     ],
   },
   {
     id: 'exams',
     label: 'آزمون‌ها',
-    tabs: [
-      { id: 'exams', label: 'نتایج آزمون' },
-      { id: 'exam_entry', label: 'ثبت نتایج' },
-      { id: 'files', label: 'فایل‌ها' },
-    ],
-  },
-  {
-    id: 'daily-ops',
-    label: 'عملیات روزانه',
-    tabs: [
-      { id: 'appointments', label: 'نوبت‌دهی هفتگی' },
-      { id: 'session_templates', label: 'الگوهای حضور', guard: 'adminOnly' },
-    ],
+    tabs: [{ id: 'exams', label: 'نتایج آزمون' }],
   },
   {
     id: 'site-content',
@@ -115,10 +103,10 @@ export const LEGACY_TAB_MAP: Readonly<Record<string, RouteTarget>> = {
   courses: { group: 'courses-tuition', section: 'courses' },
   tuition: { group: 'courses-tuition', section: 'tuition' },
   exams: { group: 'exams', section: 'exams' },
-  exam_entry: { group: 'exams', section: 'exam_entry' },
-  files: { group: 'exams', section: 'files' },
-  appointments: { group: 'daily-ops', section: 'appointments' },
-  session_templates: { group: 'daily-ops', section: 'session_templates' },
+  exam_entry: { group: 'exams', section: 'exams' },
+  files: { group: 'exams', section: 'exams' },
+  appointments: { group: 'overview', section: 'overview' },
+  session_templates: { group: 'overview', section: 'overview' },
   admissions: { group: 'site-content', section: 'admissions' },
   testimonials: { group: 'site-content', section: 'testimonials' },
   blog: { group: 'site-content', section: 'blog' },

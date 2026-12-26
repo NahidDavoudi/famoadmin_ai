@@ -39,7 +39,7 @@ import type {
   Supporter,
   ToastType,
 } from '../types';
-import { Modal, ConfirmModal, ActionButton, Badge, FieldError, getFieldClass, DataTable, PageTabs, RowActions, toPersianDigits, useHasOuterTabGroup, type Column, type PageTabItem, type RowActionItem } from '@famo/ui';
+import { Modal, ConfirmModal, ActionButton, Badge, FieldError, getFieldClass, DataTable, RowActions, toPersianDigits, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
 import { StudentAssignmentModal } from '../components/StudentAssignmentModal';
 
 interface SupportersPageProps {
@@ -712,15 +712,15 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
   };
 
   const hasOuterGroupHeader = useHasOuterTabGroup();
-  const supportersSubTabs: PageTabItem<SupportersTab>[] = useMemo(
+  const supportersViewOptions = useMemo(
     () => [
       {
-        id: 'supporters',
+        id: 'supporters' as const,
         label: `پشتیبان‌ها (${toPersianDigits(supporters.length)})`,
         icon: Headset,
       },
       {
-        id: 'assignments',
+        id: 'assignments' as const,
         label: 'تخصیص دانش‌آموز',
         icon: UserCheck,
       },
@@ -730,23 +730,45 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
 
   return (
     <div id="page-supporters" className="space-y-5">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      {!hasOuterGroupHeader && (
         <div>
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <Headset className="w-5 h-5" aria-hidden="true" />
-              <span>پشتیبان‌ها و تخصیص دانش‌آموز</span>
-            </h2>
-          ) : (
-            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-              <Headset className="w-6 h-6" aria-hidden="true" />
-              <span>پشتیبان‌ها و تخصیص دانش‌آموز</span>
-            </h1>
-          )}
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+            <Headset className="w-6 h-6" aria-hidden="true" />
+            <span>پشتیبان‌ها</span>
+          </h1>
           <p className="text-xs text-slate-500 mt-1">
             مدیریت پشتیبان‌های تحصیلی، تخصیص دانش‌آموز به پشتیبان، تاریخچه تغییرات و تخصیص خودکار اولیه
           </p>
+        </div>
+      )}
+
+      {/* Single-row Toolbar: Segmented View Switch + Primary CTA */}
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+        <div
+          role="group"
+          aria-label="نمای بخش پشتیبان‌ها"
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 self-start max-w-full overflow-x-auto"
+        >
+          {supportersViewOptions.map((opt) => {
+            const Icon = opt.icon;
+            const isActive = activeTab === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveTab(opt.id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                  isActive
+                    ? 'bg-white text-primary shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
@@ -776,16 +798,6 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
           )}
         </div>
       </div>
-
-      {/* Connected Browser-style Sub-Tabs */}
-      <PageTabs<SupportersTab>
-        tabs={supportersSubTabs}
-        active={activeTab}
-        onChange={setActiveTab}
-        ariaLabel="بخش‌های مدیریت پشتیبان‌ها"
-        idPrefix="supporters-subtab"
-        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
-      >
 
       {activeTab === 'supporters' ? (
         <>
@@ -832,14 +844,6 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 </div>
               </div>
             </div>
-            <ActionButton
-              type="button"
-              onClick={openAdd}
-              icon={<Plus className="w-4 h-4" />}
-              className="w-full sm:w-auto px-4 py-2.5 shrink-0"
-            >
-              <span>افزودن پشتیبان</span>
-            </ActionButton>
           </div>
 
           {/* Supporters Table */}
@@ -920,20 +924,6 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
                 </div>
               </div>
             </div>
-
-              <ActionButton
-              type="button"
-              onClick={() => {
-                setInitialFillReport(null);
-                setIsInitialFillOpen(true);
-              }}
-              icon={<Sparkles className="w-4 h-4" />}
-              aria-label="تخصیص خودکار اولیه (پایه و رشته)"
-              title="تخصیص خودکار اولیه (پایه و رشته)"
-              className="px-4 py-3 shrink-0 whitespace-nowrap"
-            >
-              <span>تخصیص خودکار</span>
-            </ActionButton>
           </div>
 
           {/* Filter Bar */}
@@ -1152,7 +1142,6 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
           )}
         </div>
       )}
-      </PageTabs>
 
       {/* Add / Edit Supporter Modal */}
       <Modal

@@ -5,7 +5,6 @@ import {
   Users,
   BookOpen,
   ClipboardList,
-  CalendarClock,
   Newspaper,
   LineChart,
   Search,
@@ -36,10 +35,7 @@ import { StudentsPage } from './pages/StudentsPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { InstructorsPage } from './pages/InstructorsPage';
 import { ExamsPage } from './pages/ExamsPage';
-import { ExamEntryPage } from './pages/ExamEntryPage';
-import { FilesPage } from './pages/FilesPage';
 import { SupportersPage } from './pages/SupportersPage';
-import { AppointmentsPage } from './pages/AppointmentsPage';
 import { BlogPage } from './pages/BlogPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { ActivityLogsPage } from './pages/ActivityLogsPage';
@@ -47,7 +43,6 @@ import { AdmissionsPage } from './pages/AdmissionsPage';
 import { TestimonialsPage } from './pages/TestimonialsPage';
 import { TuitionPage } from './pages/TuitionPage';
 import { InternalManagersPage } from './pages/InternalManagersPage';
-import { SessionTemplatesPage } from './pages/SessionTemplatesPage';
 import { TeacherCheckinsPage } from './pages/TeacherCheckinsPage';
 import { LernitoSyncPage } from './pages/LernitoSyncPage';
 import { AuthLoadingScreen } from './components/AuthLoadingScreen';
@@ -541,15 +536,14 @@ export default function App() {
   const activeGroupConfig = getGroupConfig(activeGroup);
   const GROUP_HEADER_META: Record<
     NavGroupId,
-    { icon: React.ComponentType<{ className?: string }>; subtitle?: string }
+    { icon: React.ComponentType<{ className?: string }> }
   > = {
     overview: { icon: BarChart3 },
-    people: { icon: Users, subtitle: 'مدیریت دانش‌آموزان، پشتیبان‌ها، اساتید و مدیران داخلی' },
-    'courses-tuition': { icon: BookOpen, subtitle: 'تعریف دوره‌ها، ثبت‌نام دانش‌آموزان و مدیریت شهریه' },
-    exams: { icon: ClipboardList, subtitle: 'نتایج آزمون‌ها، ثبت نمره و مدیریت فایل‌های کارنامه' },
-    'daily-ops': { icon: CalendarClock, subtitle: 'برنامه‌ریزی نوبت‌های هفتگی و الگوهای حضور' },
-    'site-content': { icon: Newspaper, subtitle: 'مدیریت قبولی‌ها، نظرات کاربران و مطالب وبلاگ' },
-    monitoring: { icon: LineChart, subtitle: 'گزارش فعالیت‌ها، حضور مدرسین، همگام‌سازی و آمار' },
+    people: { icon: Users },
+    'courses-tuition': { icon: BookOpen },
+    exams: { icon: ClipboardList },
+    'site-content': { icon: Newspaper },
+    monitoring: { icon: LineChart },
   };
   const groupMeta = GROUP_HEADER_META[activeGroup];
   const GroupHeaderIcon = groupMeta.icon;
@@ -575,9 +569,7 @@ export default function App() {
           }
         />
       )}
-      {currentPage === 'appointments' && (
-        <AppointmentsPage showToast={showToast} userRole={userRole} />
-      )}
+
       {currentPage === 'courses' && (
         <CoursesPage showToast={showToast} userRole={userRole} />
       )}
@@ -617,13 +609,7 @@ export default function App() {
           }
         />
       )}
-      {currentPage === 'session_templates' && (
-        <SessionTemplatesPage
-          showToast={showToast}
-          userRole={userRole}
-          authLoaded={authLoaded}
-        />
-      )}
+
       {currentPage === 'teacher_checkins' && (
         <TeacherCheckinsPage
           showToast={showToast}
@@ -639,10 +625,10 @@ export default function App() {
           showToast={showToast}
           onNavigate={navigateToPage}
           userRole={userRole}
+          hideEmptyEntryAction
         />
       )}
-      {currentPage === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
-      {currentPage === 'files' && <FilesPage showToast={showToast} userRole={userRole} />}
+
       {currentPage === 'supporters' && (
         <SupportersPage
           showToast={showToast}
@@ -682,8 +668,7 @@ export default function App() {
   return (
     <FeatureApiProvider adapter={adminFeatureApiAdapter}>
       <AppShell
-        contentMaxWidthClass={currentPage === 'exam_entry' ? 'max-w-[1440px]' : 'max-w-7xl'}
-        contentPaddingClass={currentPage === 'appointments' ? 'px-2 pt-2 pb-4 md:p-8' : undefined}
+        contentMaxWidthClass="max-w-7xl"
         sidebar={
           <Sidebar
             activeGroup={activeGroup}
@@ -726,14 +711,12 @@ export default function App() {
         panelId="admin"
       >
         {showTabBar && (
-          <header className={`no-print ${currentPage === 'appointments' ? 'mb-2.5 md:mb-5' : 'mb-5'}`}>
+          <header className="no-print mb-4">
             <h1 className="text-xl sm:text-2xl font-bold text-primary flex items-center gap-2.5">
               <GroupHeaderIcon className="w-6 h-6 shrink-0" aria-hidden="true" />
               <span>{activeGroupConfig.label}</span>
             </h1>
-            {groupMeta.subtitle && (
-              <p className={`text-xs sm:text-sm text-slate-500 mt-1 ${currentPage === 'appointments' ? 'hidden md:block' : ''}`}>{groupMeta.subtitle}</p>
-            )}
+
           </header>
         )}
         <OuterTabGroupProvider value={showTabBar}>
@@ -742,7 +725,7 @@ export default function App() {
             active={currentPage}
             onChange={navigateToPage}
             ariaLabel={`تب‌های ${activeGroupConfig.label}`}
-            barePanelMobile={currentPage === 'appointments'}
+
           >
             {pageContent}
           </PageTabs>

@@ -381,19 +381,14 @@ export const InternalManagersPage: React.FC<InternalManagersPageProps> = ({
     <div id="page-internal-managers" className="space-y-5">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="min-w-0 flex-1">
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <UserCog className="w-5 h-5" aria-hidden="true" />
-              <span>مدیران داخلی</span>
-            </h2>
-          ) : (
+          {!hasOuterGroupHeader && (
             <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
               <UserCog className="w-6 h-6" aria-hidden="true" />
               <span>مدیران داخلی</span>
             </h1>
           )}
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            مدیریت حساب‌ها و دسترسی مدیران داخلی برای اداره جلسه‌های روزانه ({toPersianDigits(activeCount)} فعال از {toPersianDigits(managers.length)})
+          <p className={`text-xs sm:text-sm text-slate-500 ${hasOuterGroupHeader ? '' : 'mt-1'}`}>
+            {toPersianDigits(activeCount)} فعال از {toPersianDigits(managers.length)}
           </p>
         </div>
 

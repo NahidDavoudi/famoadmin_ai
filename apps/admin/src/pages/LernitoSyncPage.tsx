@@ -378,23 +378,18 @@ export const LernitoSyncPage: React.FC<LernitoSyncPageProps> = ({
   return (
     <div className="space-y-5">
       {/* Header + trigger */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <CloudCog className="w-5 h-5" aria-hidden="true" />
-              <span>همگام‌سازی لرنیتو</span>
-            </h2>
-          ) : (
+      <div className={`flex flex-col sm:flex-row sm:items-center ${hasOuterGroupHeader ? 'sm:justify-end' : 'sm:justify-between'} gap-3`}>
+        {!hasOuterGroupHeader && (
+          <div>
             <h1 className="text-lg font-bold text-slate-800 flex items-center gap-2">
               <CloudCog className="w-5 h-5 text-primary" aria-hidden="true" />
               <span>همگام‌سازی لرنیتو</span>
             </h1>
-          )}
-          <p className="text-xs text-slate-500 mt-1">
-            دریافت شلف‌ها و سوال‌ها از لرنیتو و به‌روزرسانی اطلاعات سامانه
-          </p>
-        </div>
+            <p className="text-xs text-slate-500 mt-1">
+              دریافت شلف‌ها و سوال‌ها از لرنیتو و به‌روزرسانی اطلاعات سامانه
+            </p>
+          </div>
+        )}
         <ActionButton
           icon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}
           loading={triggering}

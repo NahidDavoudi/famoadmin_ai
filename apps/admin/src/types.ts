@@ -3,7 +3,6 @@ export type NavGroupId =
   | 'people'
   | 'courses-tuition'
   | 'exams'
-  | 'daily-ops'
   | 'site-content'
   | 'monitoring';
 
@@ -16,10 +15,6 @@ export type PageId =
   | 'courses'
   | 'tuition'
   | 'exams'
-  | 'exam_entry'
-  | 'files'
-  | 'appointments'
-  | 'session_templates'
   | 'admissions'
   | 'testimonials'
   | 'blog'

@@ -63,9 +63,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
 
   return (
     <div id="page-reports" className="space-y-5">
-      {hasOuterGroupHeader ? (
-        <h2 className="text-lg sm:text-xl font-bold text-primary">تحلیل گزارش‌ها</h2>
-      ) : (
+      {!hasOuterGroupHeader && (
         <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
           <h1 className="text-xl md:text-2xl font-bold text-primary">تحلیل گزارش‌ها</h1>
         </div>

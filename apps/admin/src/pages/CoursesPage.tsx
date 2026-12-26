@@ -19,7 +19,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import API from '../lib/api';
-import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, PageTabs, RowActions, toPersianDigits, useHasOuterTabGroup, type Column, type PageTabItem, type RowActionItem } from '@famo/ui';
+import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, toPersianDigits, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
 import { validateCourseForm, type FieldErrors } from '../lib/form-validation';
 import {
   SUBSCRIPTION_STATUS_OPTIONS,
@@ -807,15 +807,15 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
   };
 
   const hasOuterGroupHeader = useHasOuterTabGroup();
-  const coursesSubTabs: PageTabItem<'courses' | 'subscriptions'>[] = useMemo(
+  const coursesViewOptions = useMemo(
     () => [
       {
-        id: 'courses',
+        id: 'courses' as const,
         label: `دوره‌ها (${toPersianDigits(courses.length)})`,
         icon: BookOpen,
       },
       {
-        id: 'subscriptions',
+        id: 'subscriptions' as const,
         label: `اشتراک‌ها (${toPersianDigits(subTotalRecords || subscriptions.length)})`,
         icon: Users,
       },
@@ -825,23 +825,45 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
 
   return (
     <div id="page-courses" className="space-y-5">
-      {/* Header & Primary Action */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      {!hasOuterGroupHeader && (
         <div>
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <BookOpen className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>دوره‌ها و اشتراک‌ها</span>
-            </h2>
-          ) : (
-            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-              <BookOpen className="w-6 h-6 shrink-0" aria-hidden="true" />
-              <span>مدیریت دوره‌ها و اشتراک‌ها</span>
-            </h1>
-          )}
+          <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+            <BookOpen className="w-6 h-6 shrink-0" aria-hidden="true" />
+            <span>مدیریت دوره‌ها و اشتراک‌ها</span>
+          </h1>
           <p className="text-xs text-slate-500 mt-1">
             تعریف دوره‌های آموزشی، ثبت‌نام دانش‌آموزان و مدیریت وضعیت اشتراک‌ها
           </p>
+        </div>
+      )}
+
+      {/* Single-row Toolbar: Segmented View Switch + Primary CTA */}
+      <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+        <div
+          role="group"
+          aria-label="نمای بخش دوره‌ها و اشتراک‌ها"
+          className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/80 self-start max-w-full overflow-x-auto"
+        >
+          {coursesViewOptions.map((opt) => {
+            const Icon = opt.icon;
+            const isActive = activeTab === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveTab(opt.id)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${
+                  isActive
+                    ? 'bg-white text-primary shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
@@ -868,18 +890,8 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
         </div>
       </div>
 
-      {/* Connected Browser-style Sub-Tabs */}
-      <PageTabs<'courses' | 'subscriptions'>
-        tabs={coursesSubTabs}
-        active={activeTab}
-        onChange={setActiveTab}
-        ariaLabel="بخش‌های مدیریت دوره‌ها و اشتراک‌ها"
-        idPrefix="courses-subtab"
-        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
-      >
-
       {/* ========================================================================
-          TAB 1: COURSES CATALOG
+          VIEW 1: COURSES CATALOG
          ======================================================================== */}
       {activeTab === 'courses' && (
         <>
@@ -1176,7 +1188,6 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
           )}
         </div>
       )}
-      </PageTabs>
 
       {/* ========================================================================
           ADD / EDIT COURSE MODAL

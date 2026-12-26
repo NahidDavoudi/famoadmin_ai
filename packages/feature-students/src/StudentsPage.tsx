@@ -750,24 +750,24 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
 
   return (
     <div id="page-students" className="space-y-5">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        {hasOuterGroupHeader ? (
-          <h2 className="text-lg sm:text-xl font-bold text-primary">دانش‌آموزان</h2>
-        ) : (
-          <h1 className="text-2xl font-bold text-primary">دانش‌آموزان</h1>
-        )}
-        {allowCreateEdit && (
-          <ActionButton
-            type="button"
-            onClick={openAddModal}
-            icon={<Plus className="w-4 h-4" aria-hidden="true" />}
-            aria-label="افزودن دانش‌آموز"
-            className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
-          >
-            <span>افزودن دانش‌آموز</span>
-          </ActionButton>
-        )}
-      </div>
+      {(allowCreateEdit || !hasOuterGroupHeader) && (
+        <div className={`flex flex-col sm:flex-row ${hasOuterGroupHeader ? 'justify-end' : 'justify-between'} items-start sm:items-center gap-3`}>
+          {!hasOuterGroupHeader && (
+            <h1 className="text-2xl font-bold text-primary">دانش‌آموزان</h1>
+          )}
+          {allowCreateEdit && (
+            <ActionButton
+              type="button"
+              onClick={openAddModal}
+              icon={<Plus className="w-4 h-4" aria-hidden="true" />}
+              aria-label="افزودن دانش‌آموز"
+              className="w-full sm:w-auto px-4 py-2.5 whitespace-nowrap"
+            >
+              <span>افزودن دانش‌آموز</span>
+            </ActionButton>
+          )}
+        </div>
+      )}
 
       {/* Filter Bar */}
       <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">

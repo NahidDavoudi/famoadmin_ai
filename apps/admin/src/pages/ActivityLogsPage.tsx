@@ -297,23 +297,18 @@ export const ActivityLogsPage: React.FC<ActivityLogsPageProps> = ({ showToast })
   return (
     <div id="page-activity-logs" className="space-y-5">
       {/* Header */}
-      <div className={hasOuterGroupHeader ? 'flex flex-wrap items-center justify-between gap-3' : 'bg-white border border-slate-200 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3'}>
-        <div>
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <History className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>گزارش فعالیت‌های سامانه</span>
-            </h2>
-          ) : (
+      <div className={hasOuterGroupHeader ? 'flex flex-wrap items-center justify-end gap-3' : 'bg-white border border-slate-200 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3'}>
+        {!hasOuterGroupHeader && (
+          <div>
             <h1 className="text-xl md:text-2xl font-bold text-primary flex items-center gap-2">
               <History className="w-6 h-6 shrink-0" aria-hidden="true" />
               <span>گزارش فعالیت‌های سامانه</span>
             </h1>
-          )}
-          <p className="text-xs text-slate-500 mt-1">
-            مشاهده عملیات تغییر وضعیت، ورود، جلسات رفع اشکال، آزمون‌ها و نوبت‌دهی به تفکیک نقش، بخش و کاربر
-          </p>
-        </div>
+            <p className="text-xs text-slate-500 mt-1">
+              مشاهده عملیات تغییر وضعیت، ورود، جلسات رفع اشکال، آزمون‌ها و نوبت‌دهی به تفکیک نقش، بخش و کاربر
+            </p>
+          </div>
+        )}
 
         <ActionButton
           type="button"

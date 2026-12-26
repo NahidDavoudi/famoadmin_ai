@@ -470,13 +470,8 @@ export const InstructorsPage: React.FC<InstructorsPageProps> = ({
 
   return (
     <div id="page-instructors" className="space-y-5">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        {hasOuterGroupHeader ? (
-          <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-            <School className="w-5 h-5" aria-hidden="true" />
-            <span>اساتید و مشاوران</span>
-          </h2>
-        ) : (
+      <div className={`flex flex-col sm:flex-row ${hasOuterGroupHeader ? 'justify-end' : 'justify-between'} items-start sm:items-center gap-3`}>
+        {!hasOuterGroupHeader && (
           <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <School className="w-6 h-6" aria-hidden="true" />
             <span>اساتید و مشاوران</span>

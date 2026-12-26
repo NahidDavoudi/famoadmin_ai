@@ -41,7 +41,7 @@ import type {
   TuitionTermStatus,
   UserRole,
 } from '@famo/feature-core';
-import { DataTable, PageTabs, RowActions, useHasOuterTabGroup, type Column, type PageTabItem, type RowActionItem, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
+import { DataTable, RowActions, useHasOuterTabGroup, type Column, type RowActionItem, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
 import { TuitionSettlementBadge } from './components/TuitionBadges';
 import { TuitionRecordPaymentModal } from './components/TuitionRecordPaymentModal';
 import { TuitionTermDetailsModal } from './components/TuitionTermDetailsModal';
@@ -531,72 +531,108 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
     },
   ];
 
-  const tuitionSubTabs: PageTabItem<TuitionSubTab>[] = [
-    { id: 'terms', label: 'ترم‌های شهریه', icon: Wallet },
-    ...(canSeeSuggestions
-      ? [{ id: 'suggestions' as const, label: 'تخصیص ترم جدید', icon: PlusCircle }]
-      : []),
-    ...(canSeeAuditLog ? [{ id: 'audit' as const, label: 'لاگ ممیزی', icon: History }] : []),
-  ];
-
   return (
     <div id="page-tuition" className="space-y-5">
-      {/* Header & Export Actions */}
+      {/* Header & Single-row Action Toolbar (no nested tabs) */}
       <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          {hasOuterGroupHeader ? (
-            <h2 className="text-lg sm:text-xl font-bold text-primary flex items-center gap-2">
-              <Wallet className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>مدیریت شهریه و پرداخت‌ها</span>
-            </h2>
-          ) : (
+        <div className="min-w-0">
+          {!hasOuterGroupHeader ? (
             <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
               <Wallet className="w-6 h-6 shrink-0" aria-hidden="true" />
-              <span>مدیریت شهریه و پرداخت‌ها</span>
+              <span>
+                {subTab === 'suggestions'
+                  ? 'تخصیص ترم جدید'
+                  : subTab === 'audit'
+                    ? 'لاگ ممیزی شهریه'
+                    : 'مدیریت ترم‌های شهریه'}
+              </span>
             </h1>
+          ) : subTab === 'terms' ? (
+            <span className="text-sm font-semibold text-slate-600">ترم‌های شهریه</span>
+          ) : (
+            <h2 className="text-base sm:text-lg font-bold text-primary flex items-center gap-2">
+              {subTab === 'suggestions' ? (
+                <>
+                  <PlusCircle className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>تخصیص ترم جدید</span>
+                </>
+              ) : (
+                <>
+                  <History className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <span>لاگ ممیزی</span>
+                </>
+              )}
+            </h2>
           )}
         </div>
 
-        {subTab === 'terms' && (
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
+          {subTab === 'terms' ? (
+            <>
+              <ActionButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={exportingFormat === 'xlsx'}
+                disabled={exportingFormat !== null}
+                onClick={() => handleExport('xlsx')}
+                icon={<Download className="w-4 h-4" />}
+                className="whitespace-nowrap"
+              >
+                خروجی اکسل
+              </ActionButton>
+              <ActionButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={exportingFormat === 'csv'}
+                disabled={exportingFormat !== null}
+                onClick={() => handleExport('csv')}
+                icon={<Download className="w-4 h-4" />}
+                className="whitespace-nowrap"
+              >
+                CSV
+              </ActionButton>
+              {canSeeAuditLog && (
+                <ActionButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleSelectSubTab('audit')}
+                  icon={<History className="w-4 h-4" />}
+                  className="whitespace-nowrap"
+                >
+                  لاگ ممیزی
+                </ActionButton>
+              )}
+              {canSeeSuggestions && (
+                <ActionButton
+                  type="button"
+                  size="sm"
+                  onClick={() => handleSelectSubTab('suggestions')}
+                  icon={<PlusCircle className="w-4 h-4" />}
+                  className="whitespace-nowrap"
+                >
+                  تخصیص ترم جدید
+                </ActionButton>
+              )}
+            </>
+          ) : (
             <ActionButton
               type="button"
               variant="secondary"
               size="sm"
-              loading={exportingFormat === 'xlsx'}
-              disabled={exportingFormat !== null}
-              onClick={() => handleExport('xlsx')}
-              icon={<Download className="w-4 h-4" />}
+              onClick={() => handleSelectSubTab('terms')}
+              icon={<ChevronRight className="w-4 h-4" />}
               className="whitespace-nowrap"
             >
-              خروجی اکسل
+              بازگشت به ترم‌های شهریه
             </ActionButton>
-            <ActionButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={exportingFormat === 'csv'}
-              disabled={exportingFormat !== null}
-              onClick={() => handleExport('csv')}
-              icon={<Download className="w-4 h-4" />}
-              className="whitespace-nowrap"
-            >
-              CSV
-            </ActionButton>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      <PageTabs<TuitionSubTab>
-        tabs={tuitionSubTabs}
-        active={subTab}
-        onChange={handleSelectSubTab}
-        ariaLabel="بخش‌های مدیریت شهریه"
-        idPrefix="tuition-subtab"
-        variant={hasOuterGroupHeader ? 'sub' : 'primary'}
-      >
-
-      {/* Sub-tab 1: Terms Management */}
+      {/* View 1: Terms Management */}
       {subTab === 'terms' && (
         <div className="space-y-4">
           {/* Summary KPI Cards (from GET /tuition/summary across all matching terms) */}
@@ -903,9 +939,8 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
         />
       )}
 
-      {/* Sub-tab 3: Admin-only Audit Log */}
+      {/* View 3: Admin-only Audit Log */}
       {subTab === 'audit' && canSeeAuditLog && <TuitionAuditLogTab showToast={showToast} />}
-      </PageTabs>
 
       {/* Modals */}
       <TuitionRecordPaymentModal
