@@ -681,7 +681,7 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
           {!hasOuterGroupHeader && (
             <h1 className="text-lg font-bold text-primary flex items-center gap-2">
               <Printer className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span>شلف‌ها و چاپ آزمون</span>
+              <span>اتوماسیون لرنیتو</span>
             </h1>
           )}
           {accounts.length > 1 && (

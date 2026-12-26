@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   Keyboard,
   LogIn,
+  Printer,
   Search,
   Users,
 } from 'lucide-react';
@@ -43,19 +44,21 @@ import { managerFeatureApiAdapter } from './lib/feature-api-adapter';
 import { TodaySessionPage } from './pages/TodaySessionPage';
 import { ExamTodayBoard } from './components/ExamTodayBoard';
 
-export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'students';
+export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'shelves' | 'students';
 export type ManagerAppointmentTabId = 'appointments' | 'session_templates';
-export type ManagerExamTabId = 'exams' | 'exam_entry' | 'shelves' | 'files';
+export type ManagerExamTabId = 'exams' | 'exam_entry' | 'files';
 export type ManagerSectionId =
   | 'today'
   | ManagerAppointmentTabId
   | ManagerExamTabId
+  | 'shelves'
   | 'students';
 
 export const MANAGER_NAV_ITEMS: readonly SidebarNavItem<ManagerGroupId>[] = [
   { id: 'today', label: 'جلسه‌ی امروز', icon: CalendarCheck },
   { id: 'appointments', label: 'عملیات روزانه', icon: Clock },
   { id: 'exams', label: 'آزمون‌ها', icon: FileSpreadsheet },
+  { id: 'shelves', label: 'اتوماسیون لرنیتو', icon: Printer },
   { id: 'students', label: 'دانش‌آموزان', icon: Users },
 ];
 
@@ -74,7 +77,6 @@ export const MANAGER_APPOINTMENT_TABS: readonly PageTabItem<ManagerAppointmentTa
 export const MANAGER_EXAM_TABS: readonly PageTabItem<ManagerExamTabId>[] = [
   { id: 'exams', label: 'نتایج آزمون' },
   { id: 'exam_entry', label: 'ثبت نتایج' },
-  { id: 'shelves', label: 'شلف‌ها و چاپ' },
   { id: 'files', label: 'فایل‌ها' },
 ];
 
@@ -88,6 +90,7 @@ const VALID_MANAGER_GROUPS: ReadonlySet<string> = new Set<ManagerGroupId>([
   'today',
   'appointments',
   'exams',
+  'shelves',
   'students',
 ]);
 
@@ -103,9 +106,11 @@ export function resolveManagerRouteFromSearch(search: string): ManagerResolvedRo
   if (rawTab === 'session_templates') {
     group = 'appointments';
     appointmentTab = 'session_templates';
-  } else if (rawTab === 'exam_entry' || rawTab === 'shelves' || rawTab === 'files') {
+  } else if (rawTab === 'exam_entry' || rawTab === 'files') {
     group = 'exams';
     examTab = rawTab;
+  } else if (rawTab === 'exams' && rawSection === 'shelves') {
+    group = 'shelves';
   } else if (VALID_MANAGER_GROUPS.has(rawTab)) {
     group = rawTab as ManagerGroupId;
   }
@@ -115,10 +120,7 @@ export function resolveManagerRouteFromSearch(search: string): ManagerResolvedRo
   }
   if (
     group === 'exams' &&
-    (rawSection === 'exams' ||
-      rawSection === 'exam_entry' ||
-      rawSection === 'shelves' ||
-      rawSection === 'files')
+    (rawSection === 'exams' || rawSection === 'exam_entry' || rawSection === 'files')
   ) {
     examTab = rawSection;
   }
@@ -495,8 +497,8 @@ export default function App() {
 
   const displayName = user?.full_name || user?.username || 'مدیر داخلی';
   const contentMaxWidthClass =
-    (effectiveRole !== 'supporter' && activeGroup === 'today') ||
-    (activeGroup === 'exams' && (activeExamTab === 'exam_entry' || activeExamTab === 'shelves'))
+    (effectiveRole !== 'supporter' && (activeGroup === 'today' || activeGroup === 'shelves')) ||
+    (activeGroup === 'exams' && activeExamTab === 'exam_entry')
       ? 'max-w-[1440px]'
       : 'max-w-7xl';
   const visibleGroup: ManagerGroupId =
@@ -662,7 +664,7 @@ export default function App() {
                     <span>آزمون‌ها</span>
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                    نتایج آزمون‌ها، ثبت نمره، چاپ و تخصیص شلف‌ها و مدیریت فایل‌ها
+                    نتایج آزمون‌ها، ثبت نمره و مدیریت فایل‌های کارنامه
                   </p>
                 </header>
               )}
@@ -681,9 +683,6 @@ export default function App() {
                     />
                   )}
                   {visibleExamTab === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
-                  {visibleExamTab === 'shelves' && effectiveRole !== 'supporter' && (
-                    <ShelfPrintPage showToast={showToast} userRole={effectiveRole} />
-                  )}
                   {visibleExamTab === 'files' && (
                     <FilesPage showToast={showToast} userRole={effectiveRole} />
                   )}
@@ -692,6 +691,10 @@ export default function App() {
             </>
           );
         })()}
+
+        {visibleGroup === 'shelves' && effectiveRole !== 'supporter' && (
+          <ShelfPrintPage showToast={showToast} userRole={effectiveRole} />
+        )}
 
         {visibleGroup === 'students' && effectiveRole !== 'supporter' && (
           <StudentsPage
