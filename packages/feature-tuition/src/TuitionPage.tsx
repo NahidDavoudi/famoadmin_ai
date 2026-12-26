@@ -41,7 +41,7 @@ import type {
   TuitionTermStatus,
   UserRole,
 } from '@famo/feature-core';
-import { DataTable, RowActions, useHasOuterTabGroup, type Column, type RowActionItem, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
+import { DataTable, FilterBar, RowActions, useHasOuterTabGroup, type ActiveFilterChip, type Column, type RowActionItem, ActionButton, getFieldClass, JalaliDatePicker } from '@famo/ui';
 import { TuitionSettlementBadge } from './components/TuitionBadges';
 import { TuitionRecordPaymentModal } from './components/TuitionRecordPaymentModal';
 import { TuitionTermDetailsModal } from './components/TuitionTermDetailsModal';
@@ -671,165 +671,180 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
             </div>
           </div>
 
-          {/* Filters Card */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 items-end">
-              <div>
-                <label
-                  htmlFor="tuitionSearchInput"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  جستجو (نام دانش‌آموز، تلفن یا دوره):
-                </label>
-                <div className="relative">
-                  <input
-                    id="tuitionSearchInput"
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') loadTerms(1);
-                    }}
-                    placeholder="جستجو..."
-                    className={getFieldClass(false, 'py-2 text-xs pl-8')}
-                  />
-                  <Search
-                    className="w-4 h-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="tuitionSettlementFilter"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  وضعیت تسویه:
-                </label>
-                <select
-                  id="tuitionSettlementFilter"
-                  value={settlement}
-                  onChange={(e) => {
-                    const val = e.target.value as TuitionSettlement | '';
-                    setSettlement(val);
-                    loadTerms(1, { settlement: val });
-                  }}
-                  className={getFieldClass(false, 'py-2 text-xs')}
-                >
-                  <option value="">همه وضعیت‌ها</option>
-                  {(['unpaid', 'partial', 'paid', 'exempt'] as TuitionSettlement[]).map((s) => (
-                    <option key={s} value={s}>
-                      {TUITION_SETTLEMENT_LABELS[s]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="tuitionStatusFilter"
-                  className="block text-xs font-bold text-slate-700 mb-1.5"
-                >
-                  وضعیت ترم:
-                </label>
-                <select
-                  id="tuitionStatusFilter"
-                  value={statusFilter}
-                  onChange={(e) => {
-                    const val = e.target.value as TuitionTermStatus | '';
-                    setStatusFilter(val);
-                    loadTerms(1, { status: val });
-                  }}
-                  className={getFieldClass(false, 'py-2 text-xs')}
-                >
-                  <option value="">همه</option>
-                  {(['open', 'closed', 'cancelled'] as TuitionTermStatus[]).map((st) => (
-                    <option key={st} value={st}>
-                      {TUITION_TERM_STATUS_LABELS[st]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center pb-2">
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-red-700 cursor-pointer select-none bg-red-50/70 border border-red-200 rounded-xl px-3 py-2 w-full">
-                  <input
-                    type="checkbox"
-                    checked={overdueOnly}
-                    onChange={(e) => {
-                      const next = e.target.checked;
-                      setOverdueOnly(next);
-                      loadTerms(1, { overdue: next });
-                    }}
-                    className="rounded border-red-300 text-red-600 focus:ring-red-500"
-                  />
-                  <span>فقط ترم‌های معوق</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  سررسید از تاریخ (شمسی):
-                </label>
-                <JalaliDatePicker
-                  value={dueFrom}
-                  clearable
-                  placeholder="همه"
-                  onChange={(iso) => {
-                    setDueFrom(iso);
-                    loadTerms(1, { due_from: iso });
-                  }}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  سررسید تا تاریخ (شمسی):
-                </label>
-                <JalaliDatePicker
-                  value={dueTo}
-                  clearable
-                  placeholder="همه"
-                  onChange={(iso) => {
-                    setDueTo(iso);
-                    loadTerms(1, { due_to: iso });
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <div className="text-xs text-slate-500 tabular-nums">
-                مجموع ترم‌های یافت‌شده:{' '}
-                <strong className="text-slate-700">{toPersianDigits(totalRecords)}</strong> ترم
-              </div>
-              <div className="flex items-center gap-2">
-                {hasActiveFilters && (
-                  <ActionButton
+          {/* Unified Filter Bar (Search + Filter Modal) */}
+          {(() => {
+            const activeChips: ActiveFilterChip[] = [];
+            if (settlement) {
+              activeChips.push({
+                key: 'settlement',
+                label: `تسویه: ${TUITION_SETTLEMENT_LABELS[settlement]}`,
+                onRemove: () => {
+                  setSettlement('');
+                  loadTerms(1, { settlement: '' });
+                },
+              });
+            }
+            if (statusFilter) {
+              activeChips.push({
+                key: 'status',
+                label: `ترم: ${TUITION_TERM_STATUS_LABELS[statusFilter]}`,
+                onRemove: () => {
+                  setStatusFilter('');
+                  loadTerms(1, { status: '' });
+                },
+              });
+            }
+            if (overdueOnly) {
+              activeChips.push({
+                key: 'overdue',
+                label: 'فقط ترم‌های معوق',
+                onRemove: () => {
+                  setOverdueOnly(false);
+                  loadTerms(1, { overdue: false });
+                },
+              });
+            }
+            if (dueFrom) {
+              activeChips.push({
+                key: 'dueFrom',
+                label: `سررسید از: ${toPersianDigits(formatGregorianToJalali(dueFrom))}`,
+                onRemove: () => {
+                  setDueFrom('');
+                  loadTerms(1, { due_from: '' });
+                },
+              });
+            }
+            if (dueTo) {
+              activeChips.push({
+                key: 'dueTo',
+                label: `سررسید تا: ${toPersianDigits(formatGregorianToJalali(dueTo))}`,
+                onRemove: () => {
+                  setDueTo('');
+                  loadTerms(1, { due_to: '' });
+                },
+              });
+            }
+            return (
+              <FilterBar
+                searchValue={search}
+                onSearchChange={setSearch}
+                onSearchSubmit={() => loadTerms(1)}
+                searchPlaceholder="جستجو نام دانش‌آموز، تلفن یا دوره..."
+                searchAriaLabel="جستجو در ترم‌های شهریه"
+                searchInputId="tuitionSearchInput"
+                activeCount={activeChips.length}
+                modalTitle="فیلترهای ترم‌های شهریه"
+                modalSubtitle={`مجموع ترم‌های یافت‌شده: ${toPersianDigits(totalRecords)} ترم`}
+                filterButtonAriaLabel="باز کردن فیلترهای شهریه"
+                onApply={() => loadTerms(1)}
+                onReset={handleResetFilters}
+                loading={loading}
+                activeChips={activeChips}
+                endSlot={
+                  <button
                     type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={handleResetFilters}
-                    icon={<X className="w-3.5 h-3.5" />}
+                    onClick={() => loadTerms(1)}
+                    disabled={loading}
+                    title="به‌روزرسانی"
+                    aria-label="به‌روزرسانی ترم‌های شهریه"
+                    className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    پاک کردن فیلترها
-                  </ActionButton>
-                )}
-                <ActionButton
-                  type="button"
-                  size="sm"
-                  loading={loading}
-                  loadingText="در حال جستجو..."
-                  onClick={() => loadTerms(1)}
-                  icon={<RefreshCw className="w-3.5 h-3.5" />}
-                >
-                  اعمال فیلتر و بروزرسانی
-                </ActionButton>
-              </div>
-            </div>
-          </div>
+                    <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  </button>
+                }
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label htmlFor="tuitionSettlementFilter" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      وضعیت تسویه
+                    </label>
+                    <select
+                      id="tuitionSettlementFilter"
+                      value={settlement}
+                      onChange={(e) => {
+                        const val = e.target.value as TuitionSettlement | '';
+                        setSettlement(val);
+                        loadTerms(1, { settlement: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه وضعیت‌ها</option>
+                      {(['unpaid', 'partial', 'paid', 'exempt'] as TuitionSettlement[]).map((s) => (
+                        <option key={s} value={s}>
+                          {TUITION_SETTLEMENT_LABELS[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="tuitionStatusFilter" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      وضعیت ترم
+                    </label>
+                    <select
+                      id="tuitionStatusFilter"
+                      value={statusFilter}
+                      onChange={(e) => {
+                        const val = e.target.value as TuitionTermStatus | '';
+                        setStatusFilter(val);
+                        loadTerms(1, { status: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه</option>
+                      {(['open', 'closed', 'cancelled'] as TuitionTermStatus[]).map((st) => (
+                        <option key={st} value={st}>
+                          {TUITION_TERM_STATUS_LABELS[st]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      سررسید از تاریخ (شمسی)
+                    </label>
+                    <JalaliDatePicker
+                      value={dueFrom}
+                      clearable
+                      placeholder="همه"
+                      onChange={(iso) => {
+                        setDueFrom(iso);
+                        loadTerms(1, { due_from: iso });
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      سررسید تا تاریخ (شمسی)
+                    </label>
+                    <JalaliDatePicker
+                      value={dueTo}
+                      clearable
+                      placeholder="همه"
+                      onChange={(iso) => {
+                        setDueTo(iso);
+                        loadTerms(1, { due_to: iso });
+                      }}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-red-700 cursor-pointer select-none bg-red-50/70 border border-red-200 rounded-xl px-3.5 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={overdueOnly}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setOverdueOnly(next);
+                          loadTerms(1, { overdue: next });
+                        }}
+                        className="rounded border-red-300 text-red-600 focus:ring-red-500"
+                      />
+                      <span>فقط ترم‌های معوق</span>
+                    </label>
+                  </div>
+                </div>
+              </FilterBar>
+            );
+          })()}
 
           {/* Terms DataTable */}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs">

@@ -23,9 +23,11 @@ import {
   Badge,
   ConfirmModal,
   DataTable,
+  FilterBar,
   RowActions,
   toPersianDigits,
   useHasOuterTabGroup,
+  type ActiveFilterChip,
   type Column,
   type RowActionItem,
 } from '@famo/ui';
@@ -829,36 +831,47 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
 
       {activeSubTab === 'classrooms' ? (
         <section className="space-y-4">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
-            <div className="relative flex-1">
-              <Search
-                className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <input
-                type="text"
-                value={classroomSearch}
-                onChange={(e) => setClassroomSearch(e.target.value)}
-                placeholder="جست‌وجوی نام کلاس، رشته یا مدرس پیش‌فرض..."
-                className="w-full rounded-xl border-2 border-slate-200 py-2 pr-9 pl-3 text-xs sm:text-sm focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-2">
+          <FilterBar
+            searchValue={classroomSearch}
+            onSearchChange={setClassroomSearch}
+            searchPlaceholder="جست‌وجوی نام کلاس، رشته یا مدرس پیش‌فرض..."
+            searchAriaLabel="جستجو در کلاس‌های رفع اشکال"
+            activeCount={classroomStatusFilter !== 'all' ? 1 : 0}
+            modalTitle="فیلترهای کلاس‌های رفع اشکال"
+            modalSize="sm"
+            filterButtonAriaLabel="باز کردن فیلترهای کلاس‌ها"
+            onReset={() => setClassroomStatusFilter('all')}
+            activeChips={
+              classroomStatusFilter !== 'all'
+                ? ([
+                    {
+                      key: 'status',
+                      label:
+                        classroomStatusFilter === 'active'
+                          ? 'وضعیت: فقط فعال'
+                          : 'وضعیت: فقط غیرفعال',
+                      onRemove: () => setClassroomStatusFilter('all'),
+                    },
+                  ] satisfies ActiveFilterChip[])
+                : []
+            }
+          >
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">وضعیت کلاس</label>
               <select
                 aria-label="فیلتر وضعیت کلاس"
                 value={classroomStatusFilter}
                 onChange={(e) =>
                   setClassroomStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
                 }
-                className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 focus:border-primary focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-primary focus:outline-none"
               >
                 <option value="all">همه وضعیت‌ها</option>
                 <option value="active">فقط فعال</option>
                 <option value="inactive">فقط غیرفعال</option>
               </select>
             </div>
-          </div>
+          </FilterBar>
 
           <DataTable
             columns={classroomColumns}

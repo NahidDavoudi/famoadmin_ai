@@ -47,7 +47,7 @@ import type {
   ToastType,
   UserRole,
 } from '@famo/feature-core';
-import { Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, Badge, RowActions, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
+import { Modal, ConfirmModal, ActionButton, FieldError, FilterBar, getFieldClass, DataTable, Badge, RowActions, useHasOuterTabGroup, type ActiveFilterChip, type Column, type RowActionItem } from '@famo/ui';
 import { StudentSubscriptionsModal } from './components/StudentSubscriptionsModal';
 import { StudentAssignmentModal } from './components/StudentAssignmentModal';
 import { StudentTuitionStatementModal } from '@famo/feature-tuition';
@@ -769,106 +769,153 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
         </div>
       )}
 
-      {/* Filter Bar */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3">
-          <input
-            ref={activeSearchRef}
-            id="filterSearch"
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleFilterClick();
-            }}
-            placeholder="جستجو نام، موبایل یا کد ملی..."
-            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
-          />
-          <select
-            id="filterField"
-            aria-label="فیلتر رشته"
-            value={fieldFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setFieldFilter(val);
-              fetchStudents(1, { field: val });
-            }}
-            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+      {/* Filter Bar (Search + Filter Modal) */}
+      {(() => {
+        const activeChips: ActiveFilterChip[] = [];
+        if (fieldFilter) {
+          activeChips.push({
+            key: 'field',
+            label: `رشته: ${fieldFilter}`,
+            onRemove: () => {
+              setFieldFilter('');
+              fetchStudents(1, { field: '' });
+            },
+          });
+        }
+        if (gradeFilter) {
+          activeChips.push({
+            key: 'grade',
+            label: `پایه: ${toPersianDigits(gradeFilter)}`,
+            onRemove: () => {
+              setGradeFilter('');
+              fetchStudents(1, { grade: '' });
+            },
+          });
+        }
+        if (statusFilter) {
+          activeChips.push({
+            key: 'status',
+            label: statusFilter === 'active' ? 'وضعیت: فعال' : 'وضعیت: غیرفعال',
+            onRemove: () => {
+              setStatusFilter('');
+              fetchStudents(1, { status: '' });
+            },
+          });
+        }
+        if (allowViewParents && parentContactFilter) {
+          activeChips.push({
+            key: 'parent',
+            label:
+              parentContactFilter === 'missing'
+                ? 'بدون اطلاعات والدین'
+                : 'دارای اطلاعات والدین',
+            onRemove: () => setParentContactFilter(''),
+          });
+        }
+        return (
+          <FilterBar
+            searchValue={search}
+            onSearchChange={setSearch}
+            onSearchSubmit={handleFilterClick}
+            searchPlaceholder="جستجو نام، موبایل یا کد ملی..."
+            searchAriaLabel="جستجو دانش‌آموزان"
+            searchInputId="filterSearch"
+            searchInputRef={activeSearchRef}
+            activeCount={activeChips.length}
+            modalTitle="فیلترهای دانش‌آموزان"
+            filterButtonAriaLabel="باز کردن فیلترهای دانش‌آموزان"
+            onApply={handleFilterClick}
+            onReset={handleClearFilters}
+            loading={filtering || clearing}
+            activeChips={activeChips}
           >
-            <option value="">همه رشته‌ها</option>
-            {FIELDS.map((f) => (
-              <option key={f} value={f}>
-                {f}
-              </option>
-            ))}
-          </select>
-          <input
-            id="filterGrade"
-            type="number"
-            min={7}
-            max={12}
-            value={gradeFilter}
-            onChange={(e) => {
-              const val = e.target.value;
-              setGradeFilter(val);
-              fetchStudents(1, { grade: val });
-            }}
-            placeholder="پایه (۷ تا ۱۲)..."
-            className="px-4 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
-          />
-          <select
-            id="filterStatus"
-            aria-label="فیلتر وضعیت"
-            value={statusFilter}
-            onChange={(e) => {
-              const val = e.target.value as '' | 'active' | 'inactive';
-              setStatusFilter(val);
-              fetchStudents(1, { status: val });
-            }}
-            className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-          >
-            <option value="">همه وضعیت‌ها</option>
-            <option value="active">فعال</option>
-            <option value="inactive">غیرفعال</option>
-          </select>
-          {allowViewParents && (
-            <select
-              id="filterParentContact"
-              aria-label="فیلتر وضعیت اطلاعات والدین"
-              value={parentContactFilter}
-              onChange={(e) =>
-                setParentContactFilter(e.target.value as '' | 'missing' | 'has')
-              }
-              className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-            >
-              <option value="">همه والدین</option>
-              <option value="missing">بدون اطلاعات والدین</option>
-              <option value="has">دارای اطلاعات والدین</option>
-            </select>
-          )}
-          <ActionButton
-            type="button"
-            loading={filtering}
-            loadingText="جستجو..."
-            onClick={handleFilterClick}
-            icon={<Search className="w-4 h-4" aria-hidden="true" />}
-            className="px-4 py-2.5"
-          >
-            <span>فیلتر</span>
-          </ActionButton>
-          <ActionButton
-            type="button"
-            variant="secondary"
-            loading={clearing}
-            loadingText="پاکسازی..."
-            onClick={handleClearFilters}
-            icon={<X className="w-4 h-4" aria-hidden="true" />}
-            className="px-4 py-2.5"
-          >
-            <span>پاک کردن</span>
-          </ActionButton>
-        </div>
-      </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label htmlFor="filterField" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  رشته
+                </label>
+                <select
+                  id="filterField"
+                  aria-label="فیلتر رشته"
+                  value={fieldFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setFieldFilter(val);
+                    fetchStudents(1, { field: val });
+                  }}
+                  className={getFieldClass(false, 'w-full py-2.5 text-sm bg-white')}
+                >
+                  <option value="">همه رشته‌ها</option>
+                  {FIELDS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="filterGrade" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  پایه (۷ تا ۱۲)
+                </label>
+                <input
+                  id="filterGrade"
+                  type="number"
+                  min={7}
+                  max={12}
+                  value={gradeFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setGradeFilter(val);
+                    fetchStudents(1, { grade: val });
+                  }}
+                  placeholder="مثلاً ۱۲"
+                  className={getFieldClass(false, 'w-full py-2.5 text-sm bg-white')}
+                />
+              </div>
+              <div>
+                <label htmlFor="filterStatus" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  وضعیت
+                </label>
+                <select
+                  id="filterStatus"
+                  aria-label="فیلتر وضعیت"
+                  value={statusFilter}
+                  onChange={(e) => {
+                    const val = e.target.value as '' | 'active' | 'inactive';
+                    setStatusFilter(val);
+                    fetchStudents(1, { status: val });
+                  }}
+                  className={getFieldClass(false, 'w-full py-2.5 text-sm bg-white')}
+                >
+                  <option value="">همه وضعیت‌ها</option>
+                  <option value="active">فعال</option>
+                  <option value="inactive">غیرفعال</option>
+                </select>
+              </div>
+              {allowViewParents && (
+                <div>
+                  <label htmlFor="filterParentContact" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    اطلاعات والدین
+                  </label>
+                  <select
+                    id="filterParentContact"
+                    aria-label="فیلتر وضعیت اطلاعات والدین"
+                    value={parentContactFilter}
+                    onChange={(e) =>
+                      setParentContactFilter(e.target.value as '' | 'missing' | 'has')
+                    }
+                    className={getFieldClass(false, 'w-full py-2.5 text-sm bg-white')}
+                  >
+                    <option value="">همه والدین</option>
+                    <option value="missing">بدون اطلاعات والدین</option>
+                    <option value="has">دارای اطلاعات والدین</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          </FilterBar>
+        );
+      })()}
 
       {/* Table / Empty / Skeleton */}
       {loading ? (

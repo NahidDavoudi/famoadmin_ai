@@ -19,7 +19,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import API from '../lib/api';
-import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, toPersianDigits, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
+import { JalaliDatePicker, Modal, ConfirmModal, ActionButton, FieldError, FilterBar, getFieldClass, DataTable, RowActions, toPersianDigits, useHasOuterTabGroup, type ActiveFilterChip, type Column, type RowActionItem } from '@famo/ui';
 import { validateCourseForm, type FieldErrors } from '../lib/form-validation';
 import {
   SUBSCRIPTION_STATUS_OPTIONS,
@@ -992,128 +992,130 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
             </div>
           </div>
 
-          {/* Filter Bar */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="relative">
-                <input
-                  type="text"
-                  value={subSearch}
-                  onChange={(e) => setSubSearch(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') loadSubscriptions(1);
-                  }}
-                  placeholder="جستجو دانش‌آموز، موبایل، دوره یا یادداشت..."
-                  className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
-                />
-              </div>
-
-              <div className="lg:hidden flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowSubFilters((prev) => !prev)}
-                  aria-expanded={showSubFilters}
-                  className="min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-4 h-4 text-primary" aria-hidden="true" />
-                  <span>فیلترهای بیشتر</span>
-                  {activeSubAdvancedFilters > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-primary text-white text-[10px] tabular-nums">
-                      {activeSubAdvancedFilters}
-                    </span>
-                  )}
-                </button>
-              </div>
-
-              <div className={`${showSubFilters ? 'contents' : 'hidden lg:contents'}`}>
-                <select
-                  aria-label="فیلتر بر اساس دوره"
-                  value={subCourseFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSubCourseFilter(val);
-                    loadSubscriptions(1, { course_id: val });
-                  }}
-                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-                >
-                  <option value="">همه دوره‌های آموزشی</option>
-                  {courses.map((c) => (
-                    <option key={c.id} value={String(c.id)}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="فیلتر وضعیت اشتراک"
-                  value={subStatusFilter}
-                  onChange={(e) => {
-                    const val = e.target.value as SubscriptionStatus | '';
-                    setSubStatusFilter(val);
-                    loadSubscriptions(1, { status: val });
-                  }}
-                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-                >
-                  <option value="">همه وضعیت‌ها</option>
-                  {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="فیلتر فعال بودن اشتراک"
-                  value={subActiveFilter}
-                  onChange={(e) => {
-                    const val = e.target.value as '' | '1' | '0';
-                    setSubActiveFilter(val);
-                    loadSubscriptions(1, { is_active: val });
-                  }}
-                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-                >
-                  <option value="">وضعیت دسترسی (همه)</option>
-                  <option value="1">فقط فعال (دارای دسترسی)</option>
-                  <option value="0">غیرفعال / معلق</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <ActionButton
-                  type="button"
-                  onClick={() => loadSubscriptions(1)}
-                  loading={loadingSubs}
-                  icon={<Search className="w-4 h-4" />}
-                  className="flex-1 py-2.5 px-3"
-                >
-                  <span>جستجو</span>
-                </ActionButton>
-                {(subSearch || subCourseFilter || subStatusFilter || subActiveFilter) && (
-                  <ActionButton
+          {/* Unified Filter Bar (Search + Filter Modal) */}
+          {(() => {
+            const activeChips: ActiveFilterChip[] = [];
+            if (subCourseFilter) {
+              const found = courses.find((c) => String(c.id) === subCourseFilter);
+              activeChips.push({
+                key: 'course',
+                label: `دوره: ${found?.name || subCourseFilter}`,
+                onRemove: () => {
+                  setSubCourseFilter('');
+                  loadSubscriptions(1, { course_id: '' });
+                },
+              });
+            }
+            if (subStatusFilter) {
+              const found = SUBSCRIPTION_STATUS_OPTIONS.find((o) => o.value === subStatusFilter);
+              activeChips.push({
+                key: 'status',
+                label: `وضعیت: ${found?.label || subStatusFilter}`,
+                onRemove: () => {
+                  setSubStatusFilter('');
+                  loadSubscriptions(1, { status: '' });
+                },
+              });
+            }
+            if (subActiveFilter) {
+              activeChips.push({
+                key: 'active',
+                label: subActiveFilter === '1' ? 'فقط فعال' : 'غیرفعال / معلق',
+                onRemove: () => {
+                  setSubActiveFilter('');
+                  loadSubscriptions(1, { is_active: '' });
+                },
+              });
+            }
+            return (
+              <FilterBar
+                searchValue={subSearch}
+                onSearchChange={setSubSearch}
+                onSearchSubmit={() => loadSubscriptions(1)}
+                searchPlaceholder="جستجو دانش‌آموز، موبایل، دوره یا یادداشت..."
+                searchAriaLabel="جستجو در اشتراک‌ها"
+                activeCount={activeChips.length}
+                modalTitle="فیلترهای اشتراک‌ها"
+                filterButtonAriaLabel="باز کردن فیلترهای اشتراک‌ها"
+                onApply={() => loadSubscriptions(1)}
+                onReset={handleResetSubFilters}
+                loading={loadingSubs}
+                activeChips={activeChips}
+                endSlot={
+                  <button
                     type="button"
-                    variant="secondary"
-                    onClick={handleResetSubFilters}
-                    icon={<X className="w-4 h-4" />}
-                    className="py-2.5 px-3"
-                    title="پاک کردن فیلترها"
-                    aria-label="پاک کردن فیلترها"
+                    onClick={() => loadSubscriptions(subPage)}
+                    disabled={loadingSubs}
+                    title="به‌روزرسانی فهرست"
+                    aria-label="به‌روزرسانی فهرست اشتراک‌ها"
+                    className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <span>پاک‌سازی</span>
-                  </ActionButton>
-                )}
-                <ActionButton
-                  type="button"
-                  variant="secondary"
-                  onClick={() => loadSubscriptions(subPage)}
-                  loading={loadingSubs}
-                  icon={<RefreshCw className="w-4 h-4" aria-hidden="true" />}
-                  className="min-w-11 min-h-11 py-2.5 px-3"
-                  title="به‌روزرسانی فهرست"
-                  aria-label="به‌روزرسانی فهرست اشتراک‌ها"
-                />
-              </div>
-            </div>
-          </div>
+                    <RefreshCw className={`w-4 h-4 ${loadingSubs ? 'animate-spin' : ''}`} aria-hidden="true" />
+                  </button>
+                }
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">دوره آموزشی</label>
+                    <select
+                      aria-label="فیلتر بر اساس دوره"
+                      value={subCourseFilter}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSubCourseFilter(val);
+                        loadSubscriptions(1, { course_id: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه دوره‌های آموزشی</option>
+                      {courses.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">وضعیت اشتراک</label>
+                    <select
+                      aria-label="فیلتر وضعیت اشتراک"
+                      value={subStatusFilter}
+                      onChange={(e) => {
+                        const val = e.target.value as SubscriptionStatus | '';
+                        setSubStatusFilter(val);
+                        loadSubscriptions(1, { status: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه وضعیت‌ها</option>
+                      {SUBSCRIPTION_STATUS_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">وضعیت دسترسی</label>
+                    <select
+                      aria-label="فیلتر فعال بودن اشتراک"
+                      value={subActiveFilter}
+                      onChange={(e) => {
+                        const val = e.target.value as '' | '1' | '0';
+                        setSubActiveFilter(val);
+                        loadSubscriptions(1, { is_active: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه</option>
+                      <option value="1">فقط فعال (دارای دسترسی)</option>
+                      <option value="0">غیرفعال / معلق</option>
+                    </select>
+                  </div>
+                </div>
+              </FilterBar>
+            );
+          })()}
 
           {/* Subscriptions Table */}
           {loadingSubs ? (

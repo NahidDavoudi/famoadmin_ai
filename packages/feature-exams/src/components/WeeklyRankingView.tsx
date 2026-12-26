@@ -27,7 +27,7 @@ import {
   type WeeklyRankingGroup,
 } from '../lib/weekly-ranking';
 import type { ExamDateSummary, ExamListItem, ToastType } from '@famo/feature-core';
-import { ActionButton, JalaliDatePicker } from '@famo/ui';
+import { ActionButton, FilterBar, JalaliDatePicker, type ActiveFilterChip } from '@famo/ui';
 
 interface WeeklyRankingViewProps {
   examDates: ExamDateSummary[];
@@ -291,247 +291,278 @@ export const WeeklyRankingView: React.FC<WeeklyRankingViewProps> = ({
           1. INTERACTIVE SCREEN VIEW (Hidden during window.print())
          ===================================================================== */}
       <div className="no-print space-y-5">
-        {/* Controls & Week Selector Toolbar */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 space-y-4">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-            {/* Smart dropdown of weeks with exams */}
-            <div className="lg:col-span-5 space-y-1.5 min-w-0">
-              <label
-                htmlFor="weeklyRankingWeekSelect"
-                className="block text-xs font-bold text-slate-700"
+        {/* Compact Single-row Week Switcher + Filter Modal + Print */}
+        {(() => {
+          const activeChips: ActiveFilterChip[] = [];
+          if (filterGrade) {
+            activeChips.push({
+              key: 'grade',
+              label:
+                filterGrade === 'middle_school'
+                  ? 'پایه: راهنمایی'
+                  : `پایه: ${formatGradePersianWord(Number(filterGrade))}`,
+              onRemove: () => setFilterGrade(''),
+            });
+          }
+          if (filterField) {
+            activeChips.push({
+              key: 'field',
+              label: `رشته: ${filterField}`,
+              onRemove: () => setFilterField(''),
+            });
+          }
+          if (hidePercentages) {
+            activeChips.push({
+              key: 'hidePct',
+              label: 'بدون درصدها',
+              onRemove: () => setHidePercentages(false),
+            });
+          }
+          if (pageBreakPerGroup) {
+            activeChips.push({
+              key: 'pageBreak',
+              label: 'هر گروه در صفحه جدا',
+              onRemove: () => setPageBreakPerGroup(false),
+            });
+          }
+          return (
+            <div className="space-y-2.5">
+              <FilterBar
+                activeCount={activeChips.length}
+                modalTitle="فیلتر و تنظیمات چاپ رتبه‌بندی"
+                filterButtonAriaLabel="باز کردن فیلترها و تنظیمات چاپ رتبه‌بندی"
+                onReset={() => {
+                  setFilterGrade('');
+                  setFilterField('');
+                  setHidePercentages(false);
+                  setPageBreakPerGroup(false);
+                }}
+                activeChips={activeChips}
+                startSlot={
+                  <div className="flex items-center gap-1.5 min-w-0 max-w-full sm:max-w-md">
+                    <button
+                      type="button"
+                      onClick={() => handleShiftWeek(-1)}
+                      title="هفته قبل"
+                      aria-label="هفته قبل"
+                      className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-primary hover:text-primary transition-colors cursor-pointer shrink-0"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                    <select
+                      id="weeklyRankingWeekSelect"
+                      aria-label="انتخاب هفته (شنبه تا جمعه)"
+                      value={weekStart}
+                      onChange={(e) => handleSelectWeekStart(e.target.value)}
+                      className="w-full min-w-0 min-h-[42px] px-3 py-2 border border-slate-200 rounded-xl text-xs sm:text-sm bg-slate-50/60 text-slate-800 font-bold focus:outline-none focus:bg-white focus:border-primary"
+                    >
+                      {!hasCurrentWeekInDropdown && (
+                        <option value={weekStart}>هفته {weekLabel}</option>
+                      )}
+                      {weekOptions.map((opt) => (
+                        <option key={opt.weekStart} value={opt.weekStart}>
+                          {opt.label}
+                          {opt.totalStudentEntries > 0
+                            ? ` (${toPersianDigits(opt.totalStudentEntries)} کارنامه)`
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => handleShiftWeek(1)}
+                      title="هفته بعد"
+                      aria-label="هفته بعد"
+                      className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-primary hover:text-primary transition-colors cursor-pointer shrink-0"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                  </div>
+                }
+                endSlot={
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => loadWeekRows(weekStart, weekEnd)}
+                      disabled={loading}
+                      title="بروزرسانی نتایج هفته"
+                      aria-label="بروزرسانی نتایج هفته"
+                      className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                    </button>
+                    {!mergeMode && visibleGroups.length > 1 && (
+                      <ActionButton
+                        type="button"
+                        variant="secondary"
+                        onClick={toggleMergeMode}
+                        icon={<Minus className="w-4 h-4" />}
+                        className="min-h-[42px] px-3 py-2 text-xs whitespace-nowrap"
+                        aria-label="ادغام گروه‌ها"
+                      >
+                        <span className="hidden md:inline">ادغام</span>
+                      </ActionButton>
+                    )}
+                    {mergeMode && (
+                      <>
+                        <ActionButton
+                          type="button"
+                          variant="secondary"
+                          onClick={toggleMergeMode}
+                          icon={<X className="w-4 h-4" />}
+                          className="min-h-[42px] px-3 py-2 text-xs"
+                          aria-label="لغو ادغام"
+                        >
+                          <span>لغو</span>
+                        </ActionButton>
+                        <ActionButton
+                          type="button"
+                          disabled={selectedGroupKeys.size < 2}
+                          onClick={handleMergeGroups}
+                          icon={<Check className="w-4 h-4" />}
+                          className="min-h-[42px] px-3 py-2 text-xs bg-primary hover:bg-primary-700 text-white whitespace-nowrap"
+                          aria-label="تایید ادغام"
+                        >
+                          <span>ادغام ({selectedGroupKeys.size})</span>
+                        </ActionButton>
+                      </>
+                    )}
+                    <ActionButton
+                      type="button"
+                      disabled={loading || visibleGroups.length === 0}
+                      onClick={handlePrint}
+                      icon={<Printer className="w-4 h-4" />}
+                      className="min-h-[42px] px-3.5 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white whitespace-nowrap"
+                      aria-label="چاپ لیست رتبه‌بندی"
+                    >
+                      <span className="hidden sm:inline">چاپ</span>
+                    </ActionButton>
+                  </div>
+                }
               >
-                انتخاب هفته (شنبه تا جمعه):
-              </label>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleShiftWeek(-1)}
-                  title="هفته قبل"
-                  aria-label="هفته قبل"
-                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-primary hover:text-primary transition-colors cursor-pointer shrink-0"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <select
-                  id="weeklyRankingWeekSelect"
-                  value={weekStart}
-                  onChange={(e) => handleSelectWeekStart(e.target.value)}
-                  className="w-full min-w-0 px-3 py-2 border-2 border-slate-200 rounded-xl text-xs bg-white text-slate-800 font-bold focus:outline-none focus:border-primary"
-                >
-                  {!hasCurrentWeekInDropdown && (
-                    <option value={weekStart}>هفته {weekLabel}</option>
-                  )}
-                  {weekOptions.map((opt) => (
-                    <option key={opt.weekStart} value={opt.weekStart}>
-                      {opt.label}
-                      {opt.totalStudentEntries > 0
-                        ? ` (${toPersianDigits(opt.totalStudentEntries)} کارنامه)`
-                        : ''}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => handleShiftWeek(1)}
-                  title="هفته بعد"
-                  aria-label="هفته بعد"
-                  className="p-2 rounded-xl border-2 border-slate-200 bg-white text-slate-600 hover:border-primary hover:text-primary transition-colors cursor-pointer shrink-0"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      انتخاب تاریخ دلخواه از هفته
+                    </label>
+                    <JalaliDatePicker
+                      value={weekStart}
+                      onChange={(iso) => handleSelectWeekStart(iso)}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        پایه تحصیلی
+                      </label>
+                      <select
+                        aria-label="فیلتر پایه تحصیلی"
+                        value={filterGrade}
+                        onChange={(e) => setFilterGrade(e.target.value)}
+                        className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm bg-white text-slate-700 focus:outline-none focus:border-primary"
+                      >
+                        <option value="">همه پایه‌ها</option>
+                        {availableGrades.map((grade) => (
+                          <option key={grade} value={String(grade)}>
+                            پایه {formatGradePersianWord(grade)}
+                          </option>
+                        ))}
+                        {hasMiddleSchoolGroup && (
+                          <option value="middle_school">راهنمایی (هفتم تا نهم)</option>
+                        )}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        رشته تحصیلی
+                      </label>
+                      <select
+                        aria-label="فیلتر رشته تحصیلی"
+                        value={filterField}
+                        onChange={(e) => setFilterField(e.target.value)}
+                        className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm bg-white text-slate-700 focus:outline-none focus:border-primary"
+                      >
+                        <option value="">همه رشته‌ها</option>
+                        {availableFields.map((field) => (
+                          <option key={field} value={field}>
+                            {field}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="pt-2 border-t border-slate-100 space-y-3">
+                    <div>
+                      <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        نمایش درصدها در لیست و چاپ
+                      </span>
+                      <div
+                        className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold"
+                        role="group"
+                        aria-label="حالت نمایش و چاپ درصدها"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setHidePercentages(false)}
+                          aria-pressed={!hidePercentages}
+                          className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                            !hidePercentages
+                              ? 'bg-white text-primary-700 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-700'
+                          }`}
+                        >
+                          با درصدها
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHidePercentages(true)}
+                          aria-pressed={hidePercentages}
+                          className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
+                            hidePercentages
+                              ? 'bg-white text-primary-700 shadow-xs'
+                              : 'text-slate-500 hover:text-slate-700'
+                          }`}
+                        >
+                          بدون درصدها
+                        </button>
+                      </div>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={pageBreakPerGroup}
+                        onChange={(e) => setPageBreakPerGroup(e.target.checked)}
+                        className="rounded border-slate-300 text-primary focus:ring-primary"
+                      />
+                      <span>چاپ هر پایه و رشته در صفحه جداگانه</span>
+                    </label>
+                  </div>
+                </div>
+              </FilterBar>
 
-            {/* Jump to any date via Jalali picker */}
-            <div className="lg:col-span-4 space-y-1.5 min-w-0">
-              <label className="block text-xs font-bold text-slate-700">
-                یا انتخاب تاریخ دلخواه از هفته:
-              </label>
-              <JalaliDatePicker
-                value={weekStart}
-                onChange={(iso) => handleSelectWeekStart(iso)}
-              />
-            </div>
-
-            {/* Refresh, Merge & Print actions */}
-            <div className="lg:col-span-3 flex flex-wrap items-center justify-end gap-2">
-              <ActionButton
-                type="button"
-                variant="secondary"
-                loading={loading}
-                onClick={() => loadWeekRows(weekStart, weekEnd)}
-                icon={<RefreshCw className="w-4 h-4" />}
-                className="px-3 py-2 text-xs"
-                aria-label="بروزرسانی نتایج هفته"
-              >
-                <span>بروزرسانی</span>
-              </ActionButton>
-
-              {!mergeMode && visibleGroups.length > 1 && (
-                <ActionButton
-                  type="button"
-                  variant="secondary"
-                  onClick={toggleMergeMode}
-                  icon={<Minus className="w-4 h-4" />}
-                  className="px-3 py-2 text-xs"
-                  aria-label="ادغام گروه‌ها"
-                >
-                  <span>ادغام گروه‌ها</span>
-                </ActionButton>
-              )}
-              {mergeMode && (
-                <div className="flex items-center gap-2">
+              {mergedGroups.length > 0 && !mergeMode && (
+                <div className="bg-white rounded-xl border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <RotateCcw className="w-4 h-4 text-primary" aria-hidden="true" />
+                    <span>
+                      حالت ادغام فعال: <strong className="text-slate-800">{mergedGroups.length}</strong> گروه نمایش داده می‌شود
+                    </span>
+                  </div>
                   <ActionButton
                     type="button"
                     variant="secondary"
-                    onClick={toggleMergeMode}
-                    icon={<X className="w-4 h-4" />}
-                    className="px-3 py-2 text-xs"
-                    aria-label="لغو ادغام"
+                    onClick={handleResetMerge}
+                    icon={<RotateCcw className="w-3.5 h-3.5" />}
+                    className="px-2.5 py-1.5 text-xs"
+                    aria-label="بازگرداندن گروه‌بندی اصلی"
                   >
-                    <span>لغو</span>
-                  </ActionButton>
-                  <ActionButton
-                    type="button"
-                    disabled={selectedGroupKeys.size < 2}
-                    onClick={handleMergeGroups}
-                    icon={<Check className="w-4 h-4" />}
-                    className="px-3 py-2 text-xs bg-primary hover:bg-primary-700 text-white"
-                    aria-label="تایید ادغام"
-                  >
-                    <span>تایید ادغام ({selectedGroupKeys.size})</span>
+                    <span>بازگرداندن گروه‌بندی اصلی</span>
                   </ActionButton>
                 </div>
               )}
-
-              <ActionButton
-                type="button"
-                disabled={loading || visibleGroups.length === 0}
-                onClick={handlePrint}
-                icon={<Printer className="w-4 h-4" />}
-                className="px-4 py-2 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
-                aria-label="چاپ لیست رتبه‌بندی"
-              >
-                <span>{hidePercentages ? 'چاپ رتبه‌بندی (بدون درصد)' : 'چاپ لیست رتبه‌بندی'}</span>
-              </ActionButton>
             </div>
-          </div>
-
-          {/* Secondary Filter & Print Options Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="فیلتر پایه تحصیلی"
-                value={filterGrade}
-                onChange={(e) => setFilterGrade(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-primary"
-              >
-                <option value="">همه پایه‌ها</option>
-                {availableGrades.map((grade) => (
-                  <option key={grade} value={String(grade)}>
-                    پایه {formatGradePersianWord(grade)}
-                  </option>
-                ))}
-                {hasMiddleSchoolGroup && (
-                  <option value="middle_school">راهنمایی (هفتم تا نهم)</option>
-                )}
-              </select>
-
-              <select
-                aria-label="فیلتر رشته تحصیلی"
-                value={filterField}
-                onChange={(e) => setFilterField(e.target.value)}
-                className="px-3 py-1.5 border border-slate-200 rounded-xl text-xs bg-slate-50 text-slate-700 font-semibold focus:outline-none focus:border-primary"
-              >
-                <option value="">همه رشته‌ها</option>
-                {availableFields.map((field) => (
-                  <option key={field} value={field}>
-                    {field}
-                  </option>
-                ))}
-              </select>
-
-              {(filterGrade || filterField) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterGrade('');
-                    setFilterField('');
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                  <span>نمایش همه گروه‌ها</span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <div
-                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-0.5 text-xs font-bold"
-                role="group"
-                aria-label="حالت نمایش و چاپ درصدها"
-              >
-                <button
-                  type="button"
-                  onClick={() => setHidePercentages(false)}
-                  aria-pressed={!hidePercentages}
-                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                    !hidePercentages
-                      ? 'bg-white text-primary-700 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  با درصدها
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHidePercentages(true)}
-                  aria-pressed={hidePercentages}
-                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                    hidePercentages
-                      ? 'bg-white text-primary-700 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-700'
-                  }`}
-                >
-                  بدون درصدها
-                </button>
-              </div>
-
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={pageBreakPerGroup}
-                  onChange={(e) => setPageBreakPerGroup(e.target.checked)}
-                  className="rounded border-slate-300 text-primary focus:ring-primary"
-                />
-                <span>چاپ هر پایه و رشته در صفحه جداگانه</span>
-              </label>
-            </div>
-
-            {/* Merge Status / Reset Button */}
-            {mergedGroups.length > 0 && !mergeMode && (
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                <div className="flex items-center gap-2 text-xs text-slate-600">
-                  <RotateCcw className="w-4 h-4 text-primary" aria-hidden="true" />
-                  <span>
-                    حالت ادغام فعال: <strong className="text-slate-800">{mergedGroups.length}</strong> گروه نمایش داده می‌شود
-                  </span>
-                </div>
-                <ActionButton
-                  type="button"
-                  variant="secondary"
-                  onClick={handleResetMerge}
-                  icon={<RotateCcw className="w-3.5 h-3.5" />}
-                  className="px-2.5 py-1.5 text-xs"
-                  aria-label="بازگرداندن گروه‌بندی اصلی"
-                >
-                  <span>بازگرداندن گروه‌بندی اصلی</span>
-                </ActionButton>
-              </div>
-            )}
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Week Summary Banner */}
         <div className="bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">

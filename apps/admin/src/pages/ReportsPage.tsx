@@ -4,7 +4,7 @@ import API from '../lib/api';
 import { validateReportDateFilter, type FieldErrors } from '../lib/form-validation';
 import type { ReportDayStat, ToastType } from '../types';
 import { DailyReportsAreaChart } from '../components/Charts';
-import { ActionButton, FieldError, getFieldClass, getTodayGregorianIso, JalaliDatePicker, useHasOuterTabGroup } from '@famo/ui';
+import { FieldError, FilterBar, formatGregorianToJalali, getTodayGregorianIso, JalaliDatePicker, toPersianDigits, useHasOuterTabGroup } from '@famo/ui';
 
 interface ReportsPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -69,14 +69,35 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
         </div>
       )}
 
-      {/* Filter Bar */}
-      <form
-        noValidate
-        onSubmit={handleFilterSubmit}
-        className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs"
+      {/* Unified Filter Bar (Date range inside Filter Modal) */}
+      <FilterBar
+        activeCount={dateFrom || dateTo ? 1 : 0}
+        modalTitle="فیلتر بازه تاریخ گزارش‌ها"
+        filterButtonAriaLabel="انتخاب بازه تاریخ گزارش‌ها"
+        showFilterLabel
+        filterLabel="بازه تاریخ"
+        loading={filtering}
+        onApply={() => {
+          const vErrors = validateReportDateFilter({ dateFrom, dateTo });
+          setErrors(vErrors);
+          if (Object.keys(vErrors).length > 0) return;
+          setFiltering(true);
+          void loadReports().finally(() => setFiltering(false));
+        }}
+        startSlot={
+          <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-600 tabular-nums px-1.5">
+            <span className="font-semibold text-slate-800">بازه گزارش:</span>
+            <span>{toPersianDigits(formatGregorianToJalali(dateFrom))}</span>
+            <span className="text-slate-400">تا</span>
+            <span>{toPersianDigits(formatGregorianToJalali(dateTo))}</span>
+          </div>
+        }
       >
-        <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-start">
-          <div className="flex-1 min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div>
+            <label htmlFor="reportDateFrom" className="block text-xs font-semibold text-slate-700 mb-1.5">
+              از تاریخ
+            </label>
             <JalaliDatePicker
               id="reportDateFrom"
               value={dateFrom}
@@ -87,8 +108,10 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
             />
             <FieldError message={errors.dateFrom} />
           </div>
-          <span className="text-slate-500 text-center text-sm sm:pt-2.5">تا</span>
-          <div className="flex-1 min-w-0">
+          <div>
+            <label htmlFor="reportDateTo" className="block text-xs font-semibold text-slate-700 mb-1.5">
+              تا تاریخ
+            </label>
             <JalaliDatePicker
               id="reportDateTo"
               value={dateTo}
@@ -99,17 +122,8 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({ showToast }) => {
             />
             <FieldError message={errors.dateTo} />
           </div>
-          <ActionButton
-            type="submit"
-            loading={filtering}
-            loadingText="در حال فیلتر..."
-            icon={<Search className="w-4 h-4" />}
-            className="px-6 py-2.5"
-          >
-            <span>فیلتر</span>
-          </ActionButton>
         </div>
-      </form>
+      </FilterBar>
 
       {/* Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

@@ -39,7 +39,7 @@ import type {
   Supporter,
   ToastType,
 } from '../types';
-import { Modal, ConfirmModal, ActionButton, Badge, FieldError, getFieldClass, DataTable, RowActions, toPersianDigits, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
+import { Modal, ConfirmModal, ActionButton, Badge, FieldError, FilterBar, getFieldClass, DataTable, RowActions, toPersianDigits, useHasOuterTabGroup, type ActiveFilterChip, type Column, type RowActionItem } from '@famo/ui';
 import { StudentAssignmentModal } from '../components/StudentAssignmentModal';
 
 interface SupportersPageProps {
@@ -926,155 +926,173 @@ export const SupportersPage: React.FC<SupportersPageProps> = ({
             </div>
           </div>
 
-          {/* Filter Bar */}
-          <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-              <input
-                type="text"
-                value={searchFilter}
-                onChange={(e) => setSearchFilter(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') loadAssignments(1);
-                }}
-                placeholder="جستجو نام، موبایل یا کد ملی..."
-                className="px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm focus:outline-none focus:border-primary"
-              />
-
-              <select
-                aria-label="وضعیت تخصیص پشتیبان"
-                value={statusFilter}
-                onChange={(e) => {
-                  const val = e.target.value as AssignmentFilterStatus;
-                  setStatusFilter(val);
-                  loadAssignments(1, { status: val });
-                }}
-                className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+          {/* Unified Filter Bar (Search + Filter Modal) */}
+          {(() => {
+            const activeChips: ActiveFilterChip[] = [];
+            if (statusFilter !== 'all') {
+              activeChips.push({
+                key: 'status',
+                label: statusFilter === 'assigned' ? 'فقط دارای پشتیبان' : 'فقط بدون پشتیبان',
+                onRemove: () => {
+                  setStatusFilter('all');
+                  loadAssignments(1, { status: 'all' });
+                },
+              });
+            }
+            if (supporterFilter) {
+              const found = supporters.find((s) => String(s.id) === supporterFilter);
+              activeChips.push({
+                key: 'supporter',
+                label: `پشتیبان: ${found?.name || supporterFilter}`,
+                onRemove: () => {
+                  setSupporterFilter('');
+                  loadAssignments(1, { supporter_id: '' });
+                },
+              });
+            }
+            if (fieldFilter) {
+              activeChips.push({
+                key: 'field',
+                label: `رشته: ${fieldFilter}`,
+                onRemove: () => {
+                  setFieldFilter('');
+                  loadAssignments(1, { field: '' });
+                },
+              });
+            }
+            if (gradeFilter) {
+              activeChips.push({
+                key: 'grade',
+                label: `پایه: ${toPersianDigits(gradeFilter)}`,
+                onRemove: () => {
+                  setGradeFilter('');
+                  loadAssignments(1, { grade: '' });
+                },
+              });
+            }
+            if (includeInactive) {
+              activeChips.push({
+                key: 'inactive',
+                label: 'شامل غیرفعال‌ها',
+                onRemove: () => {
+                  setIncludeInactive(false);
+                  loadAssignments(1, { include_inactive: false });
+                },
+              });
+            }
+            return (
+              <FilterBar
+                searchValue={searchFilter}
+                onSearchChange={setSearchFilter}
+                onSearchSubmit={() => loadAssignments(1)}
+                searchPlaceholder="جستجو نام، موبایل یا کد ملی..."
+                searchAriaLabel="جستجو در تخصیص دانش‌آموزان"
+                activeCount={activeChips.length}
+                modalTitle="فیلترهای تخصیص دانش‌آموز"
+                filterButtonAriaLabel="باز کردن فیلترهای تخصیص دانش‌آموز"
+                onApply={() => loadAssignments(1)}
+                onReset={handleClearAssignmentFilters}
+                loading={assignmentsLoading}
+                activeChips={activeChips}
               >
-                <option value="all">همه وضعیت‌ها (دارای پشتیبان + بدون پشتیبان)</option>
-                <option value="assigned">فقط دارای پشتیبان</option>
-                <option value="unassigned">فقط بدون پشتیبان</option>
-              </select>
-
-              <div className="lg:hidden flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAssignmentFilters((prev) => !prev)}
-                  aria-expanded={showAssignmentFilters}
-                  className="min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-4 h-4 text-primary" aria-hidden="true" />
-                  <span>فیلترهای بیشتر</span>
-                  {activeAdvancedFilterCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-primary text-white text-[10px] tabular-nums">
-                      {activeAdvancedFilterCount}
-                    </span>
-                  )}
-                </button>
-              </div>
-
-              <div className={`${showAssignmentFilters ? 'contents' : 'hidden lg:contents'}`}>
-                <select
-                  aria-label="فیلتر بر اساس پشتیبان"
-                  value={supporterFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSupporterFilter(val);
-                    loadAssignments(1, { supporter_id: val });
-                  }}
-                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-                >
-                  <option value="">همه پشتیبان‌ها</option>
-                  {supporters.map((s) => (
-                    <option key={s.id} value={String(s.id)}>
-                      {s.name} (پایه {s.grade} - {s.field})
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="فیلتر رشته دانش‌آموز"
-                  value={fieldFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setFieldFilter(val);
-                    loadAssignments(1, { field: val });
-                  }}
-                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-                >
-                  <option value="">همه رشته‌ها</option>
-                  {FIELDS.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="فیلتر پایه دانش‌آموز"
-                  value={gradeFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setGradeFilter(val);
-                    loadAssignments(1, { grade: val });
-                  }}
-                  className="px-3 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-                >
-                  <option value="">همه پایه‌ها</option>
-                  <option value="7">پایه هفتم</option>
-                  <option value="8">پایه هشتم</option>
-                  <option value="9">پایه نهم</option>
-                  <option value="10">پایه دهم</option>
-                  <option value="11">پایه یازدهم</option>
-                  <option value="12">پایه دوازدهم</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <ActionButton
-                  type="button"
-                  onClick={() => loadAssignments(1)}
-                  loading={assignmentsLoading}
-                  loadingText="..."
-                  icon={<Search className="w-4 h-4" />}
-                  className="flex-1 py-2.5 px-3"
-                >
-                  <span>جستجو</span>
-                </ActionButton>
-                <ActionButton
-                  type="button"
-                  variant="secondary"
-                  onClick={handleClearAssignmentFilters}
-                  className="py-2.5 px-3"
-                  title="پاک کردن فیلترها"
-                  aria-label="پاک کردن فیلترها"
-                >
-                  <X className="w-4 h-4" />
-                </ActionButton>
-              </div>
-            </div>
-
-            <div className={`${showAssignmentFilters ? 'flex' : 'hidden lg:flex'} items-center justify-between pt-1`}>
-              <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={includeInactive}
-                  onChange={(e) => {
-                    const checked = e.target.checked;
-                    setIncludeInactive(checked);
-                    loadAssignments(1, { include_inactive: checked });
-                  }}
-                  className="rounded border-slate-300 text-primary focus:ring-primary"
-                />
-                <span>نمایش دانش‌آموزان غیرفعال</span>
-              </label>
-
-              {supporterFilter && (
-                <span className="text-xs font-medium text-primary">
-                  فیلتر فعال بر اساس پشتیبان انتخاب‌شده
-                </span>
-              )}
-            </div>
-          </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">وضعیت تخصیص</label>
+                    <select
+                      aria-label="وضعیت تخصیص پشتیبان"
+                      value={statusFilter}
+                      onChange={(e) => {
+                        const val = e.target.value as AssignmentFilterStatus;
+                        setStatusFilter(val);
+                        loadAssignments(1, { status: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="all">همه وضعیت‌ها</option>
+                      <option value="assigned">فقط دارای پشتیبان</option>
+                      <option value="unassigned">فقط بدون پشتیبان</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">پشتیبان</label>
+                    <select
+                      aria-label="فیلتر بر اساس پشتیبان"
+                      value={supporterFilter}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSupporterFilter(val);
+                        loadAssignments(1, { supporter_id: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه پشتیبان‌ها</option>
+                      {supporters.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name} (پایه {s.grade} - {s.field})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">رشته دانش‌آموز</label>
+                    <select
+                      aria-label="فیلتر رشته دانش‌آموز"
+                      value={fieldFilter}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFieldFilter(val);
+                        loadAssignments(1, { field: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه رشته‌ها</option>
+                      {FIELDS.map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">پایه دانش‌آموز</label>
+                    <select
+                      aria-label="فیلتر پایه دانش‌آموز"
+                      value={gradeFilter}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setGradeFilter(val);
+                        loadAssignments(1, { grade: val });
+                      }}
+                      className={getFieldClass(false, 'py-2.5 text-sm')}
+                    >
+                      <option value="">همه پایه‌ها</option>
+                      <option value="7">پایه هفتم</option>
+                      <option value="8">پایه هشتم</option>
+                      <option value="9">پایه نهم</option>
+                      <option value="10">پایه دهم</option>
+                      <option value="11">پایه یازدهم</option>
+                      <option value="12">پایه دوازدهم</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={includeInactive}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setIncludeInactive(checked);
+                          loadAssignments(1, { include_inactive: checked });
+                        }}
+                        className="rounded border-slate-300 text-primary focus:ring-primary"
+                      />
+                      <span>نمایش دانش‌آموزان غیرفعال</span>
+                    </label>
+                  </div>
+                </div>
+              </FilterBar>
+            );
+          })()}
 
           {/* Assignments DataTable */}
           {assignmentsLoading ? (

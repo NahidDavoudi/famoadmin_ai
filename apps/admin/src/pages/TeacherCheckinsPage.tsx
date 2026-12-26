@@ -13,9 +13,11 @@ import {
   ActionButton,
   Badge,
   DataTable,
+  FilterBar,
   JalaliDatePicker,
   toPersianDigits,
   useHasOuterTabGroup,
+  type ActiveFilterChip,
   type Column,
 } from '@famo/ui';
 import { famoApiClient } from '../lib/api-client';
@@ -229,83 +231,94 @@ export const TeacherCheckinsPage: React.FC<TeacherCheckinsPageProps> = ({
         </ActionButton>
       </div>
 
-      {/* Filters Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-            <Filter className="w-4 h-4 text-primary" aria-hidden="true" />
-            <span>فیلتر بازه تاریخ و روش ثبت</span>
-          </div>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={() => {
-                setDateFrom('');
-                setDateTo('');
-                setMethodFilter('');
-              }}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg hover:bg-rose-50 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>پاک‌سازی فیلترها</span>
-            </button>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">از تاریخ</label>
-            <JalaliDatePicker
-              value={dateFrom}
-              onChange={(iso) => setDateFrom(iso)}
-              placeholder="انتخاب تاریخ شروع..."
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">تا تاریخ</label>
-            <JalaliDatePicker
-              value={dateTo}
-              onChange={(iso) => setDateTo(iso)}
-              placeholder="انتخاب تاریخ پایان..."
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="checkin-method-filter"
-              className="block text-xs font-medium text-slate-600 mb-1"
-            >
-              روش ثبت ورود
-            </label>
-            <select
-              id="checkin-method-filter"
-              value={methodFilter}
-              onChange={(e) => setMethodFilter(e.target.value as MethodFilter)}
-              className="w-full px-3.5 py-2.5 border-2 border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
-            >
-              <option value="">همه روش‌ها</option>
-              <option value="qr">اسکن QR</option>
-              <option value="manual">ثبت دستی</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Summary Counters */}
-        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 text-xs">
-          <Badge variant="info" size="sm">
-            کل ورودها: {toPersianDigits(stats.total)}
-          </Badge>
-          <Badge variant="success" size="sm">
-            <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>اسکن QR: {toPersianDigits(stats.qrCount)}</span>
-          </Badge>
-          <Badge variant="warning" size="sm">
-            <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>ثبت دستی: {toPersianDigits(stats.manualCount)}</span>
-          </Badge>
-        </div>
-      </div>
+      {/* Unified Filter Bar (Date/Method Modal + Compact Counters) */}
+      {(() => {
+        const activeChips: ActiveFilterChip[] = [];
+        if (dateFrom) {
+          activeChips.push({
+            key: 'from',
+            label: `از: ${toPersianDigits(dateFrom)}`,
+            onRemove: () => setDateFrom(''),
+          });
+        }
+        if (dateTo) {
+          activeChips.push({
+            key: 'to',
+            label: `تا: ${toPersianDigits(dateTo)}`,
+            onRemove: () => setDateTo(''),
+          });
+        }
+        if (methodFilter) {
+          activeChips.push({
+            key: 'method',
+            label: methodFilter === 'qr' ? 'روش: اسکن QR' : 'روش: ثبت دستی',
+            onRemove: () => setMethodFilter(''),
+          });
+        }
+        return (
+          <FilterBar
+            activeCount={activeChips.length}
+            modalTitle="فیلترهای ورود مدرسین"
+            filterButtonAriaLabel="باز کردن فیلترهای ورود مدرسین"
+            showFilterLabel
+            onReset={() => {
+              setDateFrom('');
+              setDateTo('');
+              setMethodFilter('');
+            }}
+            activeChips={activeChips}
+            startSlot={
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <Badge variant="info" size="sm">
+                  کل ورودها: {toPersianDigits(stats.total)}
+                </Badge>
+                <Badge variant="success" size="sm">
+                  <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>اسکن QR: {toPersianDigits(stats.qrCount)}</span>
+                </Badge>
+                <Badge variant="warning" size="sm">
+                  <PenLine className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>ثبت دستی: {toPersianDigits(stats.manualCount)}</span>
+                </Badge>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">از تاریخ</label>
+                <JalaliDatePicker
+                  value={dateFrom}
+                  onChange={(iso) => setDateFrom(iso)}
+                  placeholder="انتخاب تاریخ شروع..."
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">تا تاریخ</label>
+                <JalaliDatePicker
+                  value={dateTo}
+                  onChange={(iso) => setDateTo(iso)}
+                  placeholder="انتخاب تاریخ پایان..."
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="checkin-method-filter" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  روش ثبت ورود
+                </label>
+                <select
+                  id="checkin-method-filter"
+                  value={methodFilter}
+                  onChange={(e) => setMethodFilter(e.target.value as MethodFilter)}
+                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:border-primary"
+                >
+                  <option value="">همه روش‌ها</option>
+                  <option value="qr">اسکن QR</option>
+                  <option value="manual">ثبت دستی</option>
+                </select>
+              </div>
+            </div>
+          </FilterBar>
+        );
+      })()}
 
       {/* Results Table */}
       {loading ? (
