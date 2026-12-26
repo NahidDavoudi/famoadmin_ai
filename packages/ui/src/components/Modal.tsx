@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
@@ -24,6 +24,15 @@ const SIZE_MAX_WIDTH: Record<ModalSize, string> = {
   xl: 'max-w-4xl',
 };
 
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 export const Modal: React.FC<ModalProps> = ({
   isOpen,
   onClose,
@@ -37,21 +46,69 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
 }) => {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!isOpen) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const dialogEl = dialogRef.current;
+    if (dialogEl) {
+      const focusables = dialogEl.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      const firstFocusable = focusables[0];
+      if (firstFocusable) {
+        firstFocusable.focus();
+      } else {
+        dialogEl.focus();
+      }
+    }
+
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || !dialogRef.current.contains(active)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last || !dialogRef.current.contains(active)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
+
     document.addEventListener('keydown', handleKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', handleKey);
       document.body.style.overflow = prevOverflow;
+      const prev = previousFocusRef.current;
+      if (prev && prev.isConnected) {
+        prev.focus();
+      }
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -66,10 +123,12 @@ export const Modal: React.FC<ModalProps> = ({
       }}
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
     >
       <div
-        className={`bg-white rounded-2xl w-full ${resolvedMaxWidth} shadow-2xl overflow-hidden flex flex-col max-h-[90vh]`}
+        ref={dialogRef}
+        tabIndex={-1}
+        className={`bg-white rounded-2xl w-full ${resolvedMaxWidth} shadow-2xl overflow-hidden flex flex-col max-h-[90vh] focus:outline-none`}
       >
         {/* Header */}
         <div
@@ -91,6 +150,7 @@ export const Modal: React.FC<ModalProps> = ({
             )}
             <div className="min-w-0">
               <h3
+                id={titleId}
                 className={`text-base md:text-lg font-bold truncate ${
                   isCustomDarkHeader ? 'text-white' : 'text-slate-800'
                 }`}
@@ -112,18 +172,18 @@ export const Modal: React.FC<ModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="بستن"
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+            className={`min-w-10 min-h-10 w-10 h-10 rounded-xl flex items-center justify-center transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 ${
               isCustomDarkHeader
-                ? 'bg-white/10 hover:bg-white/25 text-white'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700'
+                ? 'bg-white/10 hover:bg-white/25 text-white focus-visible:ring-white/70'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 focus-visible:ring-primary/50'
             }`}
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto flex-1">{children}</div>
+        <div className="p-6 overflow-y-auto overscroll-contain flex-1">{children}</div>
 
         {/* Optional Footer */}
         {footer && (

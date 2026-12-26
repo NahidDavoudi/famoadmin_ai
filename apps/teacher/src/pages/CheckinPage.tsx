@@ -320,7 +320,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
               type="button"
               disabled={!isOnline || submitting}
               onClick={() => void handleConfirmCheckin()}
-              className="w-full min-h-[52px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-base font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-[52px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-base font-extrabold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1"
             >
               {submitting ? (
                 <>
@@ -339,7 +339,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
               type="button"
               disabled={submitting}
               onClick={handleCancelConfirmation}
-              className="w-full min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold inline-flex items-center justify-center transition-all cursor-pointer disabled:opacity-50"
+              className="w-full min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold inline-flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
             >
               انصراف و بازگشت به کلاس‌های من
             </button>
@@ -401,7 +401,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
           <button
             type="button"
             onClick={onGoToClasses}
-            className="w-full min-h-[48px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+            className="w-full min-h-[48px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1"
           >
             <span>رفتن به کلاس‌های من</span>
             <ArrowRight className="w-5 h-5 rotate-180 shrink-0" aria-hidden="true" />
@@ -458,7 +458,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
             <button
               type="button"
               onClick={onGoToClasses}
-              className="w-full min-h-[48px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer"
+              className="w-full min-h-[48px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1"
             >
               <span>مشاهده کلاس‌های من</span>
             </button>
@@ -466,7 +466,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
               type="button"
               disabled={!isOnline || refreshingStatus}
               onClick={() => void refreshTodayStatus()}
-              className="w-full sm:w-auto min-h-[48px] px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+              className="w-full sm:w-auto min-h-[48px] px-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
             >
               <RefreshCw
                 className={`w-4 h-4 text-accent shrink-0 ${refreshingStatus ? 'animate-spin' : ''}`}

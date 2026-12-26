@@ -133,7 +133,7 @@ export const ReferralStudentCard: React.FC<ReferralStudentCardProps> = ({
           disabled={!isOnline || isBusy}
           aria-busy={isBusy}
           onClick={() => onStart(referral)}
-          className="w-full min-h-[48px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
+          className="w-full min-h-[48px] px-4 rounded-xl bg-accent hover:bg-accent/90 active:scale-[0.98] text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1"
         >
           {isBusy ? (
             <Loader2 className="w-5 h-5 animate-spin shrink-0" aria-hidden="true" />
@@ -150,7 +150,7 @@ export const ReferralStudentCard: React.FC<ReferralStudentCardProps> = ({
           disabled={!isOnline || isBusy}
           aria-busy={isBusy}
           onClick={() => onRequestEnd(referral)}
-          className="w-full min-h-[48px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
+          className="w-full min-h-[48px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.98] text-white text-base font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:ring-offset-1"
         >
           {isBusy ? (
             <Loader2 className="w-5 h-5 animate-spin shrink-0" aria-hidden="true" />

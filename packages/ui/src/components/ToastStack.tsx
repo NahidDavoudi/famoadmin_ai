@@ -44,7 +44,7 @@ export const ToastStack: React.FC<ToastStackProps> = ({ toasts, onDismiss }) => 
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2.5 max-w-sm pointer-events-none"
+      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-[100] flex flex-col gap-2.5 max-w-sm pointer-events-none"
       aria-live="polite"
     >
       {toasts.map((toast) => {
@@ -60,7 +60,7 @@ export const ToastStack: React.FC<ToastStackProps> = ({ toasts, onDismiss }) => 
               type="button"
               onClick={() => onDismiss(toast.id)}
               aria-label="بستن اعلان"
-              className="p-1 rounded-lg opacity-70 hover:opacity-100 hover:bg-black/5 transition-colors cursor-pointer shrink-0"
+              className="min-w-8 min-h-8 p-1.5 rounded-lg opacity-70 hover:opacity-100 hover:bg-black/5 transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current/50"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>

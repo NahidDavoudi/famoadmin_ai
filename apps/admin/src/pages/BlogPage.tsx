@@ -517,7 +517,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                     setErrors((prev) => ({ ...prev, content: undefined }));
                   }
                 }}
-                className="rte-content min-h-[260px] p-4 text-sm leading-relaxed focus:outline-none bg-white"
+                className="rte-content min-h-[260px] p-4 text-sm leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 bg-white"
               />
             </div>
             <FieldError message={errors.content} />

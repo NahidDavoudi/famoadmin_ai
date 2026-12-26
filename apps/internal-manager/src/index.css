@@ -3,3 +3,85 @@
 @import "../../../packages/feature-core/src/styles/sources.css";
 @import "../../../packages/feature-exams/src/styles/print.css";
 @import "../../../packages/feature-tuition/src/styles/print.css";
+
+/* Printable Daily Report (#printable-daily-report): print ONLY date, summary & table */
+@media print {
+  body:has(#printable-daily-report) * {
+    visibility: hidden !important;
+  }
+
+  body:has(#printable-daily-report) #printable-daily-report,
+  body:has(#printable-daily-report) #printable-daily-report * {
+    visibility: visible !important;
+  }
+
+  /* Yield when another dedicated print sheet is active */
+  body.print-mode-report-card #printable-daily-report,
+  body.print-mode-report-card #printable-daily-report *,
+  body.print-mode-weekly-ranking #printable-daily-report,
+  body.print-mode-weekly-ranking #printable-daily-report *,
+  body[class*="print-mode-tuition"] #printable-daily-report,
+  body[class*="print-mode-tuition"] #printable-daily-report * {
+    visibility: hidden !important;
+    display: none !important;
+  }
+
+  body:has(#printable-daily-report) #printable-daily-report .no-print,
+  body:has(#printable-daily-report) #printable-daily-report .no-print * {
+    display: none !important;
+    visibility: hidden !important;
+  }
+
+  body:has(#printable-daily-report) #page-today-session > :not(#printable-daily-report) {
+    display: none !important;
+  }
+
+  body:has(#printable-daily-report) main,
+  body:has(#printable-daily-report) #mainPanel {
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  #printable-daily-report {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: var(--ds-color-white, #ffffff) !important;
+  }
+
+  #printable-daily-report * {
+    box-shadow: none !important;
+  }
+
+  #printable-daily-report .overflow-x-auto {
+    overflow: visible !important;
+    border: none !important;
+  }
+
+  #printable-daily-report table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  #printable-daily-report thead {
+    display: table-header-group;
+  }
+
+  #printable-daily-report tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #printable-daily-report th,
+  #printable-daily-report td {
+    border: 1px solid #cbd5e1 !important;
+  }
+}

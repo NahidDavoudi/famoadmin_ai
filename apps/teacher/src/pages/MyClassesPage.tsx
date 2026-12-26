@@ -297,7 +297,7 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
           aria-busy={refreshing}
           onClick={() => void fetchReferrals('manual')}
           aria-label="به‌روزرسانی دستی"
-          className="min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.98] text-slate-800 text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+          className="min-h-[44px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:scale-[0.98] text-slate-800 text-sm font-bold inline-flex items-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         >
           <RefreshCw
             className={`w-4 h-4 text-accent shrink-0 ${refreshing ? 'animate-spin' : ''}`}
@@ -334,7 +334,7 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
             type="button"
             aria-label="بستن هشدار"
             onClick={() => setConflictBanner(null)}
-            className="min-h-[44px] min-w-[44px] -m-2 rounded-xl flex items-center justify-center text-red-700 hover:bg-red-100 cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] -m-2 rounded-xl flex items-center justify-center text-red-700 hover:bg-red-100 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -365,7 +365,7 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
             type="button"
             disabled={!isOnline}
             onClick={() => void fetchReferrals('manual')}
-            className="min-h-[48px] px-5 rounded-xl bg-accent text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="min-h-[48px] px-5 rounded-xl bg-accent text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1"
           >
             <RefreshCw className="w-4 h-4" aria-hidden="true" />
             <span>تلاش مجدد</span>

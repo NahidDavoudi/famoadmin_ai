@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   MessageSquare,
   UserCheck,
@@ -26,11 +28,21 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
   activeField,
 }) => {
   const [scopeMode, setScopeMode] = useState<'all' | 'field'>('all');
+  const [showInactiveSubjects, setShowInactiveSubjects] = useState(false);
 
   const stats = useMemo(() => {
     const scopeField = scopeMode === 'field' && activeField ? activeField : null;
     return computeTodaySessionStats(board, roster, scopeField);
   }, [board, roster, scopeMode, activeField]);
+
+  const activeSubjects = useMemo(
+    () => stats.subjects.filter((s) => s.total > 0),
+    [stats.subjects]
+  );
+  const inactiveSubjects = useMemo(
+    () => stats.subjects.filter((s) => s.total === 0),
+    [stats.subjects]
+  );
 
   const waitingTeachersCount = Math.max(0, stats.teachers.total - stats.teachers.checkedIn);
 
@@ -230,49 +242,103 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
               {stats.scopeField ? ` (${stats.scopeField})` : ''}
             </h3>
             <span className="text-[11px] text-slate-400 tabular-nums">
-              {toPersianDigits(stats.subjects.length)} درس فعال
+              {toPersianDigits(activeSubjects.length)} درس فعال
+              {inactiveSubjects.length > 0
+                ? ` · ${toPersianDigits(inactiveSubjects.length)} بدون فعالیت`
+                : ''}
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
-            {stats.subjects.map((subj) => (
-              <div
-                key={subj.key}
-                className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 flex flex-col justify-between gap-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-slate-800 truncate">
-                      {subj.name}
+          {activeSubjects.length > 0 ? (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
+              {activeSubjects.map((subj) => (
+                <div
+                  key={subj.key}
+                  className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-800 truncate">
+                        {subj.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {subj.teacherNames.length > 0 ? subj.teacherNames.join('، ') : 'بدون مدرس'}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                      {subj.teacherNames.length > 0 ? subj.teacherNames.join('، ') : 'بدون مدرس'}
-                    </div>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary text-sm font-extrabold tabular-nums shrink-0">
-                    {toPersianDigits(subj.total)}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1 text-[10px] font-semibold tabular-nums">
-                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                    اتمام: {toPersianDigits(subj.completed)}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70">
-                    جاری: {toPersianDigits(subj.inProgress)}
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded bg-white text-slate-600 border border-slate-200">
-                    صف: {toPersianDigits(subj.referred)}
-                  </span>
-                  {subj.noShow > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/70">
-                      غایب: {toPersianDigits(subj.noShow)}
+                    <span className="px-2 py-0.5 rounded-lg bg-primary/10 text-primary text-sm font-extrabold tabular-nums shrink-0">
+                      {toPersianDigits(subj.total)}
                     </span>
-                  )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1 text-[10px] font-semibold tabular-nums">
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                      اتمام: {toPersianDigits(subj.completed)}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70">
+                      جاری: {toPersianDigits(subj.inProgress)}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-white text-slate-600 border border-slate-200">
+                      صف: {toPersianDigits(subj.referred)}
+                    </span>
+                    {subj.noShow > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/70">
+                        غایب: {toPersianDigits(subj.noShow)}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              هنوز فعالیتی در دروس رفع اشکال ثبت نشده است.
+            </p>
+          )}
+
+          {inactiveSubjects.length > 0 && (
+            <div className="pt-1 border-t border-slate-100 space-y-2.5">
+              <button
+                type="button"
+                aria-expanded={showInactiveSubjects}
+                onClick={() => setShowInactiveSubjects((prev) => !prev)}
+                className="min-h-[44px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-600 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+              >
+                {showInactiveSubjects ? (
+                  <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {showInactiveSubjects
+                    ? `بستن دروس بدون فعالیت (${toPersianDigits(inactiveSubjects.length)})`
+                    : `نمایش ${toPersianDigits(inactiveSubjects.length)} درس بدون فعالیت`}
+                </span>
+              </button>
+
+              {showInactiveSubjects && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
+                  {inactiveSubjects.map((subj) => (
+                    <div
+                      key={subj.key}
+                      className="rounded-xl border border-slate-200/70 bg-slate-50/40 p-2.5 flex items-center justify-between gap-2 opacity-80"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-700 truncate">
+                          {subj.name}
+                        </div>
+                        <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                          {subj.teacherNames.length > 0 ? subj.teacherNames.join('، ') : 'بدون مدرس'}
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-lg bg-slate-200/70 text-slate-500 text-xs font-bold tabular-nums shrink-0">
+                        {toPersianDigits(0)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </section>

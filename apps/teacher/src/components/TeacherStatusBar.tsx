@@ -100,7 +100,7 @@ export const TeacherStatusBar: React.FC<TeacherStatusBarProps> = ({
         <button
           type="button"
           onClick={onOpenCheckinPage}
-          className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-[0.98] text-slate-800 text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap"
+          className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 active:scale-[0.98] text-slate-800 text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         >
           <QrCode className="w-4 h-4 text-accent shrink-0" aria-hidden="true" />
           <span>{isCheckedIn ? 'جزئیات ورود' : 'صفحه‌ی ورود'}</span>
@@ -135,7 +135,7 @@ export const TeacherStatusBar: React.FC<TeacherStatusBarProps> = ({
                 aria-pressed={isActive}
                 disabled={disabled}
                 onClick={() => onChangeStatus(option.value)}
-                className={`min-h-[48px] px-2.5 rounded-xl border text-sm font-bold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] ${
+                className={`min-h-[48px] px-2.5 rounded-xl border text-sm font-bold flex items-center justify-center gap-1.5 transition-all whitespace-nowrap cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
                   isActive
                     ? getActiveStatusClass(option.value)
                     : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'

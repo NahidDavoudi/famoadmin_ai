@@ -130,7 +130,7 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
             if (!val) return;
             handleDateChange(val, isUnselectedOptional ? todayJm : jm, isUnselectedOptional ? todayJd : jd);
           }}
-          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none disabled:opacity-50 tabular-nums cursor-pointer min-w-0 ${selectBorderClass}`}
+          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 tabular-nums cursor-pointer min-w-0 ${selectBorderClass}`}
         >
           {isUnselectedOptional && <option value="">سال</option>}
           {yearOptions.map((y) => (
@@ -150,7 +150,7 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
             if (!val) return;
             handleDateChange(isUnselectedOptional ? todayJy : jy, val, isUnselectedOptional ? todayJd : jd);
           }}
-          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none disabled:opacity-50 cursor-pointer min-w-0 ${selectBorderClass}`}
+          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 cursor-pointer min-w-0 ${selectBorderClass}`}
         >
           {isUnselectedOptional && <option value="">ماه</option>}
           {months.map((mName, idx) => {
@@ -173,7 +173,7 @@ export const JalaliDatePicker: React.FC<JalaliDatePickerProps> = ({
             if (!val) return;
             handleDateChange(isUnselectedOptional ? todayJy : jy, isUnselectedOptional ? todayJm : jm, val);
           }}
-          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none disabled:opacity-50 tabular-nums cursor-pointer min-w-0 ${selectBorderClass}`}
+          className={`px-2 py-2 border-2 rounded-xl text-xs text-slate-700 font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 tabular-nums cursor-pointer min-w-0 ${selectBorderClass}`}
         >
           {isUnselectedOptional && <option value="">روز</option>}
           {dayOptions.map((d) => (

@@ -1382,6 +1382,22 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [handleSubmit]);
 
+  // Warn before closing/reloading tab when exam entry form has unsaved edits
+  const hasUnsavedChanges = useMemo(
+    () => topicsDirty || Boolean(answerSheetImport) || rowsHaveEnteredScores(rows),
+    [topicsDirty, answerSheetImport, rows]
+  );
+
+  useEffect(() => {
+    if (!hasUnsavedChanges || submitting) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges, submitting]);
+
   const totalSuggestedQuestions = useMemo(
     () =>
       rows.reduce((sum, r) => {

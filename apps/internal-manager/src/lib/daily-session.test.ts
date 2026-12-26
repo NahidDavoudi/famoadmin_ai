@@ -10,6 +10,7 @@ import {
   AddSessionStudentModal,
 } from '../components/SessionListModals';
 import { TodaySessionStatsCards } from '../components/TodaySessionStatsCards';
+import { DailyReportSection } from '../components/DailyReportSection';
 import {
   buildTeacherRoster,
   computeCloseSessionSummary,
@@ -554,6 +555,100 @@ describe('Student absence ordering, exam column states, and summary stats cards'
     assert.match(cardsHtml, /تعداد مشاوره‌ها/);
     assert.match(cardsHtml, /فیزیک/);
     assert.match(cardsHtml, /شیمی/);
+  });
+
+  it('collapses inactive subject cards in TodaySessionStatsCards while showing all subjects in DailyReportSection', () => {
+    const board: DailySessionBoardState = {
+      session: {
+        id: 1,
+        session_date: '2026-12-26',
+        status: 'open',
+        template_id: 1,
+        template_name: 'الگوی شنبه',
+        opened_at: '2026-12-26 06:00:00',
+        closed_at: null,
+      },
+      students: [makeStudent({ student_id: 1, name: 'زهرا', field: 'تجربی' })],
+      classrooms: [
+        {
+          classroom_id: 1,
+          name: 'فیزیک',
+          field: 'تجربی',
+          sort_order: 1,
+          instructor_id: 10,
+          teacher_name: 'استاد احمدی',
+          default_instructor_id: 10,
+          default_teacher_name: 'استاد احمدی',
+          override_instructor_id: null,
+          override_teacher_name: null,
+          guest_teacher_name: null,
+          is_guest_teacher: false,
+          teacher_mode: 'default',
+        },
+        {
+          classroom_id: 2,
+          name: 'زمین‌شناسی',
+          field: 'تجربی',
+          sort_order: 2,
+          instructor_id: 11,
+          teacher_name: 'استاد کریمی',
+          default_instructor_id: 11,
+          default_teacher_name: 'استاد کریمی',
+          override_instructor_id: null,
+          override_teacher_name: null,
+          guest_teacher_name: null,
+          is_guest_teacher: false,
+          teacher_mode: 'default',
+        },
+      ],
+      referralsById: {
+        100: {
+          id: 100,
+          student_id: 1,
+          classroom_id: 1,
+          status: 'completed',
+          created_at: '2026-12-26 07:00:00',
+          updated_at: '2026-12-26 07:20:00',
+          started_at: '2026-12-26 07:05:00',
+          ended_at: '2026-12-26 07:20:00',
+          cancelled_at: null,
+        },
+      },
+      checkinsByInstructorId: {},
+      guestCheckinsByKey: {},
+      server_time: '2026-12-26 07:20:00',
+    };
+
+    const roster = buildTeacherRoster(board.classrooms, {}, [], {});
+
+    const cardsHtml = renderToStaticMarkup(
+      React.createElement(TodaySessionStatsCards, {
+        board,
+        roster,
+        activeField: 'تجربی',
+      })
+    );
+    // Active subject card visible; inactive subject collapsed behind toggle
+    assert.match(cardsHtml, /فیزیک/);
+    assert.doesNotMatch(cardsHtml, /زمین‌شناسی/);
+    assert.match(cardsHtml, /نمایش ۱ درس بدون فعالیت/);
+
+    const reportHtml = renderToStaticMarkup(
+      React.createElement(DailyReportSection, {
+        board,
+        roster,
+        dateLabel: 'شنبه ۵ دی ۱۴۰۵',
+        templateName: 'الگوی شنبه',
+      })
+    );
+    assert.match(reportHtml, /گزارش روز/);
+    assert.match(reportHtml, /شنبه ۵ دی ۱۴۰۵/);
+    assert.match(reportHtml, /فیزیک/);
+    assert.match(reportHtml, /زمین‌شناسی/);
+    assert.match(reportHtml, /استاد احمدی/);
+    assert.match(reportHtml, /استاد کریمی/);
+    assert.match(reportHtml, /چاپ/);
+    assert.match(reportHtml, /جمع کل/);
   });
 
   it('renders Exam as the first column before classrooms and places absent students grayed out at bottom', () => {

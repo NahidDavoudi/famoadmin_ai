@@ -544,7 +544,7 @@ export const CurriculumSubjectPicker: React.FC<CurriculumSubjectPickerProps> = (
                   setTopicQuery(e.target.value);
                   setTopicOpen(true);
                 }}
-                className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none py-0.5"
+                className="w-full bg-transparent text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 rounded-md py-0.5"
               />
               {topicLoading && (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />

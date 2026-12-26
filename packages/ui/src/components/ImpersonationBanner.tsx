@@ -121,7 +121,7 @@ export const ImpersonationBanner: React.FC<ImpersonationBannerProps> = ({
             type="button"
             onClick={handleExit}
             disabled={exiting}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-1"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{exiting ? 'در حال خروج...' : 'خروج از ورود موقت'}</span>

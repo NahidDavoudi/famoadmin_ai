@@ -491,7 +491,7 @@ export const ExamShareLinksModal: React.FC<ExamShareLinksModalProps> = ({
                     dir="ltr"
                     value={shareUrlValue}
                     aria-label="آدرس لینک اشتراک‌گذاری کارنامه"
-                    className="flex-1 bg-white border border-emerald-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 select-all focus:outline-none"
+                    className="flex-1 bg-white border border-emerald-300 rounded-xl px-3 py-2 text-xs font-mono text-slate-800 select-all focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 focus-visible:border-emerald-500"
                   />
                   <div className="flex items-center gap-2 shrink-0">
                     <ActionButton

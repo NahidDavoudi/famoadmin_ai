@@ -131,7 +131,7 @@ export function Sidebar<TId extends string = string>({
       {/* Mobile Header */}
       <header
         id="mobileHeader"
-        className="md:hidden fixed top-0 right-0 left-0 h-14 z-40 bg-primary-800 text-white flex items-center justify-between px-4 shadow-md border-b border-white/10"
+        className="md:hidden fixed top-0 right-0 left-0 min-h-14 pt-[env(safe-area-inset-top)] z-40 bg-primary-800 text-white flex items-center justify-between px-4 shadow-md border-b border-white/10"
       >
         <button
           id="mobileMenuBtn"

@@ -52,6 +52,7 @@ import {
   type TodayCatalogErrors,
 } from '../lib/daily-session';
 import { CheckinQrCard } from '../components/CheckinQrCard';
+import { DailyReportSection } from '../components/DailyReportSection';
 import { TodaySessionStatsCards } from '../components/TodaySessionStatsCards';
 import {
   TeacherStatusPanel,
@@ -1141,6 +1142,14 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           </div>
         )}
       </section>
+
+      {/* Printable Full Daily Report Table (date, summary & subjects table) */}
+      <DailyReportSection
+        board={board}
+        roster={teacherRoster}
+        dateLabel={`${getWeekdayLabelFa(todayWeekday)} ${formatDateJalaliPersian(board.session.session_date)}`}
+        templateName={board.session.template_name}
+      />
 
       {/* Session List Management Modals (Today Only) */}
       <AddSessionStudentModal

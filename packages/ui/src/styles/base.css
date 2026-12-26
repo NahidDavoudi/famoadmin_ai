@@ -1,6 +1,10 @@
 /* Ensure Tailwind v4 scans all shared UI components in packages/ui/src */
 @source "../";
 
+html {
+  scroll-padding-top: 4.5rem;
+}
+
 body {
   font-family: var(--ds-font-sans);
   direction: rtl;
