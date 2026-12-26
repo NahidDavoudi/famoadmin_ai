@@ -3158,7 +3158,34 @@ class FamoApiClient {
     return this.requestJson<null>(`/files/${id}`, { method: 'DELETE' }, 'خطا در حذف فایل');
   }
 
-  // Blog (/api/v1/blog/posts*)
+  // Blog (/api/v1/blog/*)
+  async getBlogCategories(): Promise<ApiEnvelope<BlogCategory[]>> {
+    const res = await this.requestJson<BlogCategory[] | { categories: BlogCategory[] }>(
+      '/blog/categories',
+      {},
+      'خطا در بارگذاری دسته‌بندی‌های وبلاگ'
+    );
+    const categories = Array.isArray(res.data)
+      ? res.data
+      : Array.isArray((res.data as { categories?: BlogCategory[] })?.categories)
+        ? (res.data as { categories: BlogCategory[] }).categories
+        : [];
+    return { ...res, data: categories };
+  }
+
+  async uploadBlogImage(file: File): Promise<ApiEnvelope<{ path: string; url: string }>> {
+    const formData = new FormData();
+    formData.append('image', file);
+    return this.requestJson<{ path: string; url: string }>(
+      '/blog/images',
+      {
+        method: 'POST',
+        body: formData,
+      },
+      'خطا در آپلود تصویر'
+    );
+  }
+
   async getBlogPosts(
     params: GetBlogPostsQuery = {},
     signal?: AbortSignal
@@ -3197,8 +3224,10 @@ class FamoApiClient {
       title: string;
       slug: string;
       category?: string;
-      category_id?: number;
+      category_id?: number | null;
+      author_name?: string | null;
       cover_image?: string | null;
+      cover_image_file?: File | null;
       excerpt?: string;
       content: string;
       meta_description?: string;
@@ -3208,12 +3237,38 @@ class FamoApiClient {
   ): Promise<ApiEnvelope<BlogPost>> {
     const endpoint = id ? `/blog/posts/${id}` : '/blog/posts';
     const method = id ? 'PUT' : 'POST';
+
+    if (payload.cover_image_file instanceof File) {
+      const formData = new FormData();
+      formData.append('title', payload.title);
+      formData.append('slug', payload.slug);
+      if (payload.category) formData.append('category', payload.category);
+      if (payload.category_id !== undefined && payload.category_id !== null) {
+        formData.append('category_id', String(payload.category_id));
+      }
+      formData.append('author_name', payload.author_name ?? '');
+      formData.append('excerpt', payload.excerpt ?? '');
+      formData.append('content', payload.content);
+      formData.append('meta_description', payload.meta_description ?? '');
+      formData.append('is_published', payload.published ? '1' : '0');
+      formData.append('cover_image_file', payload.cover_image_file);
+      return this.requestJson<BlogPost>(
+        endpoint,
+        {
+          method,
+          body: formData,
+        },
+        'خطا در ذخیره پست وبلاگ'
+      );
+    }
+
+    const { cover_image_file: _ignored, ...jsonPayload } = payload;
     return this.requestJson<BlogPost>(
       endpoint,
       {
         method,
         body: JSON.stringify({
-          ...payload,
+          ...jsonPayload,
           is_published: payload.published ? 1 : 0,
         }),
       },

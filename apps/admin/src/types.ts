@@ -500,7 +500,10 @@ export interface BlogPost {
   title: string;
   slug: string;
   category?: string | null;
+  category_name?: string | null;
+  category_slug?: string | null;
   category_id?: number | null;
+  author_name?: string | null;
   cover_image?: string | null;
   excerpt?: string | null;
   content: string;

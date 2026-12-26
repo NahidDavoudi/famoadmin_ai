@@ -61,9 +61,23 @@
   text-decoration: underline;
 }
 .rte-content img {
+  display: block;
   max-width: 100%;
+  height: auto;
   border-radius: 0.75rem;
-  margin: 0.75rem 0;
+  margin: 0.75rem auto;
+}
+.rte-content figure {
+  margin: 1rem 0;
+  text-align: center;
+}
+.rte-content figure img {
+  margin: 0 auto;
+}
+.rte-content figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--ds-color-neutral-500);
 }
 .rte-content hr {
   border: 0;

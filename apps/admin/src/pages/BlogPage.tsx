@@ -19,17 +19,34 @@ import {
   RemoveFormatting,
   ChevronRight,
   ChevronLeft,
+  ImagePlus,
+  Upload,
+  Loader2,
+  Link2,
+  User,
 } from 'lucide-react';
 import API from '../lib/api';
 import { formatGregorianToJalali, toPersianDigits } from '../lib/jalali';
 import { useTableSort, type TableSortConfig, type TableSortState } from '../lib/table-sort';
+import { resolveEntityImageUrl } from '../lib/image-upload';
 import {
   stripHtmlToText,
   validateBlogPostForm,
   type FieldErrors,
 } from '../lib/form-validation';
-import type { BlogPost, BlogSortKey, SortOrder, ToastType } from '../types';
-import { Badge, ConfirmModal, ActionButton, FieldError, getFieldClass, DataTable, RowActions, useHasOuterTabGroup, type Column, type RowActionItem } from '@famo/ui';
+import type { BlogCategory, BlogPost, BlogSortKey, SortOrder, ToastType } from '../types';
+import {
+  Badge,
+  ConfirmModal,
+  ActionButton,
+  FieldError,
+  getFieldClass,
+  DataTable,
+  RowActions,
+  useHasOuterTabGroup,
+  type Column,
+  type RowActionItem,
+} from '@famo/ui';
 
 const BLOG_SORT_CONFIG: TableSortConfig<BlogSortKey> = {
   allowedKeys: ['published_at', 'title', 'views', 'status'],
@@ -48,18 +65,36 @@ interface BlogPageProps {
   showToast: (message: string, type?: ToastType) => void;
 }
 
-const CATEGORIES = [
-  'دانش‌آموزی',
-  'روش مطالعه',
-  'مشاوره تحصیلی',
-  'اخبار',
-  'داستان موفقیت',
-];
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/pjpeg']);
+const ALLOWED_IMAGE_EXT = /\.(jpe?g|jfif|png|webp)$/i;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-type BlogFieldKey = 'title' | 'slug' | 'category' | 'content' | 'cover_image';
+type BlogFieldKey = 'title' | 'slug' | 'category' | 'author_name' | 'content' | 'cover_image';
+
+function validateImageFile(file: File): string | null {
+  const isImage = ALLOWED_IMAGE_TYPES.has(file.type) || ALLOWED_IMAGE_EXT.test(file.name);
+  if (!isImage) {
+    return 'فقط تصاویر JPG، PNG یا WebP مجاز هستند';
+  }
+  if (file.size > MAX_IMAGE_BYTES) {
+    return 'حجم تصویر نباید بیشتر از ۱۰ مگابایت باشد';
+  }
+  return null;
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
 
 export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
   const [posts, setPosts] = useState<BlogPost[]>([]);
+  const [categories, setCategories] = useState<BlogCategory[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -72,17 +107,44 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
   const [formState, setFormState] = useState({
     title: '',
     slug: '',
+    category_id: '',
     category: '',
+    author_name: '',
     cover_image: '',
     excerpt: '',
     content: '',
     meta_description: '',
     is_published: true,
   });
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
+  const [isDraggingCover, setIsDraggingCover] = useState(false);
+  const [uploadingBodyImage, setUploadingBodyImage] = useState(false);
+  const [bodyImageError, setBodyImageError] = useState<string | null>(null);
   const [errors, setErrors] = useState<FieldErrors<BlogFieldKey>>({});
 
   const editorRef = useRef<HTMLDivElement | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const bodyImageInputRef = useRef<HTMLInputElement | null>(null);
+  const savedRangeRef = useRef<Range | null>(null);
   const sortCtrlRef = useRef<ReturnType<typeof useTableSort<BlogSortKey>> | null>(null);
+
+  const loadCategories = useCallback(async () => {
+    setCategoriesLoading(true);
+    setCategoriesError(null);
+    try {
+      const res = await API.getBlogCategories();
+      const rows = Array.isArray(res.data) ? res.data : [];
+      setCategories(rows);
+      return rows;
+    } catch {
+      setCategoriesError('خطا در دریافت دسته‌بندی‌ها');
+      return [];
+    } finally {
+      setCategoriesLoading(false);
+    }
+  }, []);
 
   const loadPosts = useCallback(
     async (
@@ -140,21 +202,83 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
   sortCtrlRef.current = sortCtrl;
 
   useEffect(() => {
+    loadCategories();
     loadPosts(sortCtrl.page, { sort: sortCtrl.sort, order: sortCtrl.order });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (coverPreviewUrl && coverPreviewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(coverPreviewUrl);
+      }
+    };
+  }, [coverPreviewUrl]);
+
+  const setSelectedCoverFile = (file: File | null) => {
+    if (!file) {
+      if (coverPreviewUrl && coverPreviewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(coverPreviewUrl);
+      }
+      setCoverFile(null);
+      setCoverPreviewUrl(null);
+      return;
+    }
+
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setErrors((prev) => ({ ...prev, cover_image: validationError }));
+      return;
+    }
+
+    if (coverPreviewUrl && coverPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(coverPreviewUrl);
+    }
+    setCoverFile(file);
+    setCoverPreviewUrl(URL.createObjectURL(file));
+    setErrors((prev) => ({ ...prev, cover_image: undefined }));
+    setShowCoverUrlInput(false);
+  };
+
+  const clearCover = () => {
+    setSelectedCoverFile(null);
+    setFormState((prev) => ({ ...prev, cover_image: '' }));
+    if (coverInputRef.current) {
+      coverInputRef.current.value = '';
+    }
+    setErrors((prev) => ({ ...prev, cover_image: undefined }));
+  };
+
   const openEditor = async (post?: BlogPost) => {
     setErrors({});
+    setBodyImageError(null);
+    setSelectedCoverFile(null);
+    setShowCoverUrlInput(false);
+
+    const availableCats = categories.length > 0 ? categories : await loadCategories();
+
     if (post) {
       try {
         const res = await API.getBlogPost(post.id);
         const fullPost = res.data?.post || post;
+        const matchedCat =
+          availableCats.find((c) => fullPost.category_id && c.id === Number(fullPost.category_id)) ||
+          availableCats.find(
+            (c) =>
+              (fullPost.category_slug && c.slug === fullPost.category_slug) ||
+              (fullPost.category_name && c.name === fullPost.category_name) ||
+              (fullPost.category && (c.slug === fullPost.category || c.name === fullPost.category))
+          );
+
         setEditingPostId(fullPost.id);
         setFormState({
           title: String(fullPost.title ?? ''),
           slug: String(fullPost.slug ?? ''),
-          category: String(fullPost.category ?? ''),
+          category_id: matchedCat ? String(matchedCat.id) : fullPost.category_id ? String(fullPost.category_id) : '',
+          category: matchedCat
+            ? matchedCat.name
+            : String(fullPost.category_name ?? fullPost.category ?? ''),
+          author_name: String(fullPost.author_name ?? ''),
           cover_image: String(fullPost.cover_image ?? ''),
           excerpt: String(fullPost.excerpt ?? ''),
           content: String(fullPost.content ?? ''),
@@ -175,7 +299,9 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       setFormState({
         title: '',
         slug: '',
+        category_id: '',
         category: '',
+        author_name: '',
         cover_image: '',
         excerpt: '',
         content: '',
@@ -191,6 +317,119 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
     }
   };
 
+  const closeEditor = () => {
+    setSelectedCoverFile(null);
+    setBodyImageError(null);
+    setIsEditingView(false);
+    setErrors({});
+  };
+
+  const syncEditorContent = () => {
+    const html = editorRef.current?.innerHTML || '';
+    setFormState((prev) => ({
+      ...prev,
+      content: html,
+    }));
+    if (errors.content && (stripHtmlToText(html) || /<img\b/i.test(html))) {
+      setErrors((prev) => ({ ...prev, content: undefined }));
+    }
+  };
+
+  const saveEditorSelection = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || !editorRef.current) return;
+    const range = sel.getRangeAt(0);
+    if (editorRef.current.contains(range.commonAncestorContainer)) {
+      savedRangeRef.current = range.cloneRange();
+    }
+  };
+
+  const insertHtmlAtSelection = (html: string) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+
+    const sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      if (savedRangeRef.current && editor.contains(savedRangeRef.current.commonAncestorContainer)) {
+        sel.addRange(savedRangeRef.current);
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        range.collapse(false);
+        sel.addRange(range);
+      }
+    }
+
+    const inserted = document.execCommand('insertHTML', false, html);
+    if (!inserted) {
+      editor.innerHTML += html;
+    }
+    savedRangeRef.current = null;
+    syncEditorContent();
+  };
+
+  const uploadAndInsertBodyImage = async (file: File) => {
+    setBodyImageError(null);
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      setBodyImageError(validationError);
+      showToast(validationError, 'error');
+      return;
+    }
+
+    setUploadingBodyImage(true);
+    try {
+      const res = await API.uploadBlogImage(file);
+      const uploadedUrl = res.data?.url || (res.data?.path ? resolveEntityImageUrl(res.data.path) : null);
+      if (!uploadedUrl) {
+        throw new Error('آدرس تصویر آپلودشده دریافت نشد');
+      }
+      const altText = escapeHtmlAttr(
+        formState.title.trim() || file.name.replace(/\.[^.]+$/, '') || 'تصویر مقاله'
+      );
+      const safeUrl = escapeHtmlAttr(uploadedUrl);
+      insertHtmlAtSelection(
+        `<figure class="blog-figure"><img src="${safeUrl}" alt="${altText}" loading="lazy" decoding="async" /></figure><p><br></p>`
+      );
+      showToast('تصویر در متن مقاله درج شد', 'success');
+    } catch (err) {
+      const msg = (err as Error).message || 'خطا در آپلود تصویر مقاله';
+      setBodyImageError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUploadingBodyImage(false);
+      if (bodyImageInputRef.current) {
+        bodyImageInputRef.current.value = '';
+      }
+    }
+  };
+
+  const handleEditorPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const imageItem = items.find((item) => item.kind === 'file' && item.type.startsWith('image/'));
+    if (imageItem) {
+      const file = imageItem.getAsFile();
+      if (file) {
+        e.preventDefault();
+        saveEditorSelection();
+        void uploadAndInsertBodyImage(file);
+      }
+    }
+  };
+
+  const handleEditorDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    const files = Array.from(e.dataTransfer?.files || []);
+    const imageFile = files.find((f) => f.type.startsWith('image/') || ALLOWED_IMAGE_EXT.test(f.name));
+    if (imageFile) {
+      e.preventDefault();
+      e.stopPropagation();
+      saveEditorSelection();
+      void uploadAndInsertBodyImage(imageFile);
+    }
+  };
+
   const applyCommand = (command: string, value?: string) => {
     if (!editorRef.current) return;
     editorRef.current.focus();
@@ -199,28 +438,23 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
     } else {
       document.execCommand(command, false, undefined);
     }
-    const html = editorRef.current?.innerHTML || '';
-    setFormState((prev) => ({
-      ...prev,
-      content: html,
-    }));
-    if (errors.content && stripHtmlToText(html)) {
-      setErrors((prev) => ({ ...prev, content: undefined }));
-    }
+    syncEditorContent();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || uploadingBodyImage) return;
 
     const currentHtml =
       editorRef.current?.innerHTML.trim() || String(formState.content ?? '').trim();
     const validationErrors = validateBlogPostForm({
       title: formState.title,
       slug: formState.slug,
-      category: formState.category,
+      category: formState.category_id || formState.category,
+      author_name: formState.author_name,
       content: currentHtml,
       cover_image: formState.cover_image,
+      hasCoverImageFile: Boolean(coverFile),
     });
     setErrors(validationErrors);
 
@@ -231,12 +465,16 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
 
     setSubmitting(true);
     try {
+      const numericCatId = formState.category_id ? Number(formState.category_id) : null;
       await API.saveBlogPost(
         {
           title: String(formState.title ?? '').trim(),
           slug: String(formState.slug ?? '').trim(),
+          category_id: numericCatId && numericCatId > 0 ? numericCatId : null,
           category: String(formState.category ?? '').trim() || undefined,
-          cover_image: String(formState.cover_image ?? '').trim() || null,
+          author_name: String(formState.author_name ?? '').trim() || null,
+          cover_image: coverFile ? undefined : String(formState.cover_image ?? '').trim() || null,
+          cover_image_file: coverFile,
           excerpt: String(formState.excerpt ?? '').trim(),
           content: currentHtml,
           meta_description: String(formState.meta_description ?? '').trim(),
@@ -244,6 +482,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
         },
         editingPostId
       );
+      setSelectedCoverFile(null);
       setIsEditingView(false);
       setErrors({});
       await loadPosts();
@@ -268,6 +507,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
   };
 
   const hasOuterGroupHeader = useHasOuterTabGroup();
+  const activeCoverPreview = coverPreviewUrl || resolveEntityImageUrl(formState.cover_image);
 
   if (isEditingView) {
     return (
@@ -287,11 +527,8 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
           <ActionButton
             type="button"
             variant="secondary"
-            disabled={submitting}
-            onClick={() => {
-              setIsEditingView(false);
-              setErrors({});
-            }}
+            disabled={submitting || uploadingBodyImage}
+            onClick={closeEditor}
             icon={<ArrowRight className="w-4 h-4" />}
             aria-label="بازگشت به فهرست"
             className="px-4 py-2.5 whitespace-nowrap"
@@ -308,10 +545,11 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="blogTitleInput" className="block text-xs font-medium text-slate-600 mb-1">
                 عنوان پست <span className="text-red-500">*</span>
               </label>
               <input
+                id="blogTitleInput"
                 type="text"
                 placeholder="عنوان مقاله آموزشی..."
                 aria-invalid={Boolean(errors.title)}
@@ -325,10 +563,11 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
               <FieldError message={errors.title} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
+              <label htmlFor="blogSlugInput" className="block text-xs font-medium text-slate-600 mb-1">
                 اسلاگ (URL) <span className="text-red-500">*</span>
               </label>
               <input
+                id="blogSlugInput"
                 type="text"
                 placeholder="my-blog-post"
                 dir="ltr"
@@ -346,51 +585,225 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                دسته‌بندی <span className="text-red-500">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="blogCategorySelect" className="block text-xs font-medium text-slate-600">
+                  دسته‌بندی <span className="text-red-500">*</span>
+                </label>
+                {categoriesError && (
+                  <button
+                    type="button"
+                    onClick={() => void loadCategories()}
+                    className="text-xs text-primary hover:underline cursor-pointer"
+                  >
+                    تلاش مجدد
+                  </button>
+                )}
+              </div>
               <select
+                id="blogCategorySelect"
                 aria-invalid={Boolean(errors.category)}
-                value={formState.category}
+                disabled={categoriesLoading}
+                value={formState.category_id}
                 onChange={(e) => {
-                  setFormState({ ...formState, category: e.target.value });
+                  const selectedId = e.target.value;
+                  const cat = categories.find((c) => String(c.id) === selectedId);
+                  setFormState({
+                    ...formState,
+                    category_id: selectedId,
+                    category: cat?.name || '',
+                  });
                   if (errors.category) setErrors((prev) => ({ ...prev, category: undefined }));
                 }}
                 className={getFieldClass(Boolean(errors.category))}
               >
-                <option value="">انتخاب کنید</option>
-                {CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
+                <option value="">
+                  {categoriesLoading ? 'در حال بارگذاری دسته‌بندی‌ها...' : 'انتخاب کنید'}
+                </option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={String(cat.id)}>
+                    {cat.name}
                   </option>
                 ))}
               </select>
+              {categoriesError && (
+                <p role="alert" className="mt-1 text-xs text-red-600">
+                  {categoriesError}
+                </p>
+              )}
               <FieldError message={errors.category} />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                تصویر کاور (URL اختیاری)
+              <label htmlFor="blogAuthorInput" className="block text-xs font-medium text-slate-600 mb-1">
+                نویسنده مقاله
               </label>
-              <input
-                type="url"
-                dir="ltr"
-                placeholder="https://example.com/cover.jpg"
-                aria-invalid={Boolean(errors.cover_image)}
-                value={formState.cover_image}
-                onChange={(e) => {
-                  setFormState({ ...formState, cover_image: e.target.value });
-                  if (errors.cover_image)
-                    setErrors((prev) => ({ ...prev, cover_image: undefined }));
-                }}
-                className={getFieldClass(Boolean(errors.cover_image), 'text-start')}
-              />
-              <FieldError message={errors.cover_image} />
+              <div className="relative">
+                <User
+                  className="w-4 h-4 text-slate-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <input
+                  id="blogAuthorInput"
+                  type="text"
+                  maxLength={150}
+                  placeholder="مثلاً: دکتر محمد موسوی"
+                  aria-invalid={Boolean(errors.author_name)}
+                  value={formState.author_name}
+                  onChange={(e) => {
+                    setFormState({ ...formState, author_name: e.target.value });
+                    if (errors.author_name) {
+                      setErrors((prev) => ({ ...prev, author_name: undefined }));
+                    }
+                  }}
+                  className={getFieldClass(Boolean(errors.author_name), 'pr-9')}
+                />
+              </div>
+              <FieldError message={errors.author_name} />
             </div>
           </div>
 
+          {/* Direct Cover Image Uploader */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-xs font-medium text-slate-600">
+                تصویر کاور مقاله (اختیاری)
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowCoverUrlInput((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
+              >
+                <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{showCoverUrlInput ? 'مخفی کردن لینک' : 'یا وارد کردن لینک تصویر'}</span>
+              </button>
+            </div>
+
+            <input
+              ref={coverInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                if (file) {
+                  setSelectedCoverFile(file);
+                }
+              }}
+            />
+
+            {activeCoverPreview ? (
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                <div className="w-full sm:w-48 aspect-[16/10] rounded-lg overflow-hidden border border-slate-200 bg-white shrink-0">
+                  <img
+                    src={activeCoverPreview}
+                    alt="پیش‌نمایش تصویر کاور"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="flex-1 min-w-0 space-y-2">
+                  <p className="text-xs font-medium text-slate-700 truncate">
+                    {coverFile ? coverFile.name : 'تصویر کاور فعلی'}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {coverFile
+                      ? `${(coverFile.size / 1024).toFixed(0)} کیلوبایت — هنگام ذخیره آپلود و به WebP تبدیل می‌شود`
+                      : 'نسبت تصویر پیشنهادی: ۱۶ به ۱۰ (افقی)'}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => coverInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>تغییر تصویر</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearCover}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 transition cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>حذف تصویر</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => coverInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    coverInputRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingCover(true);
+                }}
+                onDragLeave={() => setIsDraggingCover(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingCover(false);
+                  const file = e.dataTransfer.files?.[0] || null;
+                  if (file) {
+                    setSelectedCoverFile(file);
+                  }
+                }}
+                className={`flex flex-col items-center justify-center gap-2 px-4 py-7 rounded-xl border-2 border-dashed text-center transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                  errors.cover_image
+                    ? 'border-red-400 bg-red-50/40'
+                    : isDraggingCover
+                      ? 'border-primary bg-primary/5'
+                      : 'border-slate-300 bg-slate-50/60 hover:border-primary/60 hover:bg-slate-50'
+                }`}
+              >
+                <div className="w-11 h-11 rounded-full bg-white border border-slate-200 flex items-center justify-center text-primary shadow-xs">
+                  <ImagePlus className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold text-slate-700">
+                    برای آپلود تصویر کاور کلیک کنید یا فایل را اینجا رها کنید
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    فرمت‌های مجاز: JPG، PNG، WebP • حداکثر حجم: ۱۰ مگابایت • نسبت پیشنهادی: ۱۶:۱۰
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {showCoverUrlInput && (
+              <div>
+                <input
+                  type="url"
+                  dir="ltr"
+                  placeholder="https://example.com/cover.jpg"
+                  aria-label="لینک تصویر کاور"
+                  aria-invalid={Boolean(errors.cover_image)}
+                  value={formState.cover_image}
+                  onChange={(e) => {
+                    if (coverFile) setSelectedCoverFile(null);
+                    setFormState({ ...formState, cover_image: e.target.value });
+                    if (errors.cover_image) {
+                      setErrors((prev) => ({ ...prev, cover_image: undefined }));
+                    }
+                  }}
+                  className={getFieldClass(Boolean(errors.cover_image), 'text-start')}
+                />
+              </div>
+            )}
+
+            <FieldError message={errors.cover_image} />
+          </div>
+
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">خلاصه پست</label>
+            <label htmlFor="blogExcerptInput" className="block text-xs font-medium text-slate-600 mb-1">
+              خلاصه پست
+            </label>
             <textarea
+              id="blogExcerptInput"
               rows={2}
               placeholder="خلاصه کوتاه برای پیش‌نمایش کارت..."
               value={formState.excerpt}
@@ -400,9 +813,28 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">
-              محتوای کامل <span className="text-red-500">*</span>
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-xs font-medium text-slate-600">
+                محتوای کامل <span className="text-red-500">*</span>
+              </label>
+              <span className="text-[11px] text-slate-500">
+                می‌توانید تصویر را از نوار ابزار آپلود کنید یا مستقیم داخل متن بکشید/Paste کنید
+              </span>
+            </div>
+
+            <input
+              ref={bodyImageInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  void uploadAndInsertBodyImage(file);
+                }
+              }}
+            />
+
             <div
               className={`border-2 rounded-xl overflow-hidden transition-colors ${
                 errors.content
@@ -419,6 +851,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('bold')}
                   title="ضخیم"
+                  aria-label="ضخیم"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <Bold className="w-4 h-4" />
@@ -427,6 +860,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('italic')}
                   title="مورب"
+                  aria-label="مورب"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <Italic className="w-4 h-4" />
@@ -435,15 +869,17 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('underline')}
                   title="زیرخط"
+                  aria-label="زیرخط"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <Underline className="w-4 h-4" />
                 </button>
-                <span className="w-px h-5 bg-slate-200 mx-1" />
+                <span className="w-px h-5 bg-slate-200 mx-1" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => applyCommand('formatBlock', 'h2')}
                   title="تیتر ۲"
+                  aria-label="تیتر ۲"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <Heading2 className="w-4 h-4" />
@@ -452,15 +888,17 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('formatBlock', 'h3')}
                   title="تیتر ۳"
+                  aria-label="تیتر ۳"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <Heading3 className="w-4 h-4" />
                 </button>
-                <span className="w-px h-5 bg-slate-200 mx-1" />
+                <span className="w-px h-5 bg-slate-200 mx-1" aria-hidden="true" />
                 <button
                   type="button"
                   onClick={() => applyCommand('insertUnorderedList')}
                   title="لیست نقطه‌ای"
+                  aria-label="لیست نقطه‌ای"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <List className="w-4 h-4" />
@@ -469,6 +907,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('insertOrderedList')}
                   title="لیست شماره‌دار"
+                  aria-label="لیست شماره‌دار"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <ListOrdered className="w-4 h-4" />
@@ -477,6 +916,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('formatBlock', 'blockquote')}
                   title="نقل‌قول"
+                  aria-label="نقل‌قول"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <Quote className="w-4 h-4" />
@@ -485,6 +925,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('formatBlock', 'pre')}
                   title="کد"
+                  aria-label="کد"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <Code className="w-4 h-4" />
@@ -493,9 +934,30 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                   type="button"
                   onClick={() => applyCommand('removeFormat')}
                   title="پاک‌کردن قالب"
+                  aria-label="پاک‌کردن قالب"
                   className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
                 >
                   <RemoveFormatting className="w-4 h-4" />
+                </button>
+                <span className="w-px h-5 bg-slate-200 mx-1" aria-hidden="true" />
+                <button
+                  type="button"
+                  disabled={uploadingBodyImage}
+                  onMouseDown={saveEditorSelection}
+                  onClick={() => {
+                    saveEditorSelection();
+                    bodyImageInputRef.current?.click();
+                  }}
+                  title="آپلود و درج تصویر در متن"
+                  aria-label="آپلود و درج تصویر در متن"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-primary/5 hover:border-primary/40 text-xs font-semibold text-primary disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer transition"
+                >
+                  {uploadingBodyImage ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ImagePlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>{uploadingBodyImage ? 'در حال آپلود...' : 'درج تصویر'}</span>
                 </button>
               </div>
               <div
@@ -507,27 +969,27 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
                 aria-multiline="true"
                 aria-invalid={Boolean(errors.content)}
                 data-placeholder="متن کامل پست را اینجا بنویسید..."
-                onInput={(e) => {
-                  const html = (e.target as HTMLDivElement).innerHTML;
-                  setFormState((prev) => ({
-                    ...prev,
-                    content: html,
-                  }));
-                  if (errors.content && stripHtmlToText(html)) {
-                    setErrors((prev) => ({ ...prev, content: undefined }));
-                  }
-                }}
-                className="rte-content min-h-[260px] p-4 text-sm leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 bg-white"
+                onInput={syncEditorContent}
+                onBlur={saveEditorSelection}
+                onPaste={handleEditorPaste}
+                onDrop={handleEditorDrop}
+                className="rte-content min-h-[280px] p-4 text-sm leading-relaxed focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30 bg-white"
               />
             </div>
+            {bodyImageError && (
+              <p role="alert" className="mt-1.5 text-xs text-red-600">
+                {bodyImageError}
+              </p>
+            )}
             <FieldError message={errors.content} />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-1">
+            <label htmlFor="blogMetaInput" className="block text-xs font-medium text-slate-600 mb-1">
               توضیحات متا (SEO)
             </label>
             <input
+              id="blogMetaInput"
               type="text"
               maxLength={300}
               placeholder="توضیحات برای موتورهای جستجو (حداکثر ۳۰۰ کاراکتر)"
@@ -553,6 +1015,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
             <ActionButton
               type="submit"
               loading={submitting}
+              disabled={uploadingBodyImage}
               loadingText="در حال ذخیره پست..."
               icon={<Save className="w-4 h-4" />}
               className="px-6 py-2.5"
@@ -562,11 +1025,8 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
             <ActionButton
               type="button"
               variant="secondary"
-              disabled={submitting}
-              onClick={() => {
-                setIsEditingView(false);
-                setErrors({});
-              }}
+              disabled={submitting || uploadingBodyImage}
+              onClick={closeEditor}
               icon={<X className="w-4 h-4" />}
               className="px-5 py-2.5"
             >
@@ -586,43 +1046,55 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       priority: 'primary',
       isMobileTitle: true,
       cellClassName: 'min-w-0',
-      cell: (p) => (
-        <div className="min-w-0">
-          <div className="font-semibold text-slate-800 whitespace-normal break-words line-clamp-2 max-w-prose">
-            {p.title}
-          </div>
-          {p.excerpt && (
-            <div className="text-xs font-normal text-slate-500 whitespace-normal break-words line-clamp-2 max-w-prose mt-0.5">
-              {p.excerpt}
+      cell: (p) => {
+        const thumbUrl = resolveEntityImageUrl(p.cover_image);
+        return (
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-16 aspect-[16/10] rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0 hidden sm:flex items-center justify-center">
+              {thumbUrl ? (
+                <img
+                  src={thumbUrl}
+                  alt=""
+                  loading="lazy"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <Newspaper className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              )}
             </div>
-          )}
-        </div>
-      ),
+            <div className="min-w-0">
+              <div className="font-semibold text-slate-800 whitespace-normal break-words line-clamp-2 max-w-prose">
+                {p.title}
+              </div>
+              {p.excerpt && (
+                <div className="text-xs font-normal text-slate-500 whitespace-normal break-words line-clamp-2 max-w-prose mt-0.5">
+                  {p.excerpt}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'author_name',
+      header: 'نویسنده',
+      priority: 'desktop-only',
+      mobileVisible: false,
+      headerClassName: 'w-28 xl:w-36',
+      cellClassName: 'w-28 xl:w-36 text-slate-600 text-xs font-medium whitespace-normal break-words',
+      value: (p) => p.author_name || '',
+      cell: (p) => p.author_name || '-',
     },
     {
       key: 'category',
       header: 'دسته‌بندی',
       priority: 'secondary',
       mobileLabel: 'دسته‌بندی',
-      headerClassName: 'w-24 xl:w-32',
-      cellClassName: 'w-24 xl:w-32 text-slate-600 font-medium whitespace-normal break-words',
-      value: (p) => p.category,
-      cell: (p) => p.category || '-',
-    },
-    {
-      key: 'slug',
-      header: 'اسلاگ',
-      priority: 'desktop-only',
-      mobileVisible: false,
       headerClassName: 'w-28 xl:w-36',
-      cellClassName: 'w-28 xl:w-36 min-w-0',
-      cell: (p) => (
-        <div dir="ltr" className="min-w-0">
-          <code className="block text-xs text-slate-600 bg-slate-100 px-2 py-1 rounded truncate">
-            {p.slug}
-          </code>
-        </div>
-      ),
+      cellClassName: 'w-28 xl:w-36 text-slate-600 font-medium whitespace-normal break-words',
+      value: (p) => p.category_name || p.category || '',
+      cell: (p) => p.category_name || p.category || '-',
     },
     {
       key: 'status',
@@ -676,7 +1148,9 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
 
   return (
     <div id="page-blog" className="space-y-5">
-      <div className={`flex flex-col sm:flex-row ${hasOuterGroupHeader ? 'justify-end' : 'justify-between'} items-start sm:items-center gap-3`}>
+      <div
+        className={`flex flex-col sm:flex-row ${hasOuterGroupHeader ? 'justify-end' : 'justify-between'} items-start sm:items-center gap-3`}
+      >
         {!hasOuterGroupHeader && (
           <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
             <Newspaper className="w-6 h-6" aria-hidden="true" />

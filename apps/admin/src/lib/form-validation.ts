@@ -191,7 +191,9 @@ export interface BlogPostFormInput {
   slug: string;
   category: string;
   content: string;
+  author_name?: string;
   cover_image?: string;
+  hasCoverImageFile?: boolean;
 }
 
 export function stripHtmlToText(html: unknown): string {
@@ -203,8 +205,10 @@ export function stripHtmlToText(html: unknown): string {
 
 export function validateBlogPostForm(
   input: BlogPostFormInput
-): FieldErrors<'title' | 'slug' | 'category' | 'content' | 'cover_image'> {
-  const errors: FieldErrors<'title' | 'slug' | 'category' | 'content' | 'cover_image'> = {};
+): FieldErrors<'title' | 'slug' | 'category' | 'content' | 'author_name' | 'cover_image'> {
+  const errors: FieldErrors<
+    'title' | 'slug' | 'category' | 'content' | 'author_name' | 'cover_image'
+  > = {};
 
   if (!safeTrim(input.title)) {
     errors.title = 'عنوان پست وبلاگ الزامی است';
@@ -218,13 +222,20 @@ export function validateBlogPostForm(
     errors.category = 'انتخاب دسته‌بندی الزامی است';
   }
 
-  if (!stripHtmlToText(input.content)) {
+  const authorName = safeTrim(input.author_name);
+  if (authorName.length > 150) {
+    errors.author_name = 'نام نویسنده نمی‌تواند بیشتر از ۱۵۰ کاراکتر باشد';
+  }
+
+  if (!stripHtmlToText(input.content) && !/<img\b/i.test(String(input.content ?? ''))) {
     errors.content = 'محتوای کامل پست نمی‌تواند خالی باشد';
   }
 
-  const coverImage = safeTrim(input.cover_image);
-  if (coverImage !== '' && !/^(https?:\/\/|\/)/i.test(coverImage)) {
-    errors.cover_image = 'آدرس تصویر باید با http:// یا https:// شروع شود';
+  if (!input.hasCoverImageFile) {
+    const coverImage = safeTrim(input.cover_image);
+    if (coverImage !== '' && !/^(https?:\/\/|\/|uploads\/|blog\/)/i.test(coverImage)) {
+      errors.cover_image = 'آدرس تصویر باید با http:// یا https:// شروع شود';
+    }
   }
 
   return errors;
