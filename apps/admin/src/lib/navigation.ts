@@ -73,7 +73,6 @@ export const NAV_GROUPS: readonly NavGroupConfig[] = [
     tabs: [
       { id: 'activity_logs', label: 'لاگ فعالیت‌ها' },
       { id: 'teacher_checkins', label: 'ورود مدرسین', guard: 'adminOnly' },
-      { id: 'lernito_sync', label: 'همگام‌سازی لرنیتو', guard: 'adminOnly' },
       { id: 'reports', label: 'گزارش‌ها' },
     ],
   },
@@ -113,7 +112,7 @@ export const LEGACY_TAB_MAP: Readonly<Record<string, RouteTarget>> = {
   'blog-editor': { group: 'site-content', section: 'blog' },
   activity_logs: { group: 'monitoring', section: 'activity_logs' },
   teacher_checkins: { group: 'monitoring', section: 'teacher_checkins' },
-  lernito_sync: { group: 'monitoring', section: 'lernito_sync' },
+  lernito_sync: { group: 'overview', section: 'overview' },
   reports: { group: 'monitoring', section: 'reports' },
   analytics: { group: 'overview', section: 'overview' },
 };

@@ -45,7 +45,7 @@ function renderWithApi(element: React.ReactElement): string {
   );
 }
 
-test('Internal-manager sidebar has 4 groups (no tuition), Daily Ops has 2 tabs, and Exams has 3 tabs', () => {
+test('Internal-manager sidebar has 4 groups (no tuition), Daily Ops has 2 tabs, and Exams has 4 tabs', () => {
   assert.deepEqual(
     MANAGER_NAV_ITEMS.map((item) => item.id),
     ['today', 'appointments', 'exams', 'students']
@@ -56,7 +56,7 @@ test('Internal-manager sidebar has 4 groups (no tuition), Daily Ops has 2 tabs, 
   );
   assert.deepEqual(
     MANAGER_EXAM_TABS.map((tab) => tab.id),
-    ['exams', 'exam_entry', 'files']
+    ['exams', 'exam_entry', 'shelves', 'files']
   );
 });
 

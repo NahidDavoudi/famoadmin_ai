@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookmarkX,
@@ -98,11 +98,30 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
   onCloseMobile,
 }) => {
   const [shelfFilterMode, setShelfFilterMode] = useState<'all' | 'assigned'>('all');
+  const lastAutoModeStudentRef = useRef<number | null>(null);
 
   const assignedCount = useMemo(
     () => shelves.filter((s) => Boolean(s.is_assigned)).length,
     [shelves]
   );
+
+  // Default to "assigned" shelves once per student selection whenever that student already has linked shelves,
+  // eliminating the need to search through messy/English Lernito shelf names during Exam Entry.
+  useEffect(() => {
+    const sid = selectedStudent?.id ?? null;
+    if (sid === null) {
+      lastAutoModeStudentRef.current = null;
+      return;
+    }
+    if (lastAutoModeStudentRef.current === sid) return;
+    if (assignedCount > 0) {
+      setShelfFilterMode('assigned');
+      lastAutoModeStudentRef.current = sid;
+    } else if (!shelvesLoading) {
+      setShelfFilterMode('all');
+      lastAutoModeStudentRef.current = sid;
+    }
+  }, [selectedStudent?.id, assignedCount, shelvesLoading]);
 
   const visibleShelves = useMemo(
     () => filterShelvesByMode(shelves, shelfFilterMode),

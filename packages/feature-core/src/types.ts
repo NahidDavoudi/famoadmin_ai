@@ -301,16 +301,28 @@ export interface ExamComment {
   updated_at: string;
 }
 
+export interface LernitoShelfAssignedStudent {
+  id: number;
+  name: string;
+  grade?: number | null;
+  field?: string | null;
+}
+
 export interface LernitoShelf {
   id: number;
   account?: string | null;
   lernito_id?: string | null;
   title: string;
+  original_title?: string | null;
+  display_name?: string | null;
   color?: string | null;
   question_count: number;
   effective_question_count?: number | null;
   is_active: boolean;
   is_assigned?: boolean;
+  assigned_students?: LernitoShelfAssignedStudent[];
+  has_remote_changes?: boolean;
+  has_question_pdf?: boolean;
   missing_since?: string | null;
   notes?: string | null;
   lernito_created_at?: string | null;
@@ -324,8 +336,165 @@ export interface GetLernitoShelvesQuery {
   q?: string;
   student_id?: number;
   active_only?: boolean;
+  unassigned_only?: boolean;
+  has_changes?: boolean;
   page?: number;
   per_page?: number;
+}
+
+export interface LernitoAccountOption {
+  id: string;
+  label: string;
+}
+
+export interface LernitoSyncStatus {
+  is_running: boolean;
+  sync_scope?: string;
+  lock_ttl_seconds?: number;
+  configured_accounts?: string[];
+  job?: {
+    job_id?: string;
+    status?: string;
+    accounts?: string[];
+    started_at?: string;
+    updated_at?: string;
+    finished_at?: string | null;
+    progress?: {
+      phase?: string;
+      current_account?: string | null;
+      accounts_total?: number;
+      accounts_done?: number;
+      shelves_fetched?: number;
+      shelves_changed?: number;
+      shelves_deactivated?: number;
+    };
+    last_error?: string | null;
+  } | null;
+}
+
+export interface LernitoShelfContent {
+  shelf?: {
+    id?: number;
+    lernito_id?: string;
+    account?: string;
+    name?: string;
+    record_count?: number;
+    has_remote_changes?: boolean;
+  };
+  effective_units?: Array<{
+    position: number;
+    display_number: number;
+    parent_position: number;
+    sub_part_index: number | null;
+    question_lernito_id: string;
+    question_html: string;
+    parent_question_html: string;
+    answer_key: number | null;
+    gradeable: boolean;
+    choice_count: number;
+    warning_code?: string | null;
+  }>;
+  record_count?: number;
+  question_count?: number;
+  effective_question_count?: number | null;
+  answer_key_count?: number;
+  missing_count?: number;
+  questions_ready_at?: string | null;
+  answers_synced_at?: string | null;
+  last_error?: string | null;
+  fetched_this_call?: { questions?: number; answers?: boolean };
+}
+
+export interface LernitoGeneratedPdf {
+  artifact_id: string;
+  shelf_id?: number | null;
+  shelf_name?: string | null;
+  shelf_display_name?: string | null;
+  shelf_account?: string | null;
+  kind: 'question' | 'answersheet' | 'zip';
+  student_id?: number | null;
+  student_name?: string | null;
+  display_title?: string | null;
+  file_name: string;
+  size_bytes: number;
+  duration_label?: string | null;
+  exam_date_label?: string | null;
+  published_to_students: boolean;
+  linked_students?: Array<{ id: number; name: string }>;
+  generated_at: string;
+  download_url: string;
+}
+
+export interface LernitoPrintItemRequest {
+  shelf_id: number;
+  student_ids?: number[];
+  name_mode?: 'generic' | 'per_student';
+  display_name?: string | null;
+}
+
+export interface LernitoPrintRequest {
+  items: LernitoPrintItemRequest[];
+  types: Array<'question' | 'answersheet'>;
+  duration?: string;
+  exam_date?: string;
+  assign_to_students?: boolean;
+  publish_to_students?: boolean;
+  zip?: boolean;
+  force?: boolean;
+}
+
+export interface LernitoPrintResultItem {
+  ok: boolean;
+  shelf_id: number;
+  shelf_title?: string;
+  type?: 'question' | 'answersheet';
+  student_id?: number | null;
+  student_name?: string | null;
+  artifact_id?: string;
+  file_name?: string;
+  size_bytes?: number;
+  from_cache?: boolean;
+  published_to_students?: boolean;
+  assigned_student_ids?: number[];
+  download_url?: string;
+  error?: string;
+}
+
+export interface LernitoPrintResponse {
+  results: LernitoPrintResultItem[];
+  success_count: number;
+  total_count: number;
+  zip?: { artifact_id: string; file_name: string; download_url: string } | null;
+}
+
+export interface LernitoLinkResponse {
+  results: Array<{
+    ok: boolean;
+    shelf_id: number;
+    shelf_title?: string;
+    type?: 'question' | 'answersheet';
+    link?: string;
+    error?: string;
+  }>;
+  success_count: number;
+  total_count: number;
+}
+
+export interface LernitoLogoInfo {
+  hasLogo: boolean;
+  fileName: string | null;
+  dataUri: string | null;
+  logoHash?: string;
+}
+
+export interface UnlinkedShelfPdfReport {
+  files: Array<{
+    fileName: string;
+    sizeBytes: number;
+    modifiedAt: string;
+  }>;
+  linkedCount: number;
+  totalCount: number;
 }
 
 export type CurriculumNodeType =

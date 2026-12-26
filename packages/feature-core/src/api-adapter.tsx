@@ -38,7 +38,16 @@ import type {
   GetTuitionSummaryQuery,
   GetTuitionTermSuggestionsQuery,
   GetTuitionTermsQuery,
+  LernitoAccountOption,
+  LernitoGeneratedPdf,
+  LernitoLinkResponse,
+  LernitoLogoInfo,
+  LernitoPrintRequest,
+  LernitoPrintResponse,
   LernitoShelf,
+  LernitoShelfContent,
+  LernitoSyncStatus,
+  UnlinkedShelfPdfReport,
   ParentContactRecord,
   PublicSharedExamResult,
   ReverseTuitionPaymentRequest,
@@ -267,6 +276,37 @@ export interface FeatureApiAdapter {
     params?: GetLernitoShelvesQuery,
     signal?: AbortSignal
   ): Promise<ApiEnvelope<{ shelves: LernitoShelf[] }>>;
+  getLernitoAccounts?(): Promise<ApiEnvelope<{ accounts: LernitoAccountOption[]; default_account: string | null }>>;
+  triggerLernitoSync?(body?: { account?: string }): Promise<ApiEnvelope<Record<string, unknown>>>;
+  getLernitoSyncStatus?(): Promise<ApiEnvelope<LernitoSyncStatus>>;
+  getLernitoShelfContent?(shelfId: number, signal?: AbortSignal): Promise<ApiEnvelope<LernitoShelfContent>>;
+  refreshLernitoShelfContent?(shelfId: number): Promise<ApiEnvelope<LernitoShelfContent>>;
+  updateLernitoShelfDisplayName?(
+    shelfId: number,
+    displayName: string | null
+  ): Promise<ApiEnvelope<{ shelf_id: number; display_name: string | null; name: string }>>;
+  generateLernitoShelfPdfs?(payload: LernitoPrintRequest): Promise<ApiEnvelope<LernitoPrintResponse>>;
+  generateLernitoShelfLinks?(payload: {
+    shelf_ids: number[];
+    types: Array<'question' | 'answersheet'>;
+    duration?: string;
+    exam_date?: string;
+  }): Promise<ApiEnvelope<LernitoLinkResponse>>;
+  listLernitoGeneratedPdfs?(params?: {
+    shelf_id?: number;
+    kind?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<ApiEnvelope<{ pdfs: LernitoGeneratedPdf[] }>>;
+  getLernitoPdfDownloadUrl?(artifactId: string): string;
+  getLernitoLogo?(): Promise<ApiEnvelope<LernitoLogoInfo>>;
+  saveLernitoLogo?(dataUri: string): Promise<ApiEnvelope<LernitoLogoInfo>>;
+  deleteLernitoLogo?(): Promise<ApiEnvelope<LernitoLogoInfo>>;
+  getUnlinkedLernitoArtifacts?(): Promise<ApiEnvelope<UnlinkedShelfPdfReport>>;
+  attachLegacyLernitoArtifact?(payload: {
+    shelf_id: number;
+    file_name: string;
+  }): Promise<ApiEnvelope<{ artifact_id: string; shelf_id: number; file_name: string; download_url: string }>>;
   assignStudentShelf(
     studentId: number,
     shelfId: number,

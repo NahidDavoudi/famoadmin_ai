@@ -1,6 +1,9 @@
 export { ExamsPage, type ExamsPageProps } from './ExamsPage';
 export { ExamEntryPage, type ExamEntryPageProps } from './ExamEntryPage';
 export { FilesPage, type FilesPageProps } from './FilesPage';
+export { ShelfPrintPage, type ShelfPrintPageProps } from './ShelfPrintPage';
+export { StudentMultiPicker, type StudentMultiPickerProps } from './components/StudentMultiPicker';
+export * from './lib/lernito-shelves-store';
 export { EditExamResultModal } from './components/EditExamResultModal';
 export { ExamCommentsSection } from './components/ExamCommentsSection';
 export { ExamEntrySidebar } from './components/ExamEntrySidebar';

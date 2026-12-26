@@ -30,7 +30,7 @@ test('NAV_GROUPS defines the 6 groups in exact order and excludes analytics/blog
   ]);
 
   assert.equal(NAV_GROUPS.length, 6);
-  assert.equal(VALID_PAGE_IDS.length, 15);
+  assert.equal(VALID_PAGE_IDS.length, 14);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('analytics'), false);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('blog-editor'), false);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('appointments'), false);
@@ -46,7 +46,7 @@ test('NAV_GROUPS defines the 6 groups in exact order and excludes analytics/blog
       { id: 'courses-tuition', tabs: ['courses', 'tuition'] },
       { id: 'exams', tabs: ['exams'] },
       { id: 'site-content', tabs: ['admissions', 'testimonials', 'blog'] },
-      { id: 'monitoring', tabs: ['activity_logs', 'teacher_checkins', 'lernito_sync', 'reports'] },
+      { id: 'monitoring', tabs: ['activity_logs', 'teacher_checkins', 'reports'] },
     ]
   );
 });
@@ -71,7 +71,7 @@ test('LEGACY_TAB_MAP redirects every legacy ?tab=<old> URL via replaceState targ
     ['blog-editor', 'site-content', 'blog'],
     ['activity_logs', 'monitoring', 'activity_logs'],
     ['teacher_checkins', 'monitoring', 'teacher_checkins'],
-    ['lernito_sync', 'monitoring', 'lernito_sync'],
+    ['lernito_sync', 'overview', 'overview'],
     ['reports', 'monitoring', 'reports'],
     ['analytics', 'overview', 'overview'],
   ];

@@ -23,6 +23,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useFeatureApi } from '@famo/feature-core';
+import { broadcastShelvesUpdated, useShelvesCacheVersion } from './lib/lernito-shelves-store';
 import {
   formatGregorianToJalali,
   getJalaliMonths,
@@ -206,6 +207,8 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     total_pages: null,
   });
   const [shelfRefreshVersion, setShelfRefreshVersion] = useState(0);
+  const globalShelvesVersion = useShelvesCacheVersion();
+  const lastGlobalShelvesVersionRef = useRef(globalShelvesVersion);
   const [rawShelves, setRawShelves] = useState<LernitoShelf[]>([]);
   const [shelvesLoading, setShelvesLoading] = useState(false);
   const [shelvesRefreshing, setShelvesRefreshing] = useState(false);
@@ -286,6 +289,14 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const handleShelfPageChange = useCallback((nextPage: number) => {
     setShelfPage(Math.max(1, nextPage));
   }, []);
+
+  useEffect(() => {
+    if (lastGlobalShelvesVersionRef.current !== globalShelvesVersion) {
+      lastGlobalShelvesVersionRef.current = globalShelvesVersion;
+      shelfListCache.clear();
+      setShelfRefreshVersion((v) => v + 1);
+    }
+  }, [globalShelvesVersion]);
 
   const handleRefreshShelves = useCallback(() => {
     shelfListCache.clear();
@@ -896,6 +907,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
         delete next[shelf.id];
         return next;
       });
+      broadcastShelvesUpdated();
       showToast(`انتساب شلف «${shelf.title}» از دانش‌آموز برداشته شد`, 'info');
     } catch (err) {
       showToast((err as Error)?.message || 'خطا در حذف انتساب شلف', 'error');

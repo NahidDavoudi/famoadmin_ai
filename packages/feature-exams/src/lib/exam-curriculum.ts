@@ -84,9 +84,11 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
   const src = nestedShelf ? { ...nestedShelf, ...r } : r;
 
   const id = safeNumber(src.shelf_id ?? src.id);
-  const title =
-    safeTrim(src.title ?? src.name ?? src.shelf_title ?? src.label) ||
+  const originalTitle =
+    safeTrim(src.name ?? src.title ?? src.shelf_title ?? src.label) ||
     (id > 0 ? `شلف #${id}` : 'شلف بدون عنوان');
+  const displayName = safeTrim(src.display_name) || null;
+  const title = displayName || originalTitle;
   const questionCount = safeNumber(
     src.record_count ?? src.question_count ?? src.questions_count ?? src.total_questions ?? src.count,
     0
@@ -112,6 +114,23 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
     rawAssigned === 'true' ||
     Boolean(src.assigned_at);
 
+  const assignedStudentsRaw = Array.isArray(src.assigned_students)
+    ? (src.assigned_students as Array<Record<string, unknown>>)
+    : [];
+  const assignedStudents = assignedStudentsRaw
+    .map((s) => ({
+      id: safeNumber(s.id),
+      name: safeTrim(s.name),
+      grade: s.grade !== null && s.grade !== undefined && s.grade !== '' ? safeNumber(s.grade) : null,
+      field: safeTrim(s.field) || null,
+    }))
+    .filter((s) => s.id > 0 && s.name !== '');
+
+  const hasRemoteChanges =
+    src.has_remote_changes === true || src.has_remote_changes === 1 || src.has_remote_changes === '1';
+  const hasQuestionPdf =
+    src.has_question_pdf === true || src.has_question_pdf === 1 || src.has_question_pdf === '1';
+
   const lernitoCreatedAt = safeTrim(src.lernito_created_at ?? src.created_at) || null;
   const lernitoModifiedAt = safeTrim(src.lernito_modified_at) || null;
   const lastSyncedAt = safeTrim(src.last_synced_at ?? src.synced_at) || null;
@@ -121,11 +140,16 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
     account: safeTrim(src.account ?? src.lernito_account) || null,
     lernito_id: safeTrim(src.lernito_id ?? src.external_id) || null,
     title,
+    original_title: originalTitle,
+    display_name: displayName,
     color: safeTrim(src.color) || null,
     question_count: Math.max(0, questionCount),
     effective_question_count: effectiveQuestionCount,
     is_active: isActive,
     is_assigned: isAssigned,
+    assigned_students: assignedStudents,
+    has_remote_changes: hasRemoteChanges,
+    has_question_pdf: hasQuestionPdf,
     missing_since: safeTrim(src.missing_since) || null,
     notes: safeTrim(src.notes) || null,
     lernito_created_at: lernitoCreatedAt,

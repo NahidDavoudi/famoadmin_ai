@@ -44,7 +44,6 @@ import { TestimonialsPage } from './pages/TestimonialsPage';
 import { TuitionPage } from './pages/TuitionPage';
 import { InternalManagersPage } from './pages/InternalManagersPage';
 import { TeacherCheckinsPage } from './pages/TeacherCheckinsPage';
-import { LernitoSyncPage } from './pages/LernitoSyncPage';
 import { AuthLoadingScreen } from './components/AuthLoadingScreen';
 import { canAccessAdminOnlySections } from './lib/admissions-testimonials';
 import {
@@ -616,9 +615,6 @@ export default function App() {
           userRole={userRole}
           authLoaded={authLoaded}
         />
-      )}
-      {currentPage === 'lernito_sync' && (
-        <LernitoSyncPage showToast={showToast} userRole={userRole} authLoaded={authLoaded} />
       )}
       {currentPage === 'exams' && (
         <ExamsPage

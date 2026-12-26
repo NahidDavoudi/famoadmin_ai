@@ -526,6 +526,135 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     });
   },
 
+  async getLernitoAccounts() {
+    const res = await apiClient.request<{ accounts: Array<{ id: string; label: string }>; default_account: string | null }>({
+      method: 'GET',
+      path: '/api/v1/admin/lernito/accounts',
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async triggerLernitoSync(body) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/admin/lernito/sync',
+      body: (body || {}) as never,
+    });
+    return toEnvelope(res, asRecord(res.data));
+  },
+
+  async getLernitoSyncStatus() {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoSyncStatus>({
+      method: 'GET',
+      path: '/api/v1/admin/lernito/sync/status',
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async getLernitoShelfContent(shelfId, signal) {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoShelfContent>({
+      method: 'GET',
+      path: `/api/v1/admin/lernito/shelves/${encodeURIComponent(String(shelfId))}/content`,
+      signal,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async refreshLernitoShelfContent(shelfId) {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoShelfContent>({
+      method: 'POST',
+      path: `/api/v1/admin/lernito/shelves/${encodeURIComponent(String(shelfId))}/content/refresh`,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async updateLernitoShelfDisplayName(shelfId, displayName) {
+    const res = await apiClient.request<{ shelf_id: number; display_name: string | null; name: string }>({
+      method: 'PATCH',
+      path: `/api/v1/admin/lernito/shelves/${encodeURIComponent(String(shelfId))}/display-name`,
+      body: { display_name: displayName } as never,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async generateLernitoShelfPdfs(payload) {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoPrintResponse>({
+      method: 'POST',
+      path: '/api/v1/admin/lernito/shelves/pdf',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async generateLernitoShelfLinks(payload) {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoLinkResponse>({
+      method: 'POST',
+      path: '/api/v1/admin/lernito/shelves/links',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async listLernitoGeneratedPdfs(params = {}) {
+    const query = new URLSearchParams();
+    if (params.shelf_id) query.set('shelf_id', String(params.shelf_id));
+    if (params.kind) query.set('kind', params.kind);
+    if (params.limit) query.set('limit', String(params.limit));
+    if (params.offset) query.set('offset', String(params.offset));
+    const qs = query.toString();
+    const res = await apiClient.request<{ pdfs: import('@famo/feature-core').LernitoGeneratedPdf[] }>({
+      method: 'GET',
+      path: `/api/v1/admin/lernito/pdfs${qs ? `?${qs}` : ''}`,
+    });
+    return toEnvelope(res, { pdfs: Array.isArray(res.data?.pdfs) ? res.data.pdfs : [] });
+  },
+
+  getLernitoPdfDownloadUrl(artifactId) {
+    return `${APP_CONFIG.apiBase}/admin/lernito/pdfs/${encodeURIComponent(artifactId)}/download`;
+  },
+
+  async getLernitoLogo() {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoLogoInfo>({
+      method: 'GET',
+      path: '/api/v1/admin/lernito/logo',
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async saveLernitoLogo(dataUri) {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoLogoInfo>({
+      method: 'POST',
+      path: '/api/v1/admin/lernito/logo',
+      body: { data_uri: dataUri } as never,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async deleteLernitoLogo() {
+    const res = await apiClient.request<import('@famo/feature-core').LernitoLogoInfo>({
+      method: 'DELETE',
+      path: '/api/v1/admin/lernito/logo',
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async getUnlinkedLernitoArtifacts() {
+    const res = await apiClient.request<import('@famo/feature-core').UnlinkedShelfPdfReport>({
+      method: 'GET',
+      path: '/api/v1/admin/lernito/artifacts/unlinked',
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async attachLegacyLernitoArtifact(payload) {
+    const res = await apiClient.request<{ artifact_id: string; shelf_id: number; file_name: string; download_url: string }>({
+      method: 'POST',
+      path: '/api/v1/admin/lernito/artifacts/attach',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data);
+  },
+
   async assignStudentShelf(studentId, shelfId, notes) {
     const res = await apiClient.request<Record<string, unknown>>({
       method: 'POST',
