@@ -119,6 +119,40 @@ interface MergeUndoSnapshot {
 }
 
 const SIDEBAR_COLLAPSE_STORAGE_KEY = 'famo_exam_entry_sidebar_collapsed';
+const SHELF_PER_PAGE = 30;
+const SHELF_CACHE_TTL_MS = 30 * 60 * 1000;
+
+export interface ShelfPaginationState {
+  page: number;
+  per_page: number;
+  has_more: boolean;
+  has_prev: boolean;
+  total: number | null;
+  total_pages: number | null;
+}
+
+interface ShelfCacheEntry {
+  shelves: LernitoShelf[];
+  pagination: ShelfPaginationState;
+  fetchedAt: number;
+}
+
+// Shared in-memory cache across student switches and tab visits (cleared on manual refresh).
+const shelfListCache = new Map<string, ShelfCacheEntry>();
+
+function buildShelfCacheKey(query: string, page: number): string {
+  return `${query.trim().toLowerCase()}|${page}`;
+}
+
+function getFreshShelfCacheEntry(key: string): ShelfCacheEntry | null {
+  const entry = shelfListCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.fetchedAt > SHELF_CACHE_TTL_MS) {
+    shelfListCache.delete(key);
+    return null;
+  }
+  return entry;
+}
 
 function readInitialSidebarCollapsed(): boolean {
   if (typeof window === 'undefined') return false;
@@ -162,8 +196,22 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
 
   // Lernito Shelf & Exam Session state
   const [shelfQuery, setShelfQuery] = useState('');
-  const [shelves, setShelves] = useState<LernitoShelf[]>([]);
+  const [shelfPage, setShelfPage] = useState(1);
+  const [shelfPagination, setShelfPagination] = useState<ShelfPaginationState>({
+    page: 1,
+    per_page: SHELF_PER_PAGE,
+    has_more: false,
+    has_prev: false,
+    total: null,
+    total_pages: null,
+  });
+  const [shelfRefreshVersion, setShelfRefreshVersion] = useState(0);
+  const [rawShelves, setRawShelves] = useState<LernitoShelf[]>([]);
   const [shelvesLoading, setShelvesLoading] = useState(false);
+  const [shelvesRefreshing, setShelvesRefreshing] = useState(false);
+  const [assignedShelfIdsByStudent, setAssignedShelfIdsByStudent] = useState<
+    Record<number, number[]>
+  >({});
   const [existingSessions, setExistingSessions] = useState<ExamSession[]>([]);
   const [activeSession, setActiveSession] = useState<ExamSession | null>(null);
   const [connectingShelfId, setConnectingShelfId] = useState<number | null>(null);
@@ -217,6 +265,34 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
   const printCacheRef = useRef<Record<string, PrintReportPayload>>({});
   const curriculumPathsRef = useRef<Record<number, CurriculumNode[]>>({});
   const connectingShelfRef = useRef<number | null>(null);
+  const forceShelfRefreshRef = useRef(false);
+  const hasSelectedStudent = selectedStudent !== null;
+
+  const shelves = useMemo(() => {
+    if (!selectedStudent) return rawShelves;
+    const assignedSet = new Set(assignedShelfIdsByStudent[selectedStudent.id] || []);
+    if (assignedSet.size === 0) return rawShelves;
+    const mapped = rawShelves.map((s) =>
+      assignedSet.has(s.id) ? { ...s, is_assigned: true } : { ...s, is_assigned: false }
+    );
+    return [...mapped.filter((s) => s.is_assigned), ...mapped.filter((s) => !s.is_assigned)];
+  }, [rawShelves, selectedStudent, assignedShelfIdsByStudent]);
+
+  const handleShelfQueryChange = useCallback((nextQuery: string) => {
+    setShelfQuery(nextQuery);
+    setShelfPage(1);
+  }, []);
+
+  const handleShelfPageChange = useCallback((nextPage: number) => {
+    setShelfPage(Math.max(1, nextPage));
+  }, []);
+
+  const handleRefreshShelves = useCallback(() => {
+    shelfListCache.clear();
+    forceShelfRefreshRef.current = true;
+    setShelvesRefreshing(true);
+    setShelfRefreshVersion((v) => v + 1);
+  }, []);
 
   const months = getJalaliMonths();
   const maxDaysInMonth = jalaliMonthDays(jMonth, jYear);
@@ -286,45 +362,102 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     });
   }, []);
 
-  // Load Lernito shelves prioritized for selected student
+  // Load global Lernito shelves with in-memory cache + pagination (does NOT re-fetch when switching students).
   useEffect(() => {
-    if (!selectedStudent) {
-      setShelves([]);
+    if (!hasSelectedStudent) {
       return;
     }
+
+    const trimmedQuery = shelfQuery.trim();
+    const cacheKey = buildShelfCacheKey(trimmedQuery, shelfPage);
+    const forceRefresh = forceShelfRefreshRef.current;
+    forceShelfRefreshRef.current = false;
+
+    if (!forceRefresh) {
+      const cached = getFreshShelfCacheEntry(cacheKey);
+      if (cached) {
+        setRawShelves(cached.shelves);
+        setShelfPagination(cached.pagination);
+        setShelvesLoading(false);
+        setShelvesRefreshing(false);
+        return;
+      }
+    }
+
     const controller = new AbortController();
+    const delayMs = forceRefresh ? 0 : 200;
     const timer = window.setTimeout(async () => {
       setShelvesLoading(true);
       try {
         const res = await API.getLernitoShelves(
           {
-            student_id: selectedStudent.id,
-            q: shelfQuery.trim() || undefined,
+            q: trimmedQuery || undefined,
             active_only: true,
-            per_page: 30,
+            page: shelfPage,
+            per_page: SHELF_PER_PAGE,
           },
           controller.signal
         );
         if (!controller.signal.aborted) {
-          setShelves(res.data?.shelves || []);
+          const loadedShelves = res.data?.shelves || [];
+          const p = res.pagination;
+          const total = typeof p?.total === 'number' ? p.total : null;
+          const perPage = p?.per_page ?? SHELF_PER_PAGE;
+          const totalPages =
+            typeof p?.total_pages === 'number'
+              ? p.total_pages
+              : total !== null
+                ? Math.max(1, Math.ceil(total / Math.max(1, perPage)))
+                : null;
+          const hasMore =
+            typeof p?.has_more === 'boolean'
+              ? p.has_more
+              : typeof p?.has_next === 'boolean'
+                ? p.has_next
+                : totalPages !== null
+                  ? shelfPage < totalPages
+                  : loadedShelves.length >= perPage;
+          const hasPrev = typeof p?.has_prev === 'boolean' ? p.has_prev : shelfPage > 1;
+          const nextPagination: ShelfPaginationState = {
+            page: p?.page ?? shelfPage,
+            per_page: perPage,
+            has_more: hasMore,
+            has_prev: hasPrev,
+            total,
+            total_pages: totalPages,
+          };
+
+          shelfListCache.set(cacheKey, {
+            shelves: loadedShelves,
+            pagination: nextPagination,
+            fetchedAt: Date.now(),
+          });
+          setRawShelves(loadedShelves);
+          setShelfPagination(nextPagination);
+          if (forceRefresh) {
+            showToast('لیست شلف‌ها بروزرسانی شد', 'success');
+          }
         }
       } catch (err) {
         if (!controller.signal.aborted) {
-          setShelves([]);
+          if (!forceRefresh) {
+            setRawShelves([]);
+          }
           showToast((err as Error)?.message || 'خطا در بارگذاری شلف‌های لرنیتو', 'error');
         }
       } finally {
         if (!controller.signal.aborted) {
           setShelvesLoading(false);
+          setShelvesRefreshing(false);
         }
       }
-    }, 200);
+    }, delayMs);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [selectedStudent, shelfQuery]);
+  }, [hasSelectedStudent, shelfQuery, shelfPage, shelfRefreshVersion, API, showToast]);
 
   // Check if exam sessions already exist for (selectedStudent, gregorianDate)
   useEffect(() => {
@@ -548,12 +681,18 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     [activeSession, applyAnswerSheetTransfer, rows, showToast]
   );
 
-  const markShelfAssignedLocally = useCallback((shelfId: number) => {
-    setShelves((prev) => {
-      const updated = prev.map((s) => (s.id === shelfId ? { ...s, is_assigned: true } : s));
-      return [...updated.filter((s) => s.is_assigned), ...updated.filter((s) => !s.is_assigned)];
-    });
-  }, []);
+  const markShelfAssignedLocally = useCallback(
+    (shelfId: number) => {
+      if (!selectedStudent) return;
+      const studentId = selectedStudent.id;
+      setAssignedShelfIdsByStudent((prev) => {
+        const current = prev[studentId] || [];
+        if (current.includes(shelfId)) return prev;
+        return { ...prev, [studentId]: [...current, shelfId] };
+      });
+    },
+    [selectedStudent]
+  );
 
   const runAssignAndLoadShelf = useCallback(
     async (shelf: LernitoShelf, options?: { skipAssign?: boolean }) => {
@@ -745,9 +884,12 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setUnassigningShelfId(shelf.id);
     try {
       await API.unassignStudentShelf(selectedStudent.id, shelf.id);
-      setShelves((prev) =>
-        prev.map((s) => (s.id === shelf.id ? { ...s, is_assigned: false } : s))
-      );
+      const studentId = selectedStudent.id;
+      setAssignedShelfIdsByStudent((prev) => {
+        const current = prev[studentId] || [];
+        if (!current.includes(shelf.id)) return prev;
+        return { ...prev, [studentId]: current.filter((id) => id !== shelf.id) };
+      });
       setShelfFlowStates((prev) => {
         if (!prev[shelf.id]) return prev;
         const next = { ...prev };
@@ -933,7 +1075,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
     setStudentError(undefined);
     setRowErrors({});
     setShelfQuery('');
-    setShelves([]);
+    setShelfPage(1);
     setExistingSessions([]);
     setActiveSession(null);
     setShelfFlowStates({});
@@ -2255,8 +2397,16 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
             selectedStudent={selectedStudent}
             shelves={shelves}
             shelvesLoading={shelvesLoading}
+            shelvesRefreshing={shelvesRefreshing}
             shelfQuery={shelfQuery}
-            onShelfQueryChange={setShelfQuery}
+            onShelfQueryChange={handleShelfQueryChange}
+            onRefreshShelves={handleRefreshShelves}
+            shelfPage={shelfPagination.page}
+            shelfTotalPages={shelfPagination.total_pages}
+            shelfTotal={shelfPagination.total}
+            shelfHasMore={shelfPagination.has_more}
+            shelfHasPrev={shelfPagination.has_prev}
+            onShelfPageChange={handleShelfPageChange}
             existingSessions={existingSessions}
             activeSession={activeSession}
             connectingShelfId={connectingShelfId}

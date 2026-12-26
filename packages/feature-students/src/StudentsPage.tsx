@@ -166,6 +166,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
   const internalSearchRef = useRef<HTMLInputElement | null>(null);
   const activeSearchRef = searchInputRef || internalSearchRef;
   const sortCtrlRef = useRef<ReturnType<typeof useTableSort<StudentSortKey>> | null>(null);
+  const attemptedParentIdsRef = useRef<Set<number>>(new Set());
 
   const fetchStudents = useCallback(
     async (
@@ -244,10 +245,14 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
         (s) =>
           s.parent_contacts_count === undefined &&
           s.has_parent_contact === undefined &&
-          parentContactsByStudent[s.id] === undefined
+          !attemptedParentIdsRef.current.has(s.id)
       )
       .map((s) => s.id);
     if (missingIds.length === 0) return;
+
+    for (const id of missingIds) {
+      attemptedParentIdsRef.current.add(id);
+    }
 
     let cancelled = false;
     const loadBatches = async () => {
@@ -277,7 +282,7 @@ export const StudentsPage: React.FC<StudentsPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [API, allowViewParents, students, parentContactsByStudent]);
+  }, [API, allowViewParents, students]);
 
   const handleFilterClick = async () => {
     setFiltering(true);

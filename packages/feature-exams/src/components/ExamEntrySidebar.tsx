@@ -3,6 +3,8 @@ import {
   AlertCircle,
   BookmarkX,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   History,
   Layers,
@@ -32,8 +34,16 @@ export interface ExamEntrySidebarProps {
   selectedStudent: Student | null;
   shelves: LernitoShelf[];
   shelvesLoading: boolean;
+  shelvesRefreshing?: boolean;
   shelfQuery: string;
   onShelfQueryChange: (q: string) => void;
+  onRefreshShelves?: () => void;
+  shelfPage?: number;
+  shelfTotalPages?: number | null;
+  shelfTotal?: number | null;
+  shelfHasMore?: boolean;
+  shelfHasPrev?: boolean;
+  onShelfPageChange?: (page: number) => void;
   existingSessions: ExamSession[];
   activeSession: ExamSession | null;
   connectingShelfId: number | null;
@@ -58,8 +68,16 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
   selectedStudent,
   shelves,
   shelvesLoading,
+  shelvesRefreshing = false,
   shelfQuery,
   onShelfQueryChange,
+  onRefreshShelves,
+  shelfPage = 1,
+  shelfTotalPages = null,
+  shelfTotal = null,
+  shelfHasMore = false,
+  shelfHasPrev = false,
+  onShelfPageChange,
   existingSessions,
   activeSession,
   connectingShelfId,
@@ -106,26 +124,44 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
           </h2>
         </div>
 
-        {isMobileDrawer ? (
-          <button
-            type="button"
-            onClick={onCloseMobile}
-            aria-label="بستن پنل شلف‌ها"
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={onToggleCollapsed}
-            title="جمع کردن سایدبار شلف‌ها"
-            aria-label="جمع کردن سایدبار شلف‌ها"
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
-          >
-            <PanelLeftClose className="w-4 h-4" />
-          </button>
-        )}
+        <div className="flex items-center gap-1 shrink-0">
+          {activeTab === 'shelves' && selectedStudent && onRefreshShelves && (
+            <button
+              type="button"
+              onClick={onRefreshShelves}
+              disabled={shelvesLoading || shelvesRefreshing}
+              title="بروزرسانی دستی لیست شلف‌ها"
+              aria-label="بروزرسانی لیست شلف‌ها"
+              data-testid="refresh-lernito-shelves"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-primary transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${shelvesRefreshing || shelvesLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+          )}
+          {isMobileDrawer ? (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="بستن پنل شلف‌ها"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggleCollapsed}
+              title="جمع کردن سایدبار شلف‌ها"
+              aria-label="جمع کردن سایدبار شلف‌ها"
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors cursor-pointer"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Segmented Mode Switch: Shelves vs Session Prints */}
@@ -147,9 +183,9 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
             }`}
           >
             <span>شلف‌ها</span>
-            {selectedStudent && shelves.length > 0 && (
+            {selectedStudent && (shelfTotal !== null || shelves.length > 0) && (
               <span className="text-[11px] text-slate-400 tabular-nums">
-                ({toPersianDigits(shelves.length)})
+                ({toPersianDigits(shelfTotal !== null ? shelfTotal : shelves.length)})
               </span>
             )}
           </button>
@@ -514,6 +550,40 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
                   })
                 )}
               </div>
+
+              {/* Pagination Footer */}
+              {onShelfPageChange && (shelfHasPrev || shelfHasMore || (shelfTotalPages ?? 1) > 1) && (
+                <div
+                  data-testid="lernito-shelves-pagination"
+                  className="px-3 py-2 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 shrink-0"
+                >
+                  <button
+                    type="button"
+                    disabled={!shelfHasPrev || shelvesLoading}
+                    onClick={() => onShelfPageChange(Math.max(1, shelfPage - 1))}
+                    aria-label="صفحه قبل شلف‌ها"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>قبلی</span>
+                  </button>
+                  <span className="text-[11px] text-slate-600 tabular-nums text-center truncate">
+                    {shelfTotalPages !== null
+                      ? `صفحه ${toPersianDigits(shelfPage)} از ${toPersianDigits(shelfTotalPages)}`
+                      : `صفحه ${toPersianDigits(shelfPage)}`}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!shelfHasMore || shelvesLoading}
+                    onClick={() => onShelfPageChange(shelfPage + 1)}
+                    aria-label="صفحه بعد شلف‌ها"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    <span>بعدی</span>
+                    <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

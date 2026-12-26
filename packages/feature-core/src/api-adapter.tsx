@@ -71,10 +71,13 @@ export interface ApiEnvelope<T> {
   success: boolean;
   data: T;
   pagination?: {
-    total: number;
+    total?: number;
     page: number;
     per_page: number;
-    total_pages: number;
+    total_pages?: number;
+    has_more?: boolean;
+    has_next?: boolean;
+    has_prev?: boolean;
     sort?: string;
     order?: SortOrder;
   } | null;
