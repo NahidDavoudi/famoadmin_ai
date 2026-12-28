@@ -594,3 +594,43 @@ export function revertClassroomTeacherMigration(
     };
   });
 }
+
+function normalizeLessonMatchKey(input: string): string {
+  return safeTrim(input)
+    .replace(/\u200c/g, ' ')
+    .replace(/ي/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/ـ/g, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+/**
+ * Suggests canonical standard lessons matching a classroom name (e.g. «فیزیک دهم» -> ['فیزیک'],
+ * «زیست شناسی» -> ['زیست‌شناسی'], «ریاضی و آمار» -> ['ریاضی و آمار'] without also emitting «ریاضی»).
+ */
+export function suggestStandardLessonsFromName(
+  classroomName: string,
+  standardLessons: readonly string[]
+): string[] {
+  const target = normalizeLessonMatchKey(classroomName);
+  if (!target || standardLessons.length === 0) return [];
+
+  const exact = standardLessons.find((lesson) => normalizeLessonMatchKey(lesson) === target);
+  if (exact) return [exact];
+
+  const candidates = standardLessons
+    .map((lesson) => ({ lesson, key: normalizeLessonMatchKey(lesson) }))
+    .filter((entry) => entry.key.length >= 3 && target.includes(entry.key))
+    .sort((a, b) => b.key.length - a.key.length);
+
+  const selected: Array<{ lesson: string; key: string }> = [];
+  for (const candidate of candidates) {
+    if (selected.some((picked) => picked.key.includes(candidate.key))) {
+      continue;
+    }
+    selected.push(candidate);
+  }
+
+  return selected.map((entry) => entry.lesson);
+}

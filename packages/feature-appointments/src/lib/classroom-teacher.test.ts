@@ -7,6 +7,7 @@ import {
   planClassroomTeacherMigration,
   resolveEffectiveSessionTeacher,
   revertClassroomTeacherMigration,
+  suggestStandardLessonsFromName,
   validateClassroomForm,
   validateSessionTeacherOverride,
   type LegacyClassroomMigrationRecord,
@@ -227,5 +228,24 @@ describe('classroom-teacher: reversible legacy migration (dry-run & rollback)', 
     assert.equal(normalized.length, 1);
     assert.equal(normalized[0].id, 7);
     assert.equal(normalized[0].is_active, true);
+  });
+});
+
+describe('classroom-teacher: standard lesson suggestions', () => {
+  const CATALOG = ['ریاضی', 'ریاضی و آمار', 'زیست‌شناسی', 'فیزیک', 'شیمی', 'علوم', 'ادبیات فارسی', 'فارسی'];
+
+  it('matches exact and normalized Persian names including ZWNJ/space variants', () => {
+    assert.deepEqual(suggestStandardLessonsFromName('فیزیک', CATALOG), ['فیزیک']);
+    assert.deepEqual(suggestStandardLessonsFromName('زیست شناسی دهم', CATALOG), ['زیست‌شناسی']);
+  });
+
+  it('prefers longer specific match over shorter overlapping lesson', () => {
+    assert.deepEqual(suggestStandardLessonsFromName('ریاضی و آمار انسانی', CATALOG), ['ریاضی و آمار']);
+    assert.deepEqual(suggestStandardLessonsFromName('ادبیات فارسی', CATALOG), ['ادبیات فارسی']);
+  });
+
+  it('returns empty array when name has no match', () => {
+    assert.deepEqual(suggestStandardLessonsFromName('رفع اشکال عمومی', CATALOG), []);
+    assert.deepEqual(suggestStandardLessonsFromName('', CATALOG), []);
   });
 });

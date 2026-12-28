@@ -129,6 +129,8 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
   const [allStudents, setAllStudents] = useState<Student[]>([]);
   const [allClassrooms, setAllClassrooms] = useState<SessionClassroomOption[]>([]);
   const [standardLessons, setStandardLessons] = useState<string[]>([]);
+  const [standardLessonsLoading, setStandardLessonsLoading] = useState(false);
+  const [standardLessonsError, setStandardLessonsError] = useState<string | null>(null);
   const [officialInstructors, setOfficialInstructors] = useState<OfficialInstructorOption[]>([]);
   const [instructorsLoading, setInstructorsLoading] = useState(false);
 
@@ -165,6 +167,8 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
     }
     setLoading(true);
     setInstructorsLoading(true);
+    setStandardLessonsLoading(true);
+    setStandardLessonsError(null);
     setForbidden(false);
     try {
       const [templatesRes, studentsRes, classroomsRes, instructorsRes, lessonsRes] = await Promise.all([
@@ -176,7 +180,13 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
           return { success: false, data: [] };
         }),
         typeof API.getStandardLessons === 'function'
-          ? API.getStandardLessons().catch(() => ({ success: false, data: [] as string[] }))
+          ? API.getStandardLessons().catch((err) => {
+              const message =
+                (err as Error)?.message || 'خطا در بارگذاری لیست درس‌های استاندارد';
+              setStandardLessonsError(message);
+              showToast(message, 'warning');
+              return { success: false, data: [] as string[] };
+            })
           : Promise.resolve({ success: true, data: [] as string[] }),
       ]);
 
@@ -251,6 +261,7 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
     } finally {
       setLoading(false);
       setInstructorsLoading(false);
+      setStandardLessonsLoading(false);
     }
   }, [API, canManage, showToast]);
 
@@ -693,6 +704,36 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
             <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
               <UserCheck className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
               <span>{teacher.display_name}</span>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'lessons',
+        header: 'درس‌های متصل',
+        priority: 'secondary',
+        cell: (cls) => {
+          if (!cls.lessons || cls.lessons.length === 0) {
+            return (
+              <Badge variant="warning" size="sm">
+                تعریف‌نشده
+              </Badge>
+            );
+          }
+          const visible = cls.lessons.slice(0, 2);
+          const extraCount = cls.lessons.length - visible.length;
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              {visible.map((lesson) => (
+                <Badge key={lesson} variant="info" size="sm">
+                  {lesson}
+                </Badge>
+              ))}
+              {extraCount > 0 && (
+                <Badge variant="neutral" size="sm">
+                  +{toPersianDigits(extraCount)}
+                </Badge>
+              )}
             </div>
           );
         },
@@ -1364,6 +1405,8 @@ export const SessionTemplatesPage: React.FC<SessionTemplatesPageProps> = ({
         instructors={officialInstructors}
         instructorsLoading={instructorsLoading}
         standardLessons={standardLessons}
+        standardLessonsLoading={standardLessonsLoading}
+        standardLessonsError={standardLessonsError}
         isSubmitting={isSavingClassroom}
         onSubmit={handleSaveClassroom}
       />

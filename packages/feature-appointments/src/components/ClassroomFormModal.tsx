@@ -6,6 +6,7 @@ import {
   type SessionClassroomOption,
 } from '../lib/session-templates';
 import {
+  suggestStandardLessonsFromName,
   validateClassroomForm,
   type ClassroomFormErrors,
   type OfficialInstructorOption,
@@ -30,6 +31,8 @@ export interface ClassroomFormModalProps {
   instructors: readonly OfficialInstructorOption[];
   instructorsLoading?: boolean;
   standardLessons?: readonly string[];
+  standardLessonsLoading?: boolean;
+  standardLessonsError?: string | null;
   isSubmitting?: boolean;
   onSubmit: (payload: ClassroomFormSubmitPayload) => Promise<void> | void;
 }
@@ -48,6 +51,8 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
   instructors,
   instructorsLoading = false,
   standardLessons = [],
+  standardLessonsLoading = false,
+  standardLessonsError = null,
   isSubmitting = false,
   onSubmit,
 }) => {
@@ -82,6 +87,14 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
     );
   };
 
+  const suggestedLessons = useMemo(
+    () =>
+      selectedLessons.length === 0
+        ? suggestStandardLessonsFromName(name, standardLessons)
+        : [],
+    [name, selectedLessons.length, standardLessons]
+  );
+
   const selectedInstructor = useMemo(
     () => (instructorId !== null ? instructors.find((i) => i.id === instructorId) ?? null : null),
     [instructors, instructorId]
@@ -114,12 +127,15 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
           ? null
           : null;
 
+    const shouldSendLessons =
+      standardLessons.length > 0 || selectedLessons.length > 0 || mode === 'create';
+
     await onSubmit({
       name: trimmedName,
       field: trimmedField || null,
       instructor_id: instructorId,
       teacher_name: resolvedTeacherName,
-      lessons: selectedLessons,
+      ...(shouldSendLessons ? { lessons: selectedLessons } : {}),
       ...(mode === 'edit' ? { is_active: isActive } : {}),
     });
   };
@@ -198,44 +214,103 @@ export const ClassroomFormModal: React.FC<ClassroomFormModalProps> = ({
           helperText="مدرس پیش‌فرض برای جلسات آینده به این کلاس متصل می‌شود. در هر جلسه می‌توانید جایگزین رسمی یا مدرس مهمان تعیین کنید."
         />
 
-        {standardLessons.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-slate-600">
-                درس‌های استاندارد متصل به این کلاس
-              </span>
-              <span className="text-[11px] text-slate-500">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-600">
+              درس‌های استاندارد متصل به این کلاس
+            </span>
+            {standardLessons.length > 0 && (
+              <span
+                className={`text-[11px] font-semibold ${
+                  selectedLessons.length > 0 ? 'text-emerald-700' : 'text-amber-700'
+                }`}
+              >
                 {selectedLessons.length > 0
                   ? `${selectedLessons.length} درس انتخاب شده`
                   : 'انتخاب نشده'}
               </span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 max-h-44 overflow-y-auto">
-              {standardLessons.map((lesson) => {
-                const active = selectedLessons.includes(lesson);
-                return (
-                  <button
-                    key={lesson}
-                    type="button"
-                    disabled={isSubmitting}
-                    aria-pressed={active}
-                    onClick={() => toggleLesson(lesson)}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
-                      active
-                        ? 'bg-primary text-white border-primary'
-                        : 'bg-white text-slate-700 border-slate-200 hover:border-primary/50'
-                    }`}
-                  >
-                    {lesson}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[11px] text-slate-500 leading-5">
-              استاد این کلاس فقط سؤال‌های همین درس‌ها را می‌بیند. علوم راهنمایی برای کلاس‌های فیزیک، شیمی و زیست‌شناسی به‌صورت خودکار قابل مشاهده است.
-            </p>
+            )}
           </div>
-        )}
+
+          {standardLessonsLoading ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-500">
+              در حال بارگذاری لیست درس‌های استاندارد...
+            </div>
+          ) : standardLessons.length === 0 ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <div className="space-y-1">
+                <p className="font-bold">لیست درس‌های استاندارد بارگذاری نشد</p>
+                <p className="text-[11px] leading-5 text-amber-700">
+                  {standardLessonsError ||
+                    'بدون اتصال کلاس به حداقل یک درس استاندارد، استاد در پنل خود سؤالات آزمون را نمی‌بیند. لطفاً صفحه را بازنشانی کنید.'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 max-h-44 overflow-y-auto">
+                {standardLessons.map((lesson) => {
+                  const active = selectedLessons.includes(lesson);
+                  return (
+                    <button
+                      key={lesson}
+                      type="button"
+                      disabled={isSubmitting}
+                      aria-pressed={active}
+                      onClick={() => toggleLesson(lesson)}
+                      className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                        active
+                          ? 'bg-primary text-white border-primary'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-primary/50'
+                      }`}
+                    >
+                      {lesson}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedLessons.length === 0 ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div className="space-y-2">
+                    <p className="text-[11px] leading-5">
+                      هنوز درسی برای این کلاس انتخاب نشده است. تا زمانی که حداقل یک درس استاندارد متصل نشود، استاد در پنل خود پیام «درس‌های کلاس هنوز تعریف نشده‌اند» را می‌بیند و سؤالات آزمون بارگذاری نمی‌شود.
+                    </p>
+                    {suggestedLessons.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-bold text-amber-800">پیشنهاد سریع:</span>
+                        {suggestedLessons.map((lesson) => (
+                          <button
+                            key={lesson}
+                            type="button"
+                            disabled={isSubmitting}
+                            onClick={() => toggleLesson(lesson)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer disabled:opacity-50"
+                          >
+                            <Plus className="h-3 w-3" />
+                            <span>اتصال به «{lesson}»</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 leading-5">
+                  استاد این کلاس فقط سؤال‌های همین درس‌ها را می‌بیند. علوم راهنمایی برای کلاس‌های فیزیک، شیمی و زیست‌شناسی به‌صورت خودکار قابل مشاهده است.
+                </p>
+              )}
+            </>
+          )}
+        </div>
 
         {legacyUnlinkedTeacherName && instructorId === null && (
           <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
