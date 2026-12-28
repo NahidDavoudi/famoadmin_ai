@@ -295,18 +295,24 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     }
   }, []);
 
-  // Initial load: fetch templates + restore today's cached session if already opened
+  // Initial load: fetch templates + discover today's session from server (never rely on sessionStorage alone)
   useEffect(() => {
     let active = true;
     const bootstrap = async () => {
       setInitializing(true);
       try {
         const templatesPromise = loadTemplatesCatalog();
+        const currentSessionPromise: Promise<
+          | { ok: true; session: ReturnType<typeof normalizeSessionInfo>; error: null }
+          | { ok: false; session: null; error: unknown }
+        > = apiClient.dailySessions
+          .current(todayIso)
+          .then((res) => ({ ok: true as const, session: normalizeSessionInfo(res.data), error: null }))
+          .catch((err: unknown) => ({ ok: false as const, session: null, error: err }));
 
-        const cachedSessionId = readCachedTodaySession(todayIso);
-
-        const [loadedTemplates] = await Promise.all([
+        const [loadedTemplates, currentResult] = await Promise.all([
           templatesPromise,
+          currentSessionPromise,
           loadReferenceCatalogs(),
         ]);
 
@@ -317,8 +323,30 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           setSelectedTemplateId(String(defaultTpl));
         }
 
-        if (cachedSessionId) {
-          await fetchFullBoard(cachedSessionId, { silent: true });
+        if (currentResult.ok) {
+          if (currentResult.session) {
+            writeCachedTodaySession(todayIso, currentResult.session.id);
+            await fetchFullBoard(currentResult.session.id, { silent: true });
+          } else {
+            clearCachedTodaySession();
+            setBoard(null);
+          }
+        } else {
+          // Offline / transient network failure: fall back to cached session id for today
+          const cachedSessionId = readCachedTodaySession(todayIso);
+          if (cachedSessionId) {
+            await fetchFullBoard(cachedSessionId, { silent: true });
+          } else {
+            const resolved = resolveMutationError(
+              currentResult.error,
+              'خطا در بررسی وضعیت جلسه‌ی امروز'
+            );
+            if (resolved.isNetworkError) {
+              setIsOffline(true);
+            } else if (resolved.status !== 404) {
+              setBoardError(resolved.message);
+            }
+          }
         }
       } finally {
         if (active) setInitializing(false);
@@ -766,11 +794,30 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
     const tasks: Array<Promise<unknown>> = [loadReferenceCatalogs()];
     if (!boardRef.current) {
       tasks.push(loadTemplatesCatalog().then((loaded) => setTemplates(loaded)));
+      tasks.push(
+        apiClient.dailySessions
+          .current(todayIso)
+          .then(async (res) => {
+            const session = normalizeSessionInfo(res.data);
+            if (session) {
+              writeCachedTodaySession(todayIso, session.id);
+              await fetchFullBoard(session.id, { silent: true });
+            } else {
+              clearCachedTodaySession();
+              setBoardError(null);
+            }
+          })
+          .catch((err) => {
+            const resolved = resolveMutationError(err, 'خطا در بررسی وضعیت جلسه‌ی امروز');
+            if (resolved.isNetworkError) setIsOffline(true);
+            else setBoardError(resolved.message);
+          })
+      );
     } else {
       tasks.push(fetchFullBoard(boardRef.current.session.id));
     }
     await Promise.all(tasks);
-  }, [loadReferenceCatalogs, loadTemplatesCatalog, fetchFullBoard]);
+  }, [todayIso, loadReferenceCatalogs, loadTemplatesCatalog, fetchFullBoard]);
 
   const isSessionClosed = board?.session.status === 'closed';
 
@@ -1055,7 +1102,6 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
           onExamReset={handleExamReset}
           onRemoveStudent={handleRemoveStudent}
           onRemoveClassroom={handleRemoveClassroom}
-          onEditClassroomTeacher={(col) => setEditingTeacherClassroom(col)}
           onOpenAddStudent={() => setAddStudentModalOpen(true)}
           onOpenAddClassroom={() => setAddClassroomModalOpen(true)}
           showInlineManagementButtons={false}

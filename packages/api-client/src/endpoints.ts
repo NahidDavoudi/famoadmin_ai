@@ -1135,6 +1135,12 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
 
     // ───────────────────── Daily Sessions (Phase C) ─────────────────────
     dailySessions: {
+      current: (date?: string, options?: RequestOptions) =>
+        get<OpData<'openDailySession'> | null>(
+          '/api/v1/daily-sessions/current',
+          date ? { date } : undefined,
+          options,
+        ),
       open: (body?: OpBody<'openDailySession'>, options?: RequestOptions) =>
         post<OpData<'openDailySession'>>('/api/v1/daily-sessions', body, options),
       board: (id: number, query?: OpQuery<'getDailySessionBoard'>, options?: RequestOptions) =>
