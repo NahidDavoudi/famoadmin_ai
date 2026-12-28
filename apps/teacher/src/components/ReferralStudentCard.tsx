@@ -140,7 +140,7 @@ export const ReferralStudentCard: React.FC<ReferralStudentCardProps> = ({
           ) : (
             <Play className="w-5 h-5 shrink-0" aria-hidden="true" />
           )}
-          <span>{isBusy ? 'در حال شروع...' : 'شروع'}</span>
+          <span>{isBusy ? 'در حال شروع...' : 'شروع رفع اشکال'}</span>
         </button>
       )}
 
@@ -169,7 +169,7 @@ export const ReferralStudentCard: React.FC<ReferralStudentCardProps> = ({
           className="w-full min-h-[48px] px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] text-slate-800 text-sm font-bold inline-flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <ClipboardList className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
-          <span>سؤال‌های آزمون</span>
+          <span>{referral.status === 'in_progress' ? 'ادامه رفع اشکال' : 'سؤال‌های آزمون'}</span>
         </button>
       )}
     </article>

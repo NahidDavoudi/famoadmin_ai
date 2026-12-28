@@ -34,6 +34,7 @@ import {
   type ParsedCheckinParams,
   type TeacherCheckinState,
 } from './lib/teacher-panel';
+import { NotificationBell, type TeacherNotificationItem } from './components/NotificationBell';
 import { CheckinPage } from './pages/CheckinPage';
 import { MyClassesPage } from './pages/MyClassesPage';
 import { StudentExamQuestionsPage } from './pages/StudentExamQuestionsPage';
@@ -257,7 +258,7 @@ export default function App() {
     const next: QuestionReviewTarget = {
       studentId: referral.student_id,
       referralId: referral.id,
-      examSessionId: null,
+      examSessionId: referral.exam_session_id ?? null,
     };
     setReviewTarget(next);
     setActivePage('classes');
@@ -266,9 +267,39 @@ export default function App() {
         student_id: String(next.studentId),
         referral_id: String(referral.id),
       });
+      if (next.examSessionId !== null) {
+        params.set('exam_session_id', String(next.examSessionId));
+      }
       window.history.pushState(null, '', `/questions?${params.toString()}`);
     }
   }, []);
+
+  const handleNotificationSelect = useCallback(
+    (item: TeacherNotificationItem) => {
+      if (item.type === 'referral_created' && item.payload) {
+        const studentId = Number(item.payload.student_id ?? 0);
+        const referralId = Number(item.payload.referral_id ?? 0);
+        const examSessionId = Number(item.payload.exam_session_id ?? 0) || null;
+        if (studentId > 0 && referralId > 0) {
+          setReviewTarget({ studentId, referralId, examSessionId });
+          setActivePage('classes');
+          if (typeof window !== 'undefined') {
+            const params = new URLSearchParams({
+              student_id: String(studentId),
+              referral_id: String(referralId),
+            });
+            if (examSessionId !== null) {
+              params.set('exam_session_id', String(examSessionId));
+            }
+            window.history.pushState(null, '', `/questions?${params.toString()}`);
+          }
+          return;
+        }
+      }
+      navigateTo('classes');
+    },
+    [navigateTo]
+  );
 
   const handleExamSessionChange = useCallback((examSessionId: number | null) => {
     setReviewTarget((prev) => (prev ? { ...prev, examSessionId } : prev));
@@ -443,6 +474,13 @@ export default function App() {
       onDismissToast={dismissToast}
       contentMaxWidthClass="max-w-5xl"
     >
+      <div className="flex items-center justify-end mb-3">
+        <NotificationBell
+          isOnline={isOnline}
+          showToast={showToast}
+          onNotificationSelect={handleNotificationSelect}
+        />
+      </div>
       {activePage === 'checkin' ? (
         <CheckinPage
           pendingQrParams={pendingQrParams}

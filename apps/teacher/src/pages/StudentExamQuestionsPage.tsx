@@ -2,16 +2,20 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
+  BookmarkCheck,
   CalendarDays,
   CheckCircle2,
   ClipboardList,
   Clock,
   FileText,
   Loader2,
+  MessageSquareText,
   RefreshCw,
+  Save,
   WifiOff,
 } from 'lucide-react';
-import { toPersianDigits, type ToastType } from '@famo/ui';
+import { ConfirmModal, toPersianDigits, type ToastType } from '@famo/ui';
 import { apiClient } from '../auth';
 import { QuestionReviewCard } from '../components/QuestionReviewCard';
 import {
@@ -87,6 +91,12 @@ export const StudentExamQuestionsPage: React.FC<StudentExamQuestionsPageProps> =
   const [filterMode, setFilterMode] = useState<QuestionFilterMode>(DEFAULT_QUESTION_FILTER);
   const [busyKeys, setBusyKeys] = useState<Record<string, boolean>>({});
 
+  // Remediation opinion & end-session state
+  const [teacherComment, setTeacherComment] = useState('');
+  const [savingComment, setSavingComment] = useState(false);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [endingSession, setEndingSession] = useState(false);
+
   const loadExams = useCallback(async () => {
     if (!isOnline) {
       setExamsLoading(false);
@@ -131,6 +141,7 @@ export const StudentExamQuestionsPage: React.FC<StudentExamQuestionsPageProps> =
         );
         const parsed = data as unknown as TeacherExamQuestionsResponse;
         setQuestionsData(parsed);
+        setTeacherComment(parsed.referral?.teacher_comment ?? '');
         setFilterMode(DEFAULT_QUESTION_FILTER);
       } catch (err) {
         setQuestionsData(null);
@@ -253,6 +264,62 @@ export const StudentExamQuestionsPage: React.FC<StudentExamQuestionsPageProps> =
       },
     [questionsData]
   );
+
+  const markedQuestions = useMemo(
+    () => (questionsData ? questionsData.questions.filter((q) => q.is_marked) : []),
+    [questionsData]
+  );
+
+  const reportLessons = questionsData?.subject_report_card?.lessons ?? [];
+  const referralInfo = questionsData?.referral ?? null;
+  const canEndReferral = referralId !== null && referralInfo?.status === 'in_progress';
+  const canSaveComment =
+    referralId !== null &&
+    referralInfo !== null &&
+    referralInfo.status !== 'cancelled' &&
+    referralInfo.status !== 'no_show';
+
+  const handleSaveComment = async () => {
+    if (!referralId || !isOnline || savingComment) return;
+    setSavingComment(true);
+    try {
+      await apiClient.referrals.saveComment(referralId, teacherComment.trim() || null);
+      setQuestionsData((prev) =>
+        prev && prev.referral
+          ? {
+              ...prev,
+              referral: {
+                ...prev.referral,
+                teacher_comment: teacherComment.trim() || null,
+              },
+            }
+          : prev
+      );
+      showToast('نظر شما ذخیره شد.', 'success');
+    } catch (err) {
+      showToast(resolveQuestionMarkingError(err), 'error');
+    } finally {
+      setSavingComment(false);
+    }
+  };
+
+  const handleConfirmEndSession = async () => {
+    if (!referralId || !isOnline || endingSession) return;
+    setEndingSession(true);
+    try {
+      await apiClient.referrals.end(referralId, {
+        teacher_comment: teacherComment.trim() || null,
+      });
+      setConfirmEndOpen(false);
+      showToast('جلسه رفع اشکال با موفقیت ثبت و به پایان رسید.', 'success');
+      onBack();
+    } catch (err) {
+      setConfirmEndOpen(false);
+      showToast(resolveQuestionMarkingError(err), 'error');
+    } finally {
+      setEndingSession(false);
+    }
+  };
 
   const visibleQuestions = useMemo(
     () =>
@@ -485,6 +552,70 @@ export const StudentExamQuestionsPage: React.FC<StudentExamQuestionsPageProps> =
             </div>
           ) : questionsData ? (
             <div className="space-y-3">
+              {/* Subject Report Card (کارنامه درس استاد) */}
+              {reportLessons.length > 0 && (
+                <section
+                  aria-label="کارنامه این درس"
+                  className="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                      <BarChart3 className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                      <span>کارنامه این درس</span>
+                    </h2>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {toPersianDigits(markedQuestions.length)} سؤال انتخاب‌شده
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {reportLessons.map((lesson, idx) => (
+                      <div
+                        key={`${lesson.subject}-${idx}`}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-slate-900">
+                            {lesson.subject}
+                          </span>
+                          <span
+                            dir="ltr"
+                            className={`text-sm font-extrabold tabular-nums ${
+                              (lesson.percentage ?? 0) >= 50
+                                ? 'text-emerald-700'
+                                : (lesson.percentage ?? 0) >= 0
+                                  ? 'text-amber-700'
+                                  : 'text-rose-700'
+                            }`}
+                          >
+                            {lesson.percentage !== null
+                              ? `${lesson.percentage.toFixed(1)}%`
+                              : '—'}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1.5 text-center text-[11px] tabular-nums">
+                          <div className="rounded-lg bg-white border border-slate-200/80 py-1">
+                            <div className="text-[10px] text-slate-500">کل</div>
+                            <div className="font-bold text-slate-800">{toPersianDigits(lesson.total_q)}</div>
+                          </div>
+                          <div className="rounded-lg bg-emerald-50 border border-emerald-200 py-1">
+                            <div className="text-[10px] text-emerald-700">درست</div>
+                            <div className="font-bold text-emerald-900">{toPersianDigits(lesson.correct)}</div>
+                          </div>
+                          <div className="rounded-lg bg-rose-50 border border-rose-200 py-1">
+                            <div className="text-[10px] text-rose-700">غلط</div>
+                            <div className="font-bold text-rose-900">{toPersianDigits(lesson.wrong)}</div>
+                          </div>
+                          <div className="rounded-lg bg-slate-100 border border-slate-200 py-1">
+                            <div className="text-[10px] text-slate-600">نزده</div>
+                            <div className="font-bold text-slate-800">{toPersianDigits(lesson.skipped)}</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               {/* Sticky Filter Chips (Default: غلط و نزده) */}
               <div className="sticky top-0 z-10 -mx-1 px-1 py-2 bg-surface/95 backdrop-blur-xs">
                 <div className="flex gap-2 overflow-x-auto pb-0.5">
@@ -555,10 +686,117 @@ export const StudentExamQuestionsPage: React.FC<StudentExamQuestionsPageProps> =
                   })}
                 </div>
               )}
+
+              {/* Teacher Opinion & End Session Panel */}
+              {referralId !== null && (
+                <section
+                  aria-label="نظر استاد و اتمام جلسه"
+                  className="bg-white rounded-2xl border border-slate-200/90 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                      <MessageSquareText className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+                      <span>نظر استاد و اتمام جلسه</span>
+                    </h2>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
+                      <BookmarkCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{toPersianDigits(markedQuestions.length)} سؤال انتخاب‌شده</span>
+                    </span>
+                  </div>
+
+                  {markedQuestions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {markedQuestions.map((mq) => (
+                        <span
+                          key={getQuestionKey(mq)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-800 tabular-nums"
+                        >
+                          <span>سوال {toPersianDigits(mq.position)}</span>
+                          {mq.mark?.tags && mq.mark.tags.length > 0 && (
+                            <span className="text-[10px] text-slate-500">
+                              ({mq.mark.tags.map((t) => t.label).join('، ')})
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="teacher-remedial-comment"
+                      className="block text-xs font-bold text-slate-700"
+                    >
+                      نظر استاد / جمع‌بندی و تکلیف پیشنهادی (اختیاری)
+                    </label>
+                    <textarea
+                      id="teacher-remedial-comment"
+                      rows={4}
+                      disabled={!isOnline || !canSaveComment}
+                      value={teacherComment}
+                      onChange={(e) => setTeacherComment(e.target.value)}
+                      placeholder="مثلاً: در مبحث حرکت‌شناسی نیاز به حل ۱۰ تست بیشتر دارد..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2.5 text-sm text-slate-900 focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                    />
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5">
+                    {canSaveComment && (
+                      <button
+                        type="button"
+                        disabled={!isOnline || savingComment || endingSession}
+                        onClick={() => void handleSaveComment()}
+                        className="min-h-[46px] px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                      >
+                        {savingComment ? (
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Save className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        <span>ذخیره نظر</span>
+                      </button>
+                    )}
+
+                    {canEndReferral && (
+                      <button
+                        type="button"
+                        disabled={!isOnline || endingSession}
+                        onClick={() => setConfirmEndOpen(true)}
+                        className="flex-1 min-h-[48px] px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                      >
+                        {endingSession ? (
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        <span>اتمام جلسه</span>
+                      </button>
+                    )}
+                  </div>
+                </section>
+              )}
             </div>
           ) : null}
         </>
       )}
+
+      <ConfirmModal
+        isOpen={confirmEndOpen}
+        title="اتمام جلسه رفع اشکال"
+        message={
+          markedQuestions.length > 0 || teacherComment.trim() !== ''
+            ? `جلسه رفع اشکال با ${toPersianDigits(markedQuestions.length)} سؤال انتخاب‌شده${teacherComment.trim() ? ' و نظر ثبت‌شده شما' : ''} پایان یابد؟`
+            : 'آیا مطمئن هستید که می‌خواهید جلسه رفع اشکال را بدون نظر یا سؤال منتخب پایان دهید؟'
+        }
+        confirmText="بله، اتمام جلسه"
+        cancelText="انصراف"
+        variant="primary"
+        loading={endingSession}
+        onConfirm={() => void handleConfirmEndSession()}
+        onCancel={() => {
+          if (!endingSession) setConfirmEndOpen(false);
+        }}
+      />
     </div>
   );
 };

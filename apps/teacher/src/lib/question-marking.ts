@@ -53,6 +53,7 @@ export interface TeacherReviewQuestion {
   student_answer: string | null;
   correct_choice: number | null;
   correct_answer: string | null;
+  answer_html?: string | null;
   content_available: boolean;
   is_marked: boolean;
   mark: QuestionMarkRecord | null;
@@ -86,6 +87,29 @@ export interface TeacherExamQuestionsCounts {
   marked: number;
 }
 
+export interface TeacherSubjectReportCardLesson {
+  subject: string;
+  standard_lesson: string;
+  chapter: string | null;
+  total_q: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  percentage: number | null;
+}
+
+export interface TeacherReferralSummary {
+  id: number;
+  status: string;
+  student_id: number;
+  classroom_id: number;
+  classroom_name: string;
+  exam_session_id: number | null;
+  teacher_comment: string | null;
+  comment_updated_at: string | null;
+  marked_count: number;
+}
+
 export interface TeacherExamQuestionsResponse {
   exam_session: { id: number; exam_date: string; shelf_name: string };
   student: { id: number; name: string; grade: number | null; field: string | null };
@@ -98,6 +122,8 @@ export interface TeacherExamQuestionsResponse {
   counts: TeacherExamQuestionsCounts;
   unmapped_count: number;
   tags_catalog: QuestionMarkTag[];
+  subject_report_card?: { lessons: TeacherSubjectReportCardLesson[] };
+  referral?: TeacherReferralSummary | null;
   questions: TeacherReviewQuestion[];
 }
 

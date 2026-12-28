@@ -43,8 +43,12 @@ export interface TeacherReferralItem {
   classroom_id: number;
   classroom_name: string;
   instructor_id: number | null;
+  exam_session_id?: number | null;
   status: VisibleReferralStatus;
   report_card_ready: boolean;
+  teacher_comment?: string | null;
+  comment_updated_at?: string | null;
+  marked_question_count?: number;
   referred_at: string | null;
   started_at: string | null;
   ended_at: string | null;
@@ -388,11 +392,15 @@ function normalizeReferralItem(
     instructor_id: safeNullableNum(
       raw.instructor_id ?? classroomObj?.instructor_id ?? fallbackClassroom?.instructor_id
     ),
+    exam_session_id: safeNullableNum(raw.exam_session_id),
     status,
     report_card_ready: safeBool(
       raw.report_card_ready ?? studentObj?.report_card_ready ?? raw.has_report_card,
       false
     ),
+    teacher_comment: safeStr(raw.teacher_comment ?? '') || null,
+    comment_updated_at: safeStr(raw.comment_updated_at ?? '') || null,
+    marked_question_count: safeNum(raw.marked_question_count, 0),
     referred_at: safeStr(raw.referred_at ?? raw.created_at ?? '') || null,
     started_at: safeStr(raw.started_at ?? '') || null,
     ended_at: safeStr(raw.ended_at ?? raw.completed_at ?? '') || null,

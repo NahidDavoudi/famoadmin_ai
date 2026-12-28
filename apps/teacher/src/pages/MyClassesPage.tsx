@@ -209,6 +209,10 @@ export const MyClassesPage: React.FC<MyClassesPageProps> = ({
     try {
       await apiClient.referrals.start(referral.id);
       showToast(`رفع اشکال ${referral.student_name} شروع شد.`, 'success');
+      if (onOpenStudentQuestions) {
+        onOpenStudentQuestions(referral);
+        return;
+      }
       await fetchReferrals('poll');
     } catch (err) {
       const resolved = resolveReferralActionError(err);

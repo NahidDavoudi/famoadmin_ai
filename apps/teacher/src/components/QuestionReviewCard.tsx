@@ -1,8 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  BookOpen,
   Bookmark,
   BookmarkCheck,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   MinusCircle,
   Tag,
@@ -210,6 +213,11 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
         </span>
       </div>
 
+      {/* Descriptive Answer Explanation (پاسخنامه تشریحی درس استاد) */}
+      {question.answer_html && question.answer_html.trim() !== '' && (
+        <AnswerExplanationBox html={question.answer_html} />
+      )}
+
       {/* One-tap Mark Toggle (>= 48px target; allowed for correct questions too) */}
       <button
         type="button"
@@ -231,7 +239,7 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
           <Bookmark className="w-5 h-5 shrink-0 text-amber-600" aria-hidden="true" />
         )}
         <span>
-          {question.is_marked ? 'علامت‌خورده — برداشتن علامت' : 'علامت‌گذاری سؤال'}
+          {question.is_marked ? 'انتخاب‌شده برای مرور — برداشتن' : 'انتخاب سؤال'}
         </span>
       </button>
 
@@ -266,5 +274,38 @@ export const QuestionReviewCard: React.FC<QuestionReviewCardProps> = ({
         </div>
       )}
     </article>
+  );
+};
+
+const AnswerExplanationBox: React.FC<{ html: string }> = ({ html }) => {
+  const [expanded, setExpanded] = useState(true);
+  const safeHtml = useMemo(() => sanitizeRichQuestionHtml(html), [html]);
+  if (!safeHtml) return null;
+
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-xs font-bold text-emerald-900 hover:bg-emerald-50 transition-colors cursor-pointer"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <BookOpen className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+          <span>پاسخنامه تشریحی</span>
+        </span>
+        {expanded ? (
+          <ChevronUp className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+        )}
+      </button>
+      {expanded && (
+        <div
+          className="px-3 pb-3 pt-1 text-xs sm:text-sm text-slate-800 leading-7 overflow-x-auto break-words border-t border-emerald-200/60"
+          dangerouslySetInnerHTML={{ __html: safeHtml }}
+        />
+      )}
+    </div>
   );
 };
