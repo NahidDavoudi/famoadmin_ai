@@ -22,6 +22,17 @@ export interface TodaySessionStatsCardsProps {
   activeField: string;
 }
 
+const STATS_COLLAPSED_STORAGE_KEY = 'famo.todaySessionStatsCollapsed';
+
+function readInitialCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(STATS_COLLAPSED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
   board,
   roster,
@@ -29,6 +40,21 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
 }) => {
   const [scopeMode, setScopeMode] = useState<'all' | 'field'>('all');
   const [showInactiveSubjects, setShowInactiveSubjects] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(readInitialCollapsed);
+
+  const toggleCollapsed = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(STATS_COLLAPSED_STORAGE_KEY, next ? '1' : '0');
+        } catch {
+          // Ignore storage quota/privacy mode failures
+        }
+      }
+      return next;
+    });
+  };
 
   const stats = useMemo(() => {
     const scopeField = scopeMode === 'field' && activeField ? activeField : null;
@@ -47,46 +73,108 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
   const waitingTeachersCount = Math.max(0, stats.teachers.total - stats.teachers.checkedIn);
 
   return (
-    <section aria-label="خلاصه آمار جلسه‌ی امروز" className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="w-5 h-5 text-primary" aria-hidden="true" />
-          <h2 className="text-base font-bold text-slate-800">خلاصه‌ی آمار جلسه‌ی امروز</h2>
-        </div>
-
-        <div
-          role="group"
-          aria-label="محدوده‌ی آمار"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200/80 shadow-xs self-start sm:self-auto"
-        >
+    <section
+      aria-label="خلاصه آمار جلسه‌ی امروز"
+      className={isCollapsed ? 'bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5' : 'space-y-3'}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
           <button
             type="button"
-            onClick={() => setScopeMode('all')}
-            aria-pressed={scopeMode === 'all'}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-              scopeMode === 'all'
-                ? 'bg-primary text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
+            onClick={toggleCollapsed}
+            aria-expanded={!isCollapsed}
+            aria-controls="today-session-stats-body"
+            className="inline-flex items-center gap-2 rounded-xl px-2 py-1 -mx-2 text-right hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
           >
-            کل جلسه (همه رشته‌ها)
+            <BarChart3 className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+            <h2 className="text-sm sm:text-base font-bold text-slate-800 whitespace-nowrap">
+              خلاصه‌ی آمار جلسه‌ی امروز
+            </h2>
+            {isCollapsed ? (
+              <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+            ) : (
+              <ChevronUp className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+            )}
           </button>
-          {activeField && (
-            <button
-              type="button"
-              onClick={() => setScopeMode('field')}
-              aria-pressed={scopeMode === 'field'}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                scopeMode === 'field'
-                  ? 'bg-primary text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              فقط {activeField}
-            </button>
+
+          {isCollapsed && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-600 tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-2 py-0.5 whitespace-nowrap">
+                حاضر: {toPersianDigits(stats.students.present)}/{toPersianDigits(stats.students.total)}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200/80 px-2 py-0.5 whitespace-nowrap">
+                آزمون: {toPersianDigits(stats.exam.enteredTotal)}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg bg-sky-50 text-sky-800 border border-sky-200/80 px-2 py-0.5 whitespace-nowrap">
+                رفع اشکال: {toPersianDigits(stats.remedial.total)}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 text-slate-700 border border-slate-200/80 px-2 py-0.5 whitespace-nowrap">
+                مدرس: {toPersianDigits(stats.teachers.checkedIn)}/{toPersianDigits(stats.teachers.total)}
+              </span>
+            </div>
           )}
         </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {!isCollapsed && (
+            <div
+              role="group"
+              aria-label="محدوده‌ی آمار"
+              className="inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200/80 shadow-xs"
+            >
+              <button
+                type="button"
+                onClick={() => setScopeMode('all')}
+                aria-pressed={scopeMode === 'all'}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  scopeMode === 'all'
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                کل جلسه (همه رشته‌ها)
+              </button>
+              {activeField && (
+                <button
+                  type="button"
+                  onClick={() => setScopeMode('field')}
+                  aria-pressed={scopeMode === 'field'}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    scopeMode === 'field'
+                      ? 'bg-primary text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  فقط {activeField}
+                </button>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-expanded={!isCollapsed}
+            aria-controls="today-session-stats-body"
+            className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-600 whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          >
+            {isCollapsed ? (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>نمایش آمار</span>
+              </>
+            ) : (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>بستن آمار</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
+
+      {!isCollapsed && (
+        <div id="today-session-stats-body" className="space-y-3">
 
       {/* Top KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
@@ -339,6 +427,8 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
               )}
             </div>
           )}
+        </div>
+      )}
         </div>
       )}
     </section>

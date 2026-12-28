@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Check,
@@ -6,9 +7,8 @@ import {
   ClipboardCheck,
   Clock,
   DoorOpen,
-  FileCheck2,
-  FileWarning,
   Loader2,
+  MoreVertical,
   Play,
   Plus,
   RotateCcw,
@@ -22,7 +22,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { ActionButton, Badge, ConfirmModal, getFieldClass, Modal, toPersianDigits } from '@famo/ui';
+import { ActionButton, ConfirmModal, getFieldClass, Modal, toPersianDigits } from '@famo/ui';
 import {
   extractSessionFields,
   formatTimePersian,
@@ -64,18 +64,104 @@ export interface ReferralMatrixProps {
 function renderCellIcon(iconName: ReferralCellView['iconName'] | ExamCellView['iconName']) {
   switch (iconName) {
     case 'clock':
-      return <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+      return <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />;
     case 'play':
-      return <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+      return <Play className="w-3 h-3 shrink-0" aria-hidden="true" />;
     case 'check':
-      return <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+      return <Check className="w-3 h-3 shrink-0" aria-hidden="true" />;
     case 'x':
-      return <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+      return <X className="w-3 h-3 shrink-0" aria-hidden="true" />;
     case 'plus':
     default:
-      return <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+      return <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />;
   }
 }
+
+interface FloatingAnchorState {
+  key: string;
+  rect: DOMRect;
+}
+
+interface AnchoredFloatingPanelProps {
+  anchorRect: DOMRect;
+  width: number;
+  align?: 'start' | 'end' | 'center';
+  role?: 'menu' | 'dialog';
+  ariaLabel?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Viewport-aware floating panel rendered into document.body so popovers & action menus
+ * are never clipped by `overflow-x-auto` table wrappers or sticky columns.
+ */
+const AnchoredFloatingPanel: React.FC<AnchoredFloatingPanelProps> = ({
+  anchorRect,
+  width,
+  align = 'end',
+  role = 'menu',
+  ariaLabel,
+  children,
+}) => {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [style, setStyle] = useState<React.CSSProperties>({
+    position: 'fixed',
+    top: anchorRect.bottom + 6,
+    left: Math.max(8, Math.min(anchorRect.left, (typeof window !== 'undefined' ? window.innerWidth : 1024) - width - 8)),
+    width,
+    zIndex: 60,
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const panelHeight = panelRef.current?.offsetHeight ?? 140;
+
+    let left = anchorRect.left;
+    if (align === 'end') {
+      // In RTL, "end" aligns the panel's left edge with the trigger's left edge
+      left = anchorRect.left;
+    } else if (align === 'start') {
+      // In RTL, "start" aligns the panel's right edge with the trigger's right edge
+      left = anchorRect.right - width;
+    } else {
+      left = anchorRect.left + anchorRect.width / 2 - width / 2;
+    }
+    left = Math.max(8, Math.min(left, vw - width - 8));
+
+    const spaceBelow = vh - anchorRect.bottom - 12;
+    const openUp = spaceBelow < panelHeight && anchorRect.top > panelHeight + 12;
+    const top = openUp
+      ? Math.max(8, anchorRect.top - panelHeight - 6)
+      : Math.min(vh - 8, anchorRect.bottom + 6);
+
+    setStyle({
+      position: 'fixed',
+      top,
+      left,
+      width,
+      zIndex: 60,
+    });
+  }, [anchorRect, align, width]);
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      role={role}
+      aria-label={ariaLabel}
+      dir="rtl"
+      style={style}
+      onClick={(e) => e.stopPropagation()}
+      className="bg-white rounded-xl border border-slate-200 shadow-xl ring-1 ring-slate-900/5"
+    >
+      {children}
+    </div>,
+    document.body
+  );
+};
 
 export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
   students,
@@ -103,12 +189,23 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
   const [studentFilter, setStudentFilter] = useState('');
   const [reportFilter, setReportFilter] = useState<'all' | 'ready' | 'pending' | 'unreferred'>('all');
   const [openMenuCellKey, setOpenMenuCellKey] = useState<string | null>(null);
+  const [floatingState, setFloatingState] = useState<FloatingAnchorState | null>(null);
   const [unreadyWarningTarget, setUnreadyWarningTarget] = useState<{
     student: SessionStudent;
     classroom: SessionClassroom;
   } | null>(null);
   const [removeStudentTarget, setRemoveStudentTarget] = useState<SessionStudent | null>(null);
   const [removeClassroomTarget, setRemoveClassroomTarget] = useState<SessionClassroom | null>(null);
+
+  const toggleFloating = useCallback((key: string, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    setOpenMenuCellKey(null);
+    setFloatingState((prev) => (prev?.key === key ? null : { key, rect }));
+  }, []);
+
+  const closeFloating = useCallback(() => {
+    setFloatingState(null);
+  }, []);
 
   const fields = useMemo(
     () => extractSessionFields(students, classrooms),
@@ -122,20 +219,33 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
     }
   }, [fields, activeField, onActiveFieldChange]);
 
-  // Close open cell menu on Escape or outside click
+  // Close open cell menu or floating popover on Escape, scroll, resize, or outside click
   useEffect(() => {
-    if (!openMenuCellKey) return;
+    if (!openMenuCellKey && !floatingState) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuCellKey(null);
+      if (e.key === 'Escape') {
+        setOpenMenuCellKey(null);
+        setFloatingState(null);
+      }
     };
-    const onDocClick = () => setOpenMenuCellKey(null);
+    const onDocClick = () => {
+      setOpenMenuCellKey(null);
+      setFloatingState(null);
+    };
+    const onViewportChange = () => {
+      setFloatingState(null);
+    };
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('click', onDocClick);
+    window.addEventListener('scroll', onViewportChange, true);
+    window.addEventListener('resize', onViewportChange);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('click', onDocClick);
+      window.removeEventListener('scroll', onViewportChange, true);
+      window.removeEventListener('resize', onViewportChange);
     };
-  }, [openMenuCellKey]);
+  }, [openMenuCellKey, floatingState]);
 
   const fieldStudents = useMemo(() => {
     const q = studentFilter.trim().toLowerCase();
@@ -218,40 +328,39 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
   return (
     <section className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
       {/* Header + Session List Management Controls */}
-      <div className="p-4 sm:p-5 border-b border-slate-200/80 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="p-3 sm:p-4 border-b border-slate-200/80 space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div>
-            <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
-              <DoorOpen className="w-5 h-5 text-primary" aria-hidden="true" />
+            <h2 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
+              <DoorOpen className="w-4 h-4 text-primary" aria-hidden="true" />
               <span>جدول ارجاع رفع اشکال</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              تغییرات شاگردان و ستون کلاس‌ها فقط روی جلسه‌ی امروز اعمال می‌شود و الگوهای پایه بدون
-              تغییر می‌مانند.
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              تغییرات فقط روی جلسه‌ی امروز اعمال می‌شود. برای جزئیات کارنامه و زمان آزمون، روی نقطه رنگی کنار نام شاگرد کلیک کنید.
             </p>
           </div>
 
           {!isSessionClosed && showInlineManagementButtons && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <ActionButton
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={onOpenAddStudent}
-                icon={<UserPlus className="w-4 h-4" aria-hidden="true" />}
-                className="px-3 py-2 text-xs"
+                icon={<UserPlus className="w-3.5 h-3.5" aria-hidden="true" />}
+                className="px-2.5 py-1.5 text-xs"
               >
-                افزودن شاگرد به امروز
+                افزودن شاگرد
               </ActionButton>
               <ActionButton
                 type="button"
                 variant="secondary"
                 size="sm"
                 onClick={onOpenAddClassroom}
-                icon={<DoorOpen className="w-4 h-4" aria-hidden="true" />}
-                className="px-3 py-2 text-xs"
+                icon={<DoorOpen className="w-3.5 h-3.5" aria-hidden="true" />}
+                className="px-2.5 py-1.5 text-xs"
               >
-                افزودن ستون کلاس
+                افزودن کلاس
               </ActionButton>
             </div>
           )}
@@ -342,24 +451,32 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
           </div>
         </div>
 
-        {/* Accessible Status Legend (Icon + Text + Color) */}
-        <div className="flex flex-wrap items-center gap-2 text-[11px] pt-1">
-          <span className="text-slate-500 font-semibold ml-1">راهنمای وضعیت‌ها:</span>
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-slate-100 text-slate-700 border-slate-300 font-semibold">
+        {/* Accessible Status Legend (Dot + Pill indicators) */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] pt-0.5 text-slate-600">
+          <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-100 shrink-0" aria-hidden="true" />
+            <span>کارنامه آماده</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-amber-100 shrink-0" aria-hidden="true" />
+            <span>در انتظار کارنامه</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-rose-100 shrink-0" aria-hidden="true" />
+            <span>غایب</span>
+          </span>
+          <span className="text-slate-300 hidden sm:inline" aria-hidden="true">|</span>
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-300 font-semibold whitespace-nowrap">
             <Clock className="w-3 h-3" aria-hidden="true" />
             <span>ارجاع‌شده</span>
           </span>
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-blue-50 text-blue-800 border-blue-200 font-semibold">
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border bg-blue-50 text-blue-800 border-blue-200 font-semibold whitespace-nowrap">
             <Play className="w-3 h-3" aria-hidden="true" />
-            <span>در حال برگزاری (آزمون / رفع اشکال)</span>
+            <span>در حال برگزاری</span>
           </span>
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold">
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold whitespace-nowrap">
             <Check className="w-3 h-3" aria-hidden="true" />
             <span>تمام‌شده</span>
-          </span>
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border bg-rose-50 text-rose-700 border-rose-200 font-semibold">
-            <X className="w-3 h-3" aria-hidden="true" />
-            <span>غایب</span>
           </span>
         </div>
       </div>
@@ -412,92 +529,95 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
               <tr className="bg-slate-50 border-b border-slate-200">
                 <th
                   scope="col"
-                  className="sticky right-0 z-20 bg-slate-50 px-4 py-3.5 text-xs font-extrabold text-slate-700 min-w-[270px] border-l border-slate-200"
+                  className="sticky right-0 z-20 bg-slate-50 px-2.5 py-2.5 text-[11px] font-extrabold text-slate-700 min-w-[165px] max-w-[220px] border-l border-slate-200"
                 >
-                  دانش‌آموز و وضعیت
+                  دانش‌آموز
                 </th>
                 <th
                   scope="col"
-                  className="px-3 py-3 text-center min-w-[168px] border-l-2 border-slate-200 bg-indigo-50/60"
+                  className="px-1.5 py-2 text-center min-w-[96px] border-l-2 border-slate-200 bg-indigo-50/60"
                 >
-                  <div className="inline-flex items-center justify-center gap-1 text-xs font-extrabold text-primary">
-                    <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                  <div className="inline-flex items-center justify-center gap-1 text-[11px] font-extrabold text-primary whitespace-nowrap">
+                    <ClipboardCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>آزمون</span>
                   </div>
-                  <div className="mt-1 text-[11px] font-medium text-slate-500">
+                  <div className="mt-0.5 text-[10px] font-medium text-slate-500 whitespace-nowrap">
                     کنترل ورود و خروج
                   </div>
                 </th>
-                {fieldClassrooms.map((col) => (
-                  <th
-                    key={`${col.field}-${col.classroom_id}`}
-                    scope="col"
-                    className="px-3 py-3 text-center min-w-[164px] border-l border-slate-200/70 last:border-l-0"
-                  >
-                    <div className="flex items-start justify-between gap-1">
-                      <div className="flex-1 text-center min-w-0">
-                        <div className="text-xs font-extrabold text-slate-800 truncate">
-                          {col.name}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
-                          {col.teacher_name ? (
-                            <span className="text-[11px] font-medium text-slate-600 truncate max-w-[115px]">
-                              {col.teacher_name}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-normal text-slate-400">
-                              بدون مدرس
-                            </span>
-                          )}
-                          {col.is_guest_teacher && (
-                            <Badge variant="warning" size="sm">
-                              مهمان
-                            </Badge>
-                          )}
-                          {col.teacher_mode === 'official_substitute' && (
-                            <Badge variant="info" size="sm">
-                              جایگزین
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                      {!isSessionClosed && (
-                        <div className="flex items-center gap-0.5 shrink-0">
-                          {onEditClassroomTeacher && (
-                            <button
-                              type="button"
-                              onClick={() => onEditClassroomTeacher(col)}
-                              className="p-1 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/10 cursor-pointer shrink-0"
-                              title={`تعیین یا تغییر مدرس جلسه برای ${col.name}`}
-                              aria-label={`تغییر مدرس جلسه برای ${col.name}`}
+                {fieldClassrooms.map((col) => {
+                  const menuKey = `col-menu-${col.field}-${col.classroom_id}`;
+                  const isColMenuOpen = floatingState?.key === menuKey;
+                  const teacherSubtitle = col.teacher_name
+                    ? `مدرس: ${col.teacher_name}${col.is_guest_teacher ? ' (مهمان)' : col.teacher_mode === 'official_substitute' ? ' (جایگزین)' : ''}`
+                    : 'بدون مدرس';
+                  return (
+                    <th
+                      key={`${col.field}-${col.classroom_id}`}
+                      scope="col"
+                      title={`${col.name} — ${teacherSubtitle}`}
+                      className="px-1.5 py-2 text-center min-w-[90px] border-l border-slate-200/70 last:border-l-0"
+                    >
+                      <div className="flex items-center justify-center gap-0.5 min-w-0">
+                        <div className="min-w-0 flex-1 text-center">
+                          <div className="text-[11px] font-extrabold text-slate-800 truncate">
+                            {col.name}
+                          </div>
+                          {(col.is_guest_teacher || col.teacher_mode === 'official_substitute') && (
+                            <span
+                              className={`mt-0.5 inline-block rounded px-1 py-0 text-[9px] font-bold leading-tight ${
+                                col.is_guest_teacher
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-sky-100 text-sky-800'
+                              }`}
                             >
-                              <UserCog className="w-3.5 h-3.5" />
-                            </button>
+                              {col.is_guest_teacher ? 'مهمان' : 'جایگزین'}
+                            </span>
                           )}
+                        </div>
+                        {!isSessionClosed && (
                           <button
                             type="button"
-                            onClick={() => setRemoveClassroomTarget(col)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
-                            title={`حذف ستون ${col.name} از جلسه‌ی امروز`}
-                            aria-label={`حذف ستون ${col.name} از جلسه‌ی امروز`}
+                            aria-expanded={isColMenuOpen}
+                            aria-haspopup="menu"
+                            aria-label={`عملیات کلاس ${col.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFloating(menuKey, e.currentTarget);
+                            }}
+                            className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
                           </button>
-                        </div>
-                      )}
-                    </div>
-                  </th>
-                ))}
+                        )}
+                      </div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {fieldStudents.map((student) => {
                 const isAbsent = student.attendance_status === 'absent';
                 const attBusy = busyCellKey === `att-${student.student_id}`;
+                const statusKey = `status-${student.student_id}`;
+                const studentMenuKey = `student-menu-${student.student_id}`;
+                const isStatusOpen = floatingState?.key === statusKey;
+                const isStudentMenuOpen = floatingState?.key === studentMenuKey;
                 const examCellKey = `exam-${student.student_id}`;
                 const examCell = getExamCellView(student, { isSessionClosed });
                 const isExamBusy = busyCellKey === examCellKey;
                 const isExamMenuOpen = openMenuCellKey === examCellKey;
+                const dotColorClass = isAbsent
+                  ? 'bg-rose-500 ring-rose-100 hover:ring-rose-200'
+                  : student.report_card_ready
+                    ? 'bg-emerald-500 ring-emerald-100 hover:ring-emerald-200'
+                    : 'bg-amber-500 ring-amber-100 hover:ring-amber-200';
+                const dotLabel = isAbsent
+                  ? `غایب — مشاهده جزئیات ${student.name}`
+                  : student.report_card_ready
+                    ? `کارنامه آماده است — مشاهده جزئیات ${student.name}`
+                    : `کارنامه آماده نیست — مشاهده جزئیات ${student.name}`;
 
                 return (
                   <tr
@@ -506,20 +626,37 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                     className={
                       isAbsent
                         ? 'bg-slate-100/90 text-slate-400'
-                        : 'hover:bg-slate-50/50'
+                        : 'hover:bg-slate-50/60'
                     }
                   >
                     <th
                       scope="row"
-                      className={`sticky right-0 z-10 px-4 py-3 text-right font-normal border-l border-slate-200 align-middle ${
+                      className={`sticky right-0 z-10 px-2.5 py-1.5 text-right font-normal border-l border-slate-200 align-middle ${
                         isAbsent ? 'bg-slate-100' : 'bg-white'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <button
+                            type="button"
+                            aria-label={dotLabel}
+                            aria-expanded={isStatusOpen}
+                            aria-haspopup="dialog"
+                            title={dotLabel}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFloating(statusKey, e.currentTarget);
+                            }}
+                            className="p-1.5 -m-1 rounded-full shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                          >
                             <span
-                              className={`text-sm font-bold truncate ${
+                              className={`block w-2.5 h-2.5 rounded-full ring-2 transition-transform hover:scale-125 ${dotColorClass}`}
+                              aria-hidden="true"
+                            />
+                          </button>
+                          <div className="min-w-0 flex items-baseline gap-1">
+                            <span
+                              className={`text-xs font-bold truncate ${
                                 isAbsent
                                   ? 'text-slate-500 line-through decoration-slate-400/70'
                                   : 'text-slate-800'
@@ -529,98 +666,42 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                             </span>
                             {student.grade && (
                               <span
-                                className={`text-[11px] font-medium ${
-                                  isAbsent ? 'text-slate-400' : 'text-slate-500'
+                                className={`text-[10px] font-medium shrink-0 tabular-nums ${
+                                  isAbsent ? 'text-slate-400' : 'text-slate-400'
                                 }`}
                               >
-                                (پایه {toPersianDigits(student.grade)})
+                                {toPersianDigits(student.grade)}
                               </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            {isAbsent ? (
-                              <Badge variant="rose" size="sm">
-                                <UserX className="w-3 h-3" aria-hidden="true" />
-                                <span>
-                                  غایب
-                                  {student.absent_at
-                                    ? ` • ${formatTimePersian(student.absent_at)}`
-                                    : ''}
-                                </span>
-                              </Badge>
-                            ) : student.report_card_ready ? (
-                              <Badge variant="success" size="sm">
-                                <FileCheck2 className="w-3 h-3" aria-hidden="true" />
-                                <span>
-                                  کارنامه آماده است
-                                  {student.report_card_issued_at
-                                    ? ` • ${formatTimePersian(student.report_card_issued_at)}`
-                                    : ''}
-                                </span>
-                              </Badge>
-                            ) : (
-                              <Badge variant="warning" size="sm">
-                                <FileWarning className="w-3 h-3" aria-hidden="true" />
-                                <span>کارنامه آماده نیست</span>
-                              </Badge>
                             )}
                           </div>
                         </div>
 
                         {!isSessionClosed && (
-                          <div className="flex items-center gap-1 shrink-0">
-                            {isAbsent ? (
-                              <button
-                                type="button"
-                                disabled={mutating}
-                                onClick={() => void onMarkPresent(student.student_id)}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50"
-                                title={`لغو غیبت و ثبت حضور ${student.name}`}
-                                aria-label={`لغو غیبت ${student.name}`}
-                              >
-                                {attBusy ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                                )}
-                                <span>لغو غیبت</span>
-                              </button>
+                          <button
+                            type="button"
+                            disabled={mutating}
+                            aria-expanded={isStudentMenuOpen}
+                            aria-haspopup="menu"
+                            aria-label={`عملیات شاگرد ${student.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFloating(studentMenuKey, e.currentTarget);
+                            }}
+                            className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                          >
+                            {attBusy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin text-primary" aria-hidden="true" />
                             ) : (
-                              <button
-                                type="button"
-                                disabled={mutating}
-                                onClick={() => void onMarkAbsent(student.student_id)}
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-100 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50"
-                                title={`ثبت غیبت برای ${student.name}`}
-                                aria-label={`ثبت غیبت ${student.name}`}
-                              >
-                                {attBusy ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                                ) : (
-                                  <UserX className="w-3.5 h-3.5" aria-hidden="true" />
-                                )}
-                                <span>ثبت غیبت</span>
-                              </button>
+                              <MoreVertical className="w-3.5 h-3.5" aria-hidden="true" />
                             )}
-
-                            <button
-                              type="button"
-                              disabled={mutating}
-                              onClick={() => setRemoveStudentTarget(student)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0 disabled:opacity-50"
-                              title={`حذف ${student.name} از جلسه‌ی امروز`}
-                              aria-label={`حذف ${student.name} از جلسه‌ی امروز`}
-                            >
-                              <UserMinus className="w-4 h-4" />
-                            </button>
-                          </div>
+                          </button>
                         )}
                       </div>
                     </th>
 
                     {/* First Column: Exam Entry / Exit Control */}
                     <td
-                      className={`px-2.5 py-2.5 text-center border-l-2 border-slate-200 align-middle relative ${
+                      className={`px-1.5 py-1.5 text-center border-l-2 border-slate-200 align-middle relative ${
                         isAbsent ? 'bg-slate-100/70' : 'bg-indigo-50/20'
                       }`}
                     >
@@ -630,12 +711,12 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                           disabled={!examCell.canStart || mutating}
                           onClick={() => void onExamStart(student.student_id)}
                           aria-label={`${student.name} — آزمون: ${examCell.ariaLabel}`}
-                          className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${examCell.containerClass} ${
+                          className={`w-full min-h-[34px] px-1.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${examCell.containerClass} ${
                             examCell.canStart ? 'cursor-pointer' : 'cursor-not-allowed'
-                          } disabled:opacity-60`}
+                          } disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`}
                         >
                           {isExamBusy ? (
-                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                           ) : (
                             <>
                               {renderCellIcon(examCell.iconName)}
@@ -657,18 +738,18 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                                 prev === examCellKey ? null : examCellKey
                               )
                             }
-                            className={`w-full min-h-[42px] px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${examCell.containerClass}`}
+                            className={`w-full min-h-[34px] px-1.5 py-1 rounded-lg border text-[11px] font-bold inline-flex flex-col items-center justify-center leading-tight transition-colors cursor-pointer ${examCell.containerClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`}
                           >
                             {isExamBusy ? (
-                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                             ) : (
                               <>
-                                <span className="inline-flex items-center gap-1">
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap">
                                   {renderCellIcon(examCell.iconName)}
                                   <span>{examCell.label}</span>
                                 </span>
                                 {examCell.timeLabel && (
-                                  <span className="text-[10px] font-medium opacity-80 tabular-nums">
+                                  <span className="text-[9px] font-medium opacity-80 tabular-nums whitespace-nowrap">
                                     {examCell.timeLabel}
                                   </span>
                                 )}
@@ -729,14 +810,14 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                       ) : (
                         <div
                           aria-label={`${student.name} — آزمون: ${examCell.ariaLabel}`}
-                          className={`w-full min-h-[42px] px-2.5 py-1.5 rounded-xl border text-xs font-bold inline-flex flex-col items-center justify-center gap-0.5 ${examCell.containerClass}`}
+                          className={`w-full min-h-[34px] px-1.5 py-1 rounded-lg border text-[11px] font-bold inline-flex flex-col items-center justify-center leading-tight ${examCell.containerClass}`}
                         >
-                          <span className="inline-flex items-center gap-1">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap">
                             {renderCellIcon(examCell.iconName)}
                             <span>{examCell.label}</span>
                           </span>
                           {examCell.timeLabel && (
-                            <span className="text-[10px] font-medium opacity-80 tabular-nums">
+                            <span className="text-[9px] font-medium opacity-80 tabular-nums whitespace-nowrap">
                               {examCell.timeLabel}
                             </span>
                           )}
@@ -761,7 +842,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                       return (
                         <td
                           key={cellKey}
-                          className="px-2.5 py-2.5 text-center border-l border-slate-100 last:border-l-0 align-middle relative"
+                          className="px-1.5 py-1.5 text-center border-l border-slate-100 last:border-l-0 align-middle relative"
                         >
                           {cell.status === 'empty' ? (
                             <button
@@ -776,12 +857,12 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                                     ? 'کارنامه هنوز آماده نیست (کلیک برای ارجاع با هشدار)'
                                     : cell.ariaLabel
                               }
-                              className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${cell.containerClass} ${
+                              className={`w-full min-h-[34px] px-1.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${cell.containerClass} ${
                                 cell.canRefer ? 'cursor-pointer' : 'cursor-not-allowed'
-                              } disabled:opacity-60`}
+                              } disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`}
                             >
                               {isBusy ? (
-                                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                               ) : (
                                 <>
                                   {renderCellIcon(cell.iconName)}
@@ -791,7 +872,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                                     if (!issue || (issue.wrong === 0 && issue.skipped === 0)) return null;
                                     return (
                                       <span
-                                        className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold tabular-nums"
+                                        className="px-1 py-0 rounded bg-amber-100 text-amber-800 text-[9px] font-bold tabular-nums"
                                         title={`${toPersianDigits(issue.wrong)} غلط، ${toPersianDigits(issue.skipped)} نزده`}
                                       >
                                         {toPersianDigits(issue.wrong + issue.skipped)}
@@ -815,10 +896,10 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                                 onClick={() =>
                                   setOpenMenuCellKey((prev) => (prev === cellKey ? null : cellKey))
                                 }
-                                className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors ${cell.containerClass} cursor-pointer`}
+                                className={`w-full min-h-[34px] px-1.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${cell.containerClass} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50`}
                               >
                                 {isBusy ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                                 ) : (
                                   <>
                                     {renderCellIcon(cell.iconName)}
@@ -850,7 +931,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                           ) : (
                             <div
                               aria-label={`${student.name} — ${col.name}: ${cell.ariaLabel}`}
-                              className={`w-full min-h-[42px] px-2.5 py-2 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 ${cell.containerClass} ${
+                              className={`w-full min-h-[34px] px-1.5 py-1 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap ${cell.containerClass} ${
                                 isAbsent ? 'opacity-65' : ''
                               }`}
                             >
@@ -868,6 +949,219 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
           </table>
         </div>
       )}
+
+      {/* Floating Popovers & Kebab Action Menus (rendered in portal to avoid table clipping) */}
+      {floatingState && (() => {
+        if (floatingState.key.startsWith('status-')) {
+          const id = Number(floatingState.key.slice('status-'.length));
+          const student = fieldStudents.find((s) => s.student_id === id);
+          if (!student) return null;
+          const isAbsent = student.attendance_status === 'absent';
+          return (
+            <AnchoredFloatingPanel
+              anchorRect={floatingState.rect}
+              width={256}
+              align="start"
+              role="dialog"
+              ariaLabel={`جزئیات وضعیت ${student.name}`}
+            >
+              <div className="p-3 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-slate-800 truncate">{student.name}</div>
+                    {student.grade && (
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        پایه {toPersianDigits(student.grade)} • {student.field}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeFloating}
+                    aria-label="بستن جزئیات"
+                    className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <dl className="space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">حضور امروز:</dt>
+                    <dd className={`font-bold ${isAbsent ? 'text-rose-700' : 'text-emerald-700'}`}>
+                      {isAbsent
+                        ? `غایب${student.absent_at ? ` (${formatTimePersian(student.absent_at)})` : ''}`
+                        : 'حاضر'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">کارنامه:</dt>
+                    <dd
+                      className={`font-bold tabular-nums ${
+                        student.report_card_ready ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      {student.report_card_ready
+                        ? `آماده${student.report_card_issued_at ? ` (${formatTimePersian(student.report_card_issued_at)})` : ''}`
+                        : 'آماده نیست'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">شروع آزمون:</dt>
+                    <dd className="font-bold text-slate-700 tabular-nums">
+                      {student.exam_started_at ? formatTimePersian(student.exam_started_at) : 'ثبت نشده'}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">پایان آزمون:</dt>
+                    <dd className="font-bold text-slate-700 tabular-nums">
+                      {student.exam_ended_at
+                        ? formatTimePersian(student.exam_ended_at)
+                        : student.exam_started_at
+                          ? 'در حال آزمون'
+                          : 'ثبت نشده'}
+                    </dd>
+                  </div>
+                </dl>
+
+                {student.exam_sessions_today && student.exam_sessions_today.length > 0 && (
+                  <div className="pt-2 border-t border-slate-100 space-y-1">
+                    <div className="text-[10px] font-bold text-slate-500">آزمون‌های ثبت‌شده امروز:</div>
+                    {student.exam_sessions_today.map((es) => (
+                      <div
+                        key={es.id}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 text-[10px]"
+                      >
+                        <span className="font-semibold text-slate-700 truncate">{es.shelf_name}</span>
+                        <span
+                          className={`shrink-0 font-bold ${
+                            es.answer_sheet_status === 'applied'
+                              ? 'text-emerald-700'
+                              : 'text-amber-700'
+                          }`}
+                        >
+                          {es.answer_sheet_status === 'applied' ? 'صادرشده' : 'در انتظار'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </AnchoredFloatingPanel>
+          );
+        }
+
+        if (floatingState.key.startsWith('student-menu-')) {
+          const id = Number(floatingState.key.slice('student-menu-'.length));
+          const student = fieldStudents.find((s) => s.student_id === id);
+          if (!student) return null;
+          const isAbsent = student.attendance_status === 'absent';
+          return (
+            <AnchoredFloatingPanel
+              anchorRect={floatingState.rect}
+              width={176}
+              align="end"
+              role="menu"
+              ariaLabel={`عملیات ${student.name}`}
+            >
+              <div className="p-1.5 space-y-0.5">
+                {isAbsent ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeFloating();
+                      void onMarkPresent(student.student_id);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-emerald-700 hover:bg-emerald-50 cursor-pointer transition-colors"
+                  >
+                    <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>لغو غیبت</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeFloating();
+                      void onMarkAbsent(student.student_id);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-amber-800 hover:bg-amber-50 cursor-pointer transition-colors"
+                  >
+                    <UserX className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>ثبت غیبت</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeFloating();
+                    setRemoveStudentTarget(student);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                >
+                  <UserMinus className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>حذف از جلسه‌ی امروز</span>
+                </button>
+              </div>
+            </AnchoredFloatingPanel>
+          );
+        }
+
+        if (floatingState.key.startsWith('col-menu-')) {
+          const col = fieldClassrooms.find(
+            (c) => `col-menu-${c.field}-${c.classroom_id}` === floatingState.key
+          );
+          if (!col) return null;
+          return (
+            <AnchoredFloatingPanel
+              anchorRect={floatingState.rect}
+              width={188}
+              align="center"
+              role="menu"
+              ariaLabel={`عملیات کلاس ${col.name}`}
+            >
+              <div className="p-1.5 space-y-0.5">
+                <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
+                  <div className="text-[11px] font-extrabold text-slate-800 truncate">{col.name}</div>
+                  <div className="text-[10px] text-slate-500 truncate mt-0.5">
+                    {col.teacher_name ? `مدرس: ${col.teacher_name}` : 'بدون مدرس'}
+                  </div>
+                </div>
+                {onEditClassroomTeacher && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeFloating();
+                      onEditClassroomTeacher(col);
+                    }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                  >
+                    <UserCog className="w-4 h-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span>تغییر مدرس جلسه</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeFloating();
+                    setRemoveClassroomTarget(col);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                >
+                  <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>حذف ستون کلاس</span>
+                </button>
+              </div>
+            </AnchoredFloatingPanel>
+          );
+        }
+
+        return null;
+      })()}
 
       {/* Non-blocking Warning Modal When Report Card Is Not Ready */}
       <Modal

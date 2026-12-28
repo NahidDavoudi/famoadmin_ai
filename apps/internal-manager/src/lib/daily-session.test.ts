@@ -555,6 +555,9 @@ describe('Student absence ordering, exam column states, and summary stats cards'
     assert.match(cardsHtml, /تعداد مشاوره‌ها/);
     assert.match(cardsHtml, /فیزیک/);
     assert.match(cardsHtml, /شیمی/);
+    assert.match(cardsHtml, /بستن آمار/);
+    assert.match(cardsHtml, /aria-controls="today-session-stats-body"/);
+    assert.match(cardsHtml, /aria-expanded="true"/);
   });
 
   it('collapses inactive subject cards in TodaySessionStatsCards while showing all subjects in DailyReportSection', () => {
@@ -706,8 +709,12 @@ describe('Student absence ordering, exam column states, and summary stats cards'
     assert.ok(presentRowIdx > -1 && absentRowIdx > -1);
     assert.ok(presentRowIdx < absentRowIdx, 'Absent student row must appear after present students');
 
-    assert.match(html, /ثبت غیبت/);
-    assert.match(html, /لغو غیبت/);
+    assert.match(html, /عملیات شاگرد بهرام حاضر/);
+    assert.match(html, /عملیات شاگرد آرش غایب/);
+    assert.match(html, /عملیات کلاس فیزیک/);
+    assert.match(html, /کارنامه آماده است — مشاهده جزئیات بهرام حاضر/);
+    assert.match(html, /غایب — مشاهده جزئیات آرش غایب/);
+    assert.doesNotMatch(html, />استاد فیزیک</, 'Teacher name should be hidden from compact classroom header');
     assert.match(html, /در حال آزمون/);
     assert.match(html, /data-student-absent="true"/);
   });
