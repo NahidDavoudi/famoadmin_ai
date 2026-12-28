@@ -474,9 +474,11 @@ export const StudentExamQuestionsPage: React.FC<StudentExamQuestionsPageProps> =
         </div>
       ) : (
         <>
-          {/* Exam Selector (Horizontal scroll on mobile) */}
+          {/* Exam Selector (Horizontal scroll on mobile when multiple exams exist) */}
           <div className="space-y-2">
-            <h2 className="text-xs font-bold text-slate-600 px-1">انتخاب آزمون:</h2>
+            <h2 className="text-xs font-bold text-slate-600 px-1">
+              {examsData.exams.length === 1 ? 'آزمون این جلسه:' : 'انتخاب آزمون:'}
+            </h2>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {examsData.exams.map((exam) => {
                 const active = exam.exam_session_id === selectedSessionId;
