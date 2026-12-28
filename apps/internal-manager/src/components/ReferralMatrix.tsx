@@ -101,6 +101,7 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
   showInlineManagementButtons = true,
 }) => {
   const [studentFilter, setStudentFilter] = useState('');
+  const [reportFilter, setReportFilter] = useState<'all' | 'ready' | 'pending' | 'unreferred'>('all');
   const [openMenuCellKey, setOpenMenuCellKey] = useState<string | null>(null);
   const [unreadyWarningTarget, setUnreadyWarningTarget] = useState<{
     student: SessionStudent;
@@ -138,15 +139,54 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
 
   const fieldStudents = useMemo(() => {
     const q = studentFilter.trim().toLowerCase();
-    return sortSessionStudents(
+    const list = sortSessionStudents(
       students
         .filter((s) => s.field === activeField)
         .filter((s) => {
           if (!q) return true;
           return s.name.toLowerCase().includes(q) || (s.phone && s.phone.includes(q));
         })
+        .filter((s) => {
+          if (reportFilter === 'ready') return s.report_card_ready;
+          if (reportFilter === 'pending') return !s.report_card_ready && s.attendance_status !== 'absent';
+          if (reportFilter === 'unreferred') {
+            return !Object.values(referralsById).some(
+              (r) => r.student_id === s.student_id && r.status !== 'cancelled'
+            );
+          }
+          return true;
+        })
     );
-  }, [students, activeField, studentFilter]);
+    return list;
+  }, [students, activeField, studentFilter, reportFilter, referralsById]);
+
+  const readyCount = useMemo(
+    () => students.filter((s) => s.field === activeField && s.report_card_ready).length,
+    [students, activeField]
+  );
+
+  const computeClassroomIssueCount = (
+    student: SessionStudent,
+    classroom: SessionClassroom
+  ): { wrong: number; skipped: number } | null => {
+    const alerts = student.subject_alerts || [];
+    const lessons = classroom.lessons || [];
+    if (alerts.length === 0 || lessons.length === 0) return null;
+    const normLessons = lessons.map((l) => l.trim().toLowerCase()).filter(Boolean);
+    let wrong = 0;
+    let skipped = 0;
+    let matched = false;
+    for (const a of alerts) {
+      const sub = a.subject.trim().toLowerCase();
+      if (!sub) continue;
+      if (normLessons.some((l) => sub === l || sub.includes(l) || l.includes(sub))) {
+        wrong += a.wrong;
+        skipped += a.skipped;
+        matched = true;
+      }
+    }
+    return matched ? { wrong, skipped } : null;
+  };
 
   // Columns strictly keyed by (field, classroom_id) so a teacher with two classrooms
   // (e.g. Literature & Arabic) always gets two distinct columns.
@@ -257,18 +297,48 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
             )}
           </div>
 
-          <div className="relative w-full md:w-64 shrink-0">
-            <Search
-              className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              placeholder="جستجوی نام شاگرد در این رشته..."
-              value={studentFilter}
-              onChange={(e) => setStudentFilter(e.target.value)}
-              className={getFieldClass(false, 'pr-9 pl-3 py-2 text-xs')}
-            />
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              role="group"
+              aria-label="فیلتر وضعیت کارنامه"
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px]"
+            >
+              {(
+                [
+                  { id: 'all', label: 'همه' },
+                  { id: 'ready', label: `کارنامه صادرشده (${toPersianDigits(readyCount)})` },
+                  { id: 'pending', label: 'در انتظار کارنامه' },
+                  { id: 'unreferred', label: 'ارجاع‌نشده' },
+                ] as const
+              ).map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setReportFilter(chip.id)}
+                  className={`px-2.5 py-1.5 rounded-lg font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                    reportFilter === chip.id
+                      ? 'bg-white text-primary shadow-xs'
+                      : 'text-slate-600 hover:text-slate-800'
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full md:w-56 shrink-0">
+              <Search
+                className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                placeholder="جستجوی نام شاگرد..."
+                value={studentFilter}
+                onChange={(e) => setStudentFilter(e.target.value)}
+                className={getFieldClass(false, 'pr-9 pl-3 py-2 text-xs')}
+              />
+            </div>
           </div>
         </div>
 
@@ -481,7 +551,12 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                             ) : student.report_card_ready ? (
                               <Badge variant="success" size="sm">
                                 <FileCheck2 className="w-3 h-3" aria-hidden="true" />
-                                <span>کارنامه آماده است</span>
+                                <span>
+                                  کارنامه آماده است
+                                  {student.report_card_issued_at
+                                    ? ` • ${formatTimePersian(student.report_card_issued_at)}`
+                                    : ''}
+                                </span>
                               </Badge>
                             ) : (
                               <Badge variant="warning" size="sm">
@@ -711,6 +786,18 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
                                 <>
                                   {renderCellIcon(cell.iconName)}
                                   <span>{cell.label}</span>
+                                  {(() => {
+                                    const issue = computeClassroomIssueCount(student, col);
+                                    if (!issue || (issue.wrong === 0 && issue.skipped === 0)) return null;
+                                    return (
+                                      <span
+                                        className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold tabular-nums"
+                                        title={`${toPersianDigits(issue.wrong)} غلط، ${toPersianDigits(issue.skipped)} نزده`}
+                                      >
+                                        {toPersianDigits(issue.wrong + issue.skipped)}
+                                      </span>
+                                    );
+                                  })()}
                                 </>
                               )}
                             </button>

@@ -35,6 +35,23 @@ export type StudentAttendanceStatus = 'present' | 'absent';
 
 export type ExamCellDisplayStatus = 'absent' | 'not_started' | 'in_progress' | 'completed';
 
+export interface SessionStudentExamSummary {
+  id: number;
+  shelf_id: number;
+  shelf_name: string;
+  answer_sheet_status: string | null;
+  applied_at: string | null;
+}
+
+export interface SessionStudentSubjectAlert {
+  subject: string;
+  total_q: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  percentage: number | null;
+}
+
 export interface SessionStudent {
   student_id: number;
   name: string;
@@ -43,6 +60,9 @@ export interface SessionStudent {
   phone?: string | null;
   source?: string | null;
   report_card_ready: boolean;
+  report_card_issued_at?: string | null;
+  exam_sessions_today?: SessionStudentExamSummary[];
+  subject_alerts?: SessionStudentSubjectAlert[];
   attendance_status: StudentAttendanceStatus;
   absent_at: string | null;
   exam_started_at: string | null;
@@ -67,13 +87,18 @@ export interface SessionClassroom {
   guest_teacher_name: string | null;
   is_guest_teacher: boolean;
   teacher_mode: SessionTeacherMode;
+  lessons?: string[];
 }
 
 export interface SessionReferral {
   id: number;
   student_id: number;
   classroom_id: number;
+  exam_session_id?: number | null;
   status: ReferralStatus;
+  teacher_comment?: string | null;
+  comment_updated_at?: string | null;
+  marked_question_count?: number;
   created_at: string | null;
   updated_at: string | null;
   started_at: string | null;
@@ -375,6 +400,29 @@ export function normalizeSessionStudent(raw: Record<string, unknown>): SessionSt
     report_card_ready: toBool(
       raw.report_card_ready !== undefined ? raw.report_card_ready : raw.has_report_card
     ),
+    report_card_issued_at: safeStr(raw.report_card_issued_at ?? '') || null,
+    exam_sessions_today: Array.isArray(raw.exam_sessions_today)
+      ? (raw.exam_sessions_today as Record<string, unknown>[]).map((es) => ({
+          id: Number(es.id ?? 0),
+          shelf_id: Number(es.shelf_id ?? 0),
+          shelf_name: safeStr(es.shelf_name ?? ''),
+          answer_sheet_status: safeStr(es.answer_sheet_status ?? '') || null,
+          applied_at: safeStr(es.applied_at ?? '') || null,
+        }))
+      : [],
+    subject_alerts: Array.isArray(raw.subject_alerts)
+      ? (raw.subject_alerts as Record<string, unknown>[]).map((sa) => ({
+          subject: safeStr(sa.subject ?? ''),
+          total_q: Number(sa.total_q ?? 0),
+          correct: Number(sa.correct ?? 0),
+          wrong: Number(sa.wrong ?? 0),
+          skipped: Number(sa.skipped ?? 0),
+          percentage:
+            sa.percentage !== null && sa.percentage !== undefined && sa.percentage !== ''
+              ? Number(sa.percentage)
+              : null,
+        }))
+      : [],
     attendance_status: attendanceStatus,
     absent_at: safeStr(raw.absent_at ?? '') || null,
     exam_started_at: safeStr(raw.exam_started_at ?? '') || null,
@@ -463,6 +511,9 @@ export function normalizeSessionClassroom(raw: Record<string, unknown>): Session
     guest_teacher_name: teacherMode === 'guest' ? guestTeacherName : null,
     is_guest_teacher: teacherMode === 'guest',
     teacher_mode: teacherMode,
+    lessons: Array.isArray(raw.lessons)
+      ? (raw.lessons as unknown[]).map((l) => safeStr(l)).filter(Boolean)
+      : [],
   };
 }
 
@@ -498,7 +549,11 @@ export function normalizeSessionReferral(raw: Record<string, unknown>): SessionR
     id,
     student_id: studentId,
     classroom_id: classroomId,
+    exam_session_id: parseOptionalId(raw.exam_session_id),
     status: normalizeReferralStatus(raw.status),
+    teacher_comment: safeStr(raw.teacher_comment ?? '') || null,
+    comment_updated_at: safeStr(raw.comment_updated_at ?? '') || null,
+    marked_question_count: Number(raw.marked_question_count ?? 0) || 0,
     created_at: safeStr(raw.created_at ?? '') || null,
     updated_at: safeStr(raw.updated_at ?? raw.created_at ?? '') || null,
     started_at: safeStr(raw.started_at ?? '') || null,
