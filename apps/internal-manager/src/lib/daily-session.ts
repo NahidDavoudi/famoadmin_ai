@@ -174,9 +174,12 @@ export interface CheckinQrData {
   token: string;
   qr_payload: string;
   expires_in: number;
+  period_seconds: number;
   expires_at: string | null;
   server_time: string | null;
 }
+
+export const DEFAULT_QR_PERIOD_SECONDS = 60;
 
 export interface TeacherRosterItem {
   key: string;
@@ -1516,6 +1519,12 @@ export function normalizeCheckinQrResponse(
       : '');
   if (!qrPayload) return null;
 
+  const rawPeriod = Number(obj.period_seconds ?? 0);
+  const periodSeconds =
+    Number.isFinite(rawPeriod) && rawPeriod > 0
+      ? Math.round(rawPeriod)
+      : DEFAULT_QR_PERIOD_SECONDS;
+
   let expiresIn = Number(
     obj.expires_in ?? obj.remaining_seconds ?? obj.ttl ?? obj.seconds_remaining ?? 0
   );
@@ -1527,19 +1536,20 @@ export function normalizeCheckinQrResponse(
       const endMs = Date.parse(expiresAt);
       const baseMs = serverTime ? Date.parse(serverTime) : Date.now();
       if (Number.isFinite(endMs) && Number.isFinite(baseMs)) {
-        expiresIn = Math.max(1, Math.min(30, Math.ceil((endMs - baseMs) / 1000)));
+        expiresIn = Math.max(1, Math.min(periodSeconds, Math.ceil((endMs - baseMs) / 1000)));
       }
     }
   }
   if (!Number.isFinite(expiresIn) || expiresIn <= 0) {
-    expiresIn = 30;
+    expiresIn = periodSeconds;
   }
 
   return {
     daily_session_id: dailySessionId,
     token,
     qr_payload: qrPayload,
-    expires_in: Math.min(30, Math.max(1, Math.round(expiresIn))),
+    expires_in: Math.min(periodSeconds, Math.max(1, Math.round(expiresIn))),
+    period_seconds: periodSeconds,
     expires_at: expiresAt,
     server_time: serverTime,
   };

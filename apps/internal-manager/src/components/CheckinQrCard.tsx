@@ -12,6 +12,7 @@ import {
 import { ActionButton, Badge, toPersianDigits } from '@famo/ui';
 import { APP_CONFIG, apiClient } from '../auth';
 import {
+  DEFAULT_QR_PERIOD_SECONDS,
   formatDateJalaliPersian,
   normalizeCheckinQrResponse,
   type CheckinQrData,
@@ -32,7 +33,8 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
 }) => {
   const [qrData, setQrData] = useState<CheckinQrData | null>(null);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
-  const [secondsLeft, setSecondsLeft] = useState<number>(30);
+  const [secondsLeft, setSecondsLeft] = useState<number>(DEFAULT_QR_PERIOD_SECONDS);
+  const periodSeconds = qrData?.period_seconds ?? DEFAULT_QR_PERIOD_SECONDS;
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -78,7 +80,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
     }
   }, [fetchQr, isSessionClosed, isOffline]);
 
-  // 1-second countdown synced with server 30-second rotation (pauses when tab hidden)
+  // 1-second countdown synced with server QR rotation (pauses when tab hidden)
   useEffect(() => {
     if (isSessionClosed || isOffline) return;
 
@@ -87,7 +89,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           void fetchQr();
-          return 30;
+          return periodSeconds;
         }
         return prev - 1;
       });
@@ -95,7 +97,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
 
     const intervalId = window.setInterval(tick, 1000);
     return () => window.clearInterval(intervalId);
-  }, [fetchQr, isSessionClosed, isOffline]);
+  }, [fetchQr, isSessionClosed, isOffline, periodSeconds]);
 
   // Immediately refresh QR when tab returns to foreground
   useEffect(() => {
@@ -121,7 +123,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [isFullscreen]);
 
-  const progressPct = Math.max(0, Math.min(100, (secondsLeft / 30) * 100));
+  const progressPct = Math.max(0, Math.min(100, (secondsLeft / periodSeconds) * 100));
 
   const renderQrBody = (large: boolean) => {
     if (isSessionClosed) {
@@ -234,7 +236,7 @@ export const CheckinQrCard: React.FC<CheckinQrCardProps> = ({
         {renderQrBody(false)}
 
         <p className="text-[11px] text-slate-400 text-center">
-          هر ۳۰ ثانیه همگام با سرور به‌روزرسانی می‌شود
+          هر ۱ دقیقه همگام با سرور به‌روزرسانی می‌شود
         </p>
       </section>
 

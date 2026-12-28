@@ -392,7 +392,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
               )}
             {outcome.kind === 'expired' && (
               <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-xl p-3 leading-relaxed">
-                کد QR هر ۳۰ ثانیه به‌روزرسانی می‌شود. اگر ورود به حساب زمان برده، کافی است دوربین
+                کد QR هر ۱ دقیقه به‌روزرسانی می‌شود. اگر ورود به حساب زمان برده، کافی است دوربین
                 گوشی را دوباره روی کد QR جدید بگیرید.
               </p>
             )}
@@ -449,7 +449,7 @@ export const CheckinPage: React.FC<CheckinPageProps> = ({
               <ol className="text-xs text-slate-600 space-y-1.5 list-decimal list-inside leading-relaxed">
                 <li>دوربین گوشی را روبه‌روی کد QR نمایش‌داده‌شده در میز مدیر داخلی بگیرید.</li>
                 <li>لینک نمایش‌داده‌شده را باز کنید و دکمه‌ی «ثبت ورود» را لمس کنید.</li>
-                <li>کد QR هر ۳۰ ثانیه به‌روزرسانی می‌شود؛ در صورت انقضا کافی است دوباره اسکن کنید.</li>
+                <li>کد QR هر ۱ دقیقه به‌روزرسانی می‌شود؛ در صورت انقضا کافی است دوباره اسکن کنید.</li>
               </ol>
             </div>
           )}
