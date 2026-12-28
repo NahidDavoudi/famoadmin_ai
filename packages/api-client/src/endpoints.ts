@@ -1266,10 +1266,16 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
           undefined,
           options,
         ),
-      end: (id: number, options?: RequestOptions) =>
+      end: (id: number, body?: { teacher_comment?: string | null }, options?: RequestOptions) =>
         post<OpData<'endRemedialReferral'>>(
           `/api/v1/referrals/${encodeId(id)}/end`,
-          undefined,
+          body,
+          options,
+        ),
+      saveComment: (id: number, teacher_comment: string | null, options?: RequestOptions) =>
+        put<Record<string, unknown>>(
+          `/api/v1/referrals/${encodeId(id)}/comment`,
+          { teacher_comment },
           options,
         ),
       cancel: (id: number, options?: RequestOptions) =>
@@ -1278,6 +1284,47 @@ export function createFamoApiClient(config: FamoApiClientConfig = {}) {
           undefined,
           options,
         ),
+    },
+
+    // ───────────────────── In-App Notifications ─────────────────────
+    notifications: {
+      list: (
+        query?: { unread_only?: boolean | number; since_id?: number; limit?: number },
+        options?: RequestOptions,
+      ) =>
+        get<{
+          notifications: Array<{
+            id: number;
+            type: string;
+            title: string;
+            body: string | null;
+            payload: Record<string, unknown> | null;
+            is_read: boolean;
+            read_at: string | null;
+            created_at: string;
+          }>;
+          unread_count: number;
+          latest_id: number;
+        }>(
+          '/api/v1/notifications',
+          asQuery(
+            query
+              ? {
+                  ...query,
+                  unread_only: query.unread_only ? 1 : undefined,
+                }
+              : undefined,
+          ),
+          options,
+        ),
+      markRead: (id: number, options?: RequestOptions) =>
+        post<{ id: number; marked: boolean }>(
+          `/api/v1/notifications/${encodeId(id)}/read`,
+          undefined,
+          options,
+        ),
+      markAllRead: (options?: RequestOptions) =>
+        post<{ marked_count: number }>('/api/v1/notifications/read-all', undefined, options),
     },
 
     // ───────────────────── Check-ins (Phase C) ─────────────────────

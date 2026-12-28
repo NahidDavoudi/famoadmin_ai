@@ -186,6 +186,7 @@ export interface TeacherFeedbackRow {
   percentage: number | null;
   instructorName: string;
   comment: string;
+  markedQuestionsLabel?: string;
 }
 
 /**

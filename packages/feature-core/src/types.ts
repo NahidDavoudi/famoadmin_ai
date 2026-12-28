@@ -416,6 +416,7 @@ export interface LernitoGeneratedPdf {
   student_name?: string | null;
   display_title?: string | null;
   file_name: string;
+  download_file_name?: string | null;
   size_bytes: number;
   duration_label?: string | null;
   exam_date_label?: string | null;
@@ -452,6 +453,7 @@ export interface LernitoPrintResultItem {
   student_name?: string | null;
   artifact_id?: string;
   file_name?: string;
+  download_file_name?: string;
   size_bytes?: number;
   from_cache?: boolean;
   published_to_students?: boolean;
@@ -747,6 +749,28 @@ export interface AnswerSheetPrintData {
   questions: AnswerSheetPrintQuestion[];
 }
 
+export type ReportCardStage = 'draft' | 'preliminary' | 'final';
+
+export interface RemedialMarkedQuestion {
+  position: number | null;
+  standard_lesson: string | null;
+  chapter: string | null;
+  tags: string[];
+}
+
+export interface RemedialFeedbackItem {
+  referral_id: number;
+  exam_session_id: number | null;
+  classroom_id: number;
+  classroom_name: string;
+  instructor_name: string;
+  lessons: string[];
+  status: string;
+  teacher_comment: string | null;
+  comment_updated_at: string | null;
+  marked_questions: RemedialMarkedQuestion[];
+}
+
 export interface ExamDetailsResponse {
   student: {
     id: number;
@@ -759,6 +783,8 @@ export interface ExamDetailsResponse {
   subjects: SubjectResult[];
   comments?: ExamComment[];
   exam_sessions?: ExamSession[];
+  remedial_feedbacks?: RemedialFeedbackItem[];
+  report_card_stage?: ReportCardStage;
   /** Staff-only persisted per-question grading data for printing the A4 answer sheet back page. */
   answer_sheet_print?: AnswerSheetPrintData | null;
 }
