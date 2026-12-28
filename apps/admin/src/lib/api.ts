@@ -3232,6 +3232,7 @@ class FamoApiClient {
       content: string;
       meta_description?: string;
       published: boolean;
+      published_at?: string | null;
     },
     id?: number | null
   ): Promise<ApiEnvelope<BlogPost>> {
@@ -3251,6 +3252,9 @@ class FamoApiClient {
       formData.append('content', payload.content);
       formData.append('meta_description', payload.meta_description ?? '');
       formData.append('is_published', payload.published ? '1' : '0');
+      if (payload.published_at !== undefined) {
+        formData.append('published_at', payload.published_at ?? '');
+      }
       formData.append('cover_image_file', payload.cover_image_file);
       return this.requestJson<BlogPost>(
         endpoint,

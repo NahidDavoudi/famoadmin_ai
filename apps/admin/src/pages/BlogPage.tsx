@@ -24,9 +24,20 @@ import {
   Loader2,
   Link2,
   User,
+  Clock,
+  Send,
+  FileText,
 } from 'lucide-react';
 import API from '../lib/api';
-import { formatGregorianToJalali, toPersianDigits } from '../lib/jalali';
+import {
+  TEHRAN_OFFSET_ISO,
+  extractTehranTimeLatin,
+  getTehranTodayIso,
+  parseServerTimestamp,
+  splitTehranJalaliDateTime,
+  toPersianDigits,
+  toTehranGregorianIsoDate,
+} from '../lib/jalali';
 import { useTableSort, type TableSortConfig, type TableSortState } from '../lib/table-sort';
 import { resolveEntityImageUrl } from '../lib/image-upload';
 import {
@@ -43,6 +54,7 @@ import {
   getFieldClass,
   DataTable,
   RowActions,
+  JalaliDatePicker,
   useHasOuterTabGroup,
   type Column,
   type RowActionItem,
@@ -69,7 +81,37 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'i
 const ALLOWED_IMAGE_EXT = /\.(jpe?g|jfif|png|webp)$/i;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
-type BlogFieldKey = 'title' | 'slug' | 'category' | 'author_name' | 'content' | 'cover_image';
+type BlogFieldKey =
+  | 'title'
+  | 'slug'
+  | 'category'
+  | 'author_name'
+  | 'content'
+  | 'cover_image'
+  | 'published_at';
+
+type PublishMode = 'now' | 'scheduled' | 'draft';
+
+function getTomorrowTehranIso(): string {
+  return getTehranTodayIso(new Date(Date.now() + 24 * 60 * 60 * 1000));
+}
+
+function getEffectivePublishStatus(post: BlogPost): 'draft' | 'scheduled' | 'published' {
+  if (
+    post.publish_status === 'draft' ||
+    post.publish_status === 'scheduled' ||
+    post.publish_status === 'published'
+  ) {
+    return post.publish_status;
+  }
+  const isPublished = Boolean(post.published ?? post.is_published);
+  if (!isPublished) return 'draft';
+  const parsed = parseServerTimestamp(post.published_at);
+  if (parsed && parsed.getTime() > Date.now()) {
+    return 'scheduled';
+  }
+  return 'published';
+}
 
 function validateImageFile(file: File): string | null {
   const isImage = ALLOWED_IMAGE_TYPES.has(file.type) || ALLOWED_IMAGE_EXT.test(file.name);
@@ -114,8 +156,13 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
     excerpt: '',
     content: '',
     meta_description: '',
-    is_published: true,
+    publish_mode: 'now' as PublishMode,
+    published_date: '',
+    published_time: '10:00',
   });
+  const [editingOriginalStatus, setEditingOriginalStatus] = useState<
+    'draft' | 'scheduled' | 'published' | null
+  >(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
   const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
@@ -270,7 +317,24 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
               (fullPost.category && (c.slug === fullPost.category || c.name === fullPost.category))
           );
 
+        const effectiveStatus = getEffectivePublishStatus(fullPost);
+        const publishMode: PublishMode =
+          effectiveStatus === 'draft'
+            ? 'draft'
+            : effectiveStatus === 'scheduled'
+              ? 'scheduled'
+              : 'now';
+        const existingDate =
+          effectiveStatus === 'scheduled'
+            ? toTehranGregorianIsoDate(fullPost.published_at) || getTomorrowTehranIso()
+            : '';
+        const existingTime =
+          effectiveStatus === 'scheduled'
+            ? extractTehranTimeLatin(fullPost.published_at) || '10:00'
+            : '10:00';
+
         setEditingPostId(fullPost.id);
+        setEditingOriginalStatus(effectiveStatus);
         setFormState({
           title: String(fullPost.title ?? ''),
           slug: String(fullPost.slug ?? ''),
@@ -283,7 +347,9 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
           excerpt: String(fullPost.excerpt ?? ''),
           content: String(fullPost.content ?? ''),
           meta_description: String(fullPost.meta_description ?? ''),
-          is_published: Boolean(fullPost.published ?? fullPost.is_published),
+          publish_mode: publishMode,
+          published_date: existingDate,
+          published_time: existingTime,
         });
         setIsEditingView(true);
         setTimeout(() => {
@@ -296,6 +362,7 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       }
     } else {
       setEditingPostId(null);
+      setEditingOriginalStatus(null);
       setFormState({
         title: '',
         slug: '',
@@ -306,7 +373,9 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
         excerpt: '',
         content: '',
         meta_description: '',
-        is_published: true,
+        publish_mode: 'now',
+        published_date: getTomorrowTehranIso(),
+        published_time: '10:00',
       });
       setIsEditingView(true);
       setTimeout(() => {
@@ -455,12 +524,27 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       content: currentHtml,
       cover_image: formState.cover_image,
       hasCoverImageFile: Boolean(coverFile),
+      publish_mode: formState.publish_mode,
+      published_date: formState.published_date,
+      published_time: formState.published_time,
     });
     setErrors(validationErrors);
 
     if (Object.keys(validationErrors).length > 0) {
       showToast('لطفاً فیلدهای الزامی مقاله را تکمیل کنید', 'error');
       return;
+    }
+
+    const isPublished = formState.publish_mode !== 'draft';
+    let publishedAtPayload: string | null | undefined;
+    if (formState.publish_mode === 'draft') {
+      publishedAtPayload = null;
+    } else if (formState.publish_mode === 'scheduled') {
+      publishedAtPayload = `${formState.published_date}T${formState.published_time}:00${TEHRAN_OFFSET_ISO}`;
+    } else if (editingOriginalStatus === 'scheduled') {
+      publishedAtPayload = new Date().toISOString();
+    } else {
+      publishedAtPayload = undefined;
     }
 
     setSubmitting(true);
@@ -478,7 +562,8 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
           excerpt: String(formState.excerpt ?? '').trim(),
           content: currentHtml,
           meta_description: String(formState.meta_description ?? '').trim(),
-          published: formState.is_published,
+          published: isPublished,
+          published_at: publishedAtPayload,
         },
         editingPostId
       );
@@ -486,7 +571,15 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       setIsEditingView(false);
       setErrors({});
       await loadPosts();
-      showToast(editingPostId ? 'پست به‌روزرسانی شد' : 'پست جدید منتشر شد', 'success');
+      const successMsg =
+        formState.publish_mode === 'draft'
+          ? 'پیش‌نویس ذخیره شد'
+          : formState.publish_mode === 'scheduled'
+            ? 'پست برای انتشار زمان‌بندی شد'
+            : editingPostId && editingOriginalStatus === 'published'
+              ? 'پست به‌روزرسانی شد'
+              : 'پست جدید منتشر شد';
+      showToast(successMsg, 'success');
     } catch (err) {
       showToast((err as Error).message || 'خطا در ذخیره پست', 'error');
     } finally {
@@ -999,16 +1092,135 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
             />
           </div>
 
-          <div>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formState.is_published}
-                onChange={(e) => setFormState({ ...formState, is_published: e.target.checked })}
-                className="w-4 h-4 rounded text-primary"
-              />
-              <span className="text-sm font-medium text-slate-700">انتشار عمومی پست در وبلاگ</span>
-            </label>
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <span className="block text-xs font-semibold text-slate-700">وضعیت انتشار</span>
+            <div
+              className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+              role="radiogroup"
+              aria-label="وضعیت انتشار پست"
+            >
+              {(
+                [
+                  {
+                    value: 'now' as PublishMode,
+                    label:
+                      editingPostId && editingOriginalStatus === 'published'
+                        ? 'منتشرشده'
+                        : 'انتشار فوری',
+                    desc:
+                      editingPostId && editingOriginalStatus === 'published'
+                        ? 'نمایش عمومی با تاریخ انتشار فعلی'
+                        : 'بلافاصله پس از ذخیره منتشر شود',
+                    icon: Send,
+                  },
+                  {
+                    value: 'scheduled' as PublishMode,
+                    label: 'زمان‌بندی‌شده',
+                    desc: 'انتشار خودکار در تاریخ و ساعت دلخواه',
+                    icon: Clock,
+                  },
+                  {
+                    value: 'draft' as PublishMode,
+                    label: 'پیش‌نویس',
+                    desc: 'ذخیره در پنل بدون نمایش عمومی',
+                    icon: FileText,
+                  },
+                ]
+              ).map((option) => {
+                const Icon = option.icon;
+                const active = formState.publish_mode === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setFormState((prev) => ({
+                        ...prev,
+                        publish_mode: option.value,
+                        published_date:
+                          option.value === 'scheduled' && !prev.published_date
+                            ? getTomorrowTehranIso()
+                            : prev.published_date,
+                        published_time:
+                          option.value === 'scheduled' && !prev.published_time
+                            ? '10:00'
+                            : prev.published_time,
+                      }));
+                      if (errors.published_at) {
+                        setErrors((prev) => ({ ...prev, published_at: undefined }));
+                      }
+                    }}
+                    className={`flex items-start gap-2.5 p-3 rounded-xl border-2 text-start transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                      active
+                        ? 'border-primary bg-white text-primary shadow-xs'
+                        : 'border-slate-200 bg-white/60 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold">{option.label}</div>
+                      <div className="text-[11px] font-normal text-slate-500 mt-0.5">
+                        {option.desc}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {formState.publish_mode === 'scheduled' && (
+              <div className="pt-2 border-t border-slate-200/80 space-y-2">
+                <div className="grid grid-cols-1 lg:grid-cols-[1fr_160px] gap-3 items-end">
+                  <div>
+                    <label
+                      htmlFor="blogPublishDatePicker"
+                      className="block text-xs font-medium text-slate-600 mb-1"
+                    >
+                      تاریخ انتشار (شمسی) <span className="text-red-500">*</span>
+                    </label>
+                    <JalaliDatePicker
+                      id="blogPublishDatePicker"
+                      value={formState.published_date}
+                      hasError={Boolean(errors.published_at)}
+                      onChange={(iso) => {
+                        setFormState((prev) => ({ ...prev, published_date: iso }));
+                        if (errors.published_at) {
+                          setErrors((prev) => ({ ...prev, published_at: undefined }));
+                        }
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="blogPublishTimeInput"
+                      className="block text-xs font-medium text-slate-600 mb-1"
+                    >
+                      ساعت انتشار <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id="blogPublishTimeInput"
+                      type="time"
+                      dir="ltr"
+                      aria-invalid={Boolean(errors.published_at)}
+                      value={formState.published_time}
+                      onChange={(e) => {
+                        setFormState((prev) => ({ ...prev, published_time: e.target.value }));
+                        if (errors.published_at) {
+                          setErrors((prev) => ({ ...prev, published_at: undefined }));
+                        }
+                      }}
+                      className={getFieldClass(Boolean(errors.published_at), 'text-center tabular-nums')}
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  مقاله بر اساس ساعت رسمی ایران (تهران) به‌صورت خودکار در وبلاگ و نقشه سایت نمایش داده می‌شود.
+                </p>
+                <FieldError message={errors.published_at} />
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-3 pt-2">
@@ -1017,10 +1229,22 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
               loading={submitting}
               disabled={uploadingBodyImage}
               loadingText="در حال ذخیره پست..."
-              icon={<Save className="w-4 h-4" />}
+              icon={
+                formState.publish_mode === 'scheduled' ? (
+                  <Clock className="w-4 h-4" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )
+              }
               className="px-6 py-2.5"
             >
-              <span>ذخیره پست</span>
+              <span>
+                {formState.publish_mode === 'scheduled'
+                  ? 'زمان‌بندی انتشار'
+                  : formState.publish_mode === 'draft'
+                    ? 'ذخیره پیش‌نویس'
+                    : 'ذخیره پست'}
+              </span>
             </ActionButton>
             <ActionButton
               type="button"
@@ -1102,13 +1326,23 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       sortKey: 'status',
       priority: 'secondary',
       mobileLabel: 'وضعیت',
-      headerClassName: 'w-24 xl:w-28',
-      cellClassName: 'w-24 xl:w-28',
-      cell: (p) => (
-        <Badge variant={(p.published ?? p.is_published) ? 'success' : 'neutral'} size="sm">
-          {(p.published ?? p.is_published) ? 'منتشر شده' : 'پیش‌نویس'}
-        </Badge>
-      ),
+      headerClassName: 'w-28 xl:w-32',
+      cellClassName: 'w-28 xl:w-32',
+      cell: (p) => {
+        const status = getEffectivePublishStatus(p);
+        if (status === 'scheduled') {
+          return (
+            <Badge variant="warning" size="sm">
+              زمان‌بندی‌شده
+            </Badge>
+          );
+        }
+        return (
+          <Badge variant={status === 'published' ? 'success' : 'neutral'} size="sm">
+            {status === 'published' ? 'منتشر شده' : 'پیش‌نویس'}
+          </Badge>
+        );
+      },
     },
     {
       key: 'views',
@@ -1126,22 +1360,47 @@ export const BlogPage: React.FC<BlogPageProps> = ({ showToast }) => {
       sortKey: 'published_at',
       priority: 'secondary',
       mobileLabel: 'تاریخ انتشار',
-      headerClassName: 'w-28 xl:w-32 text-center',
-      cellClassName: 'w-28 xl:w-32 text-center tabular-nums text-slate-500 text-xs',
+      headerClassName: 'w-32 xl:w-36 text-center',
+      cellClassName: 'w-32 xl:w-36 text-center tabular-nums text-slate-500 text-xs',
       value: (p) => {
-        const j = p.published_at ? formatGregorianToJalali(p.published_at) : '';
-        return j || 'پیش‌نویس';
+        if (!p.published_at) return 'پیش‌نویس';
+        const { dateLabel, timeLabel } = splitTehranJalaliDateTime(p.published_at, {
+          persianDigits: true,
+          fallback: '',
+        });
+        if (!dateLabel) return 'پیش‌نویس';
+        return timeLabel ? `${dateLabel} ${timeLabel}` : dateLabel;
       },
       cell: (p) => {
-        const j = p.published_at ? formatGregorianToJalali(p.published_at) : '';
-        if (!j) {
+        if (!p.published_at) {
           return (
             <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
               پیش‌نویس
             </span>
           );
         }
-        return toPersianDigits(j);
+        const { dateLabel, timeLabel } = splitTehranJalaliDateTime(p.published_at, {
+          persianDigits: true,
+          fallback: '',
+        });
+        if (!dateLabel) {
+          return (
+            <span className="inline-block px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
+              پیش‌نویس
+            </span>
+          );
+        }
+        const status = getEffectivePublishStatus(p);
+        return (
+          <div className="flex flex-col items-center gap-0.5 leading-tight">
+            <span className={status === 'scheduled' ? 'text-amber-800 font-medium' : ''}>
+              {dateLabel}
+            </span>
+            {timeLabel && (
+              <span className="text-[11px] text-slate-400">ساعت {timeLabel}</span>
+            )}
+          </div>
+        );
       },
     },
   ];

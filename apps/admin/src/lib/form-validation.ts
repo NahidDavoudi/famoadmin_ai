@@ -194,6 +194,9 @@ export interface BlogPostFormInput {
   author_name?: string;
   cover_image?: string;
   hasCoverImageFile?: boolean;
+  publish_mode?: 'draft' | 'now' | 'scheduled';
+  published_date?: string;
+  published_time?: string;
 }
 
 export function stripHtmlToText(html: unknown): string {
@@ -205,9 +208,11 @@ export function stripHtmlToText(html: unknown): string {
 
 export function validateBlogPostForm(
   input: BlogPostFormInput
-): FieldErrors<'title' | 'slug' | 'category' | 'content' | 'author_name' | 'cover_image'> {
+): FieldErrors<
+  'title' | 'slug' | 'category' | 'content' | 'author_name' | 'cover_image' | 'published_at'
+> {
   const errors: FieldErrors<
-    'title' | 'slug' | 'category' | 'content' | 'author_name' | 'cover_image'
+    'title' | 'slug' | 'category' | 'content' | 'author_name' | 'cover_image' | 'published_at'
   > = {};
 
   if (!safeTrim(input.title)) {
@@ -235,6 +240,21 @@ export function validateBlogPostForm(
     const coverImage = safeTrim(input.cover_image);
     if (coverImage !== '' && !/^(https?:\/\/|\/|uploads\/|blog\/)/i.test(coverImage)) {
       errors.cover_image = 'آدرس تصویر باید با http:// یا https:// شروع شود';
+    }
+  }
+
+  if (input.publish_mode === 'scheduled') {
+    const dateStr = safeTrim(input.published_date);
+    const timeStr = safeTrim(input.published_time);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(timeStr)) {
+      errors.published_at = 'انتخاب تاریخ و ساعت معتبر برای انتشار زمان‌بندی‌شده الزامی است';
+    } else {
+      const scheduled = new Date(`${dateStr}T${timeStr}:00+03:30`);
+      if (Number.isNaN(scheduled.getTime())) {
+        errors.published_at = 'تاریخ یا ساعت انتخاب‌شده معتبر نیست';
+      } else if (scheduled.getTime() <= Date.now()) {
+        errors.published_at = 'زمان انتشار زمان‌بندی‌شده باید در آینده باشد';
+      }
     }
   }
 

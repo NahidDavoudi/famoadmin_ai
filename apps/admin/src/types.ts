@@ -510,6 +510,7 @@ export interface BlogPost {
   meta_description?: string | null;
   published?: boolean;
   is_published?: number | boolean;
+  publish_status?: 'draft' | 'scheduled' | 'published';
   views: number;
   published_at?: string | null;
 }
