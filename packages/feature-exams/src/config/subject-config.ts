@@ -1,4 +1,9 @@
-import type { ExamDetailsResponse, SubjectDraft, TeacherFeedbackRow } from '@famo/feature-core';
+import type {
+  ExamDetailsResponse,
+  RemedialFeedbackItem,
+  SubjectDraft,
+  TeacherFeedbackRow,
+} from '@famo/feature-core';
 import { calculateSubjectMetrics, safeNumber, safeTrim } from '@famo/feature-core';
 
 export type CanonicalFieldKey =
@@ -298,8 +303,19 @@ export function isSubjectEligibleForTeacherComment(rawSubject: string | null | u
  *   recomputing weighted Konkur percentage from summed counts when available.
  * - Returns an empty array `[]` if NO subject is eligible (so the entire section is omitted).
  */
+function formatMarkedQuestionsSummary(fb: RemedialFeedbackItem): string {
+  if (!Array.isArray(fb.marked_questions) || fb.marked_questions.length === 0) return '';
+  const parts = fb.marked_questions.map((mq) => {
+    const pos = mq.position !== null && mq.position !== undefined ? `سوال ${mq.position}` : 'سوال';
+    const tags = Array.isArray(mq.tags) && mq.tags.length > 0 ? ` (${mq.tags.join('، ')})` : '';
+    return `${pos}${tags}`;
+  });
+  return `سوالات منتخب: ${parts.join('، ')}`;
+}
+
 export function buildEligibleTeacherFeedbacks(
-  subjects: ExamDetailsResponse['subjects'] | null | undefined
+  subjects: ExamDetailsResponse['subjects'] | null | undefined,
+  remedialFeedbacks?: RemedialFeedbackItem[] | null
 ): TeacherFeedbackRow[] {
   const list = subjects || [];
   if (list.length === 0) return [];
@@ -357,6 +373,21 @@ export function buildEligibleTeacherFeedbacks(
   }
 
   const out: TeacherFeedbackRow[] = [];
+  const usedFeedbackIds = new Set<number>();
+  const feedbackList = Array.isArray(remedialFeedbacks) ? remedialFeedbacks : [];
+
+  const matchFeedbacksForSubject = (canonicalSubject: string): RemedialFeedbackItem[] => {
+    const normSub = canonicalSubject.trim().toLowerCase();
+    return feedbackList.filter((fb) => {
+      if (!Array.isArray(fb.lessons) || fb.lessons.length === 0) return false;
+      return fb.lessons.some((lesson) => {
+        const resolved = resolveSubjectCommentEligibility(lesson).canonicalSubject.trim().toLowerCase();
+        const raw = lesson.trim().toLowerCase();
+        return resolved === normSub || raw === normSub || normSub.includes(raw) || raw.includes(normSub);
+      });
+    });
+  };
+
   let idx = 0;
   for (const bucket of buckets.values()) {
     let percentage: number | null = null;
@@ -369,15 +400,44 @@ export function buildEligibleTeacherFeedbacks(
         ) / 100;
     }
 
+    const matched = matchFeedbacksForSubject(bucket.canonicalSubject);
+    for (const m of matched) usedFeedbackIds.add(m.referral_id);
+    const instructorNames = Array.from(
+      new Set(matched.map((m) => (m.instructor_name || '').trim()).filter(Boolean))
+    );
+    const comments = matched
+      .map((m) => (m.teacher_comment || '').trim())
+      .filter(Boolean);
+    const markedLabels = matched
+      .map((m) => formatMarkedQuestionsSummary(m))
+      .filter(Boolean);
+
     out.push({
       id: `feedback-${idx}-${bucket.canonicalSubject}`,
       subject: bucket.canonicalSubject,
       chapter: bucket.chapters.join(' | '),
       percentage,
-      instructorName: '',
-      comment: '',
+      instructorName: instructorNames.join(' / '),
+      comment: comments.join('\n'),
+      markedQuestionsLabel: markedLabels.join(' | ') || undefined,
     });
     idx++;
+  }
+
+  for (const fb of feedbackList) {
+    if (usedFeedbackIds.has(fb.referral_id)) continue;
+    const comment = (fb.teacher_comment || '').trim();
+    const markedLabel = formatMarkedQuestionsSummary(fb);
+    if (!comment && !markedLabel) continue;
+    out.push({
+      id: `feedback-ref-${fb.referral_id}`,
+      subject: (fb.lessons && fb.lessons[0]) || fb.classroom_name || 'رفع اشکال',
+      chapter: '',
+      percentage: null,
+      instructorName: (fb.instructor_name || '').trim(),
+      comment,
+      markedQuestionsLabel: markedLabel || undefined,
+    });
   }
 
   return out;

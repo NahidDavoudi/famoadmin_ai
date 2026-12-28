@@ -292,10 +292,15 @@ export const ExamReportCardPrintSheet: React.FC<ExamReportCardPrintSheetProps> =
                   <td className="border border-slate-400 p-1.5 align-top text-[10.5px] text-slate-900 min-h-[38px]">
                     {row.comment.trim() ? (
                       <div className="whitespace-pre-wrap leading-4">{row.comment}</div>
-                    ) : (
+                    ) : !row.markedQuestionsLabel ? (
                       <div className="space-y-2.5 py-0.5">
                         <div className="border-b border-dotted border-slate-300 w-full h-3" />
                         <div className="border-b border-dotted border-slate-300 w-full h-3" />
+                      </div>
+                    ) : null}
+                    {row.markedQuestionsLabel && (
+                      <div className="mt-1 pt-1 border-t border-dashed border-slate-300 text-[9.5px] font-semibold text-slate-700">
+                        {row.markedQuestionsLabel}
                       </div>
                     )}
                   </td>

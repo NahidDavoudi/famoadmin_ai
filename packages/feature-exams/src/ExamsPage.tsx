@@ -580,7 +580,7 @@ export const ExamsPage: React.FC<ExamsPageProps> = ({
 
   const applyDetailsState = (data: ExamDetailsResponse | null) => {
     setDetails(data);
-    setTeacherFeedbacks(buildEligibleTeacherFeedbacks(data?.subjects));
+    setTeacherFeedbacks(buildEligibleTeacherFeedbacks(data?.subjects, data?.remedial_feedbacks));
     const firstCommentBody =
       data?.comments && data.comments.length > 0 ? String(data.comments[0].body || '').trim() : '';
     setCounselorNote(firstCommentBody);
