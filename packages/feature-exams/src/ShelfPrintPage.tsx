@@ -351,7 +351,7 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
         ...prev,
         [shelf.id]: {
           studentIds: preAssigned,
-          nameMode: preAssigned.length === 1 ? 'per_student' : 'generic',
+          nameMode: 'per_student',
           displayName: shelf.display_name || '',
         },
       };
@@ -372,7 +372,7 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
           const preAssigned = (s.assigned_students || []).map((st) => st.id);
           next[s.id] = {
             studentIds: preAssigned,
-            nameMode: preAssigned.length === 1 ? 'per_student' : 'generic',
+            nameMode: 'per_student',
             displayName: s.display_name || '',
           };
         }
@@ -392,7 +392,7 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
       ...prev,
       [shelfId]: {
         studentIds: prev[shelfId]?.studentIds ?? [],
-        nameMode: prev[shelfId]?.nameMode ?? 'generic',
+        nameMode: prev[shelfId]?.nameMode ?? 'per_student',
         displayName: prev[shelfId]?.displayName ?? '',
         ...patch,
       },
@@ -509,7 +509,7 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
           return {
             shelf_id: s.id,
             student_ids: cfg?.studentIds ?? [],
-            name_mode: cfg?.nameMode ?? 'generic',
+            name_mode: cfg?.nameMode ?? 'per_student',
             display_name: cfg?.displayName?.trim() || null,
           };
         }),
@@ -1215,12 +1215,12 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                               students={students}
                               selectedIds={cfg.studentIds}
                               shelfHintText={shelf.original_title || shelf.title}
-                              onChange={(nextIds) =>
-                                updateShelfConfig(shelf.id, {
-                                  studentIds: nextIds,
-                                  nameMode: nextIds.length === 1 ? 'per_student' : cfg.nameMode,
-                                })
-                              }
+                                onChange={(nextIds) =>
+                                  updateShelfConfig(shelf.id, {
+                                    studentIds: nextIds,
+                                    nameMode: nextIds.length > 0 ? 'per_student' : cfg.nameMode,
+                                  })
+                                }
                             />
                             {shelfError && (
                               <p className="text-[11px] text-rose-600 mt-1">{shelfError.message}</p>
@@ -1265,6 +1265,23 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                           )}
                         </div>
 
+                        {cfg.studentIds.length > 0 && cfg.nameMode === 'per_student' && (
+                          <div className="rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-1.5 text-[11px] text-slate-600 flex items-center gap-1.5 flex-wrap">
+                            <FileText className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+                            <span className="font-medium text-slate-700">نام فایل خروجی:</span>
+                            <span className="font-mono text-[10.5px] text-slate-700" dir="auto">
+                              {(students.find((st) => st.id === cfg.studentIds[0])?.name || 'نام شاگرد').trim()} -{' '}
+                              {(examDateIso ? gregorianIsoToJalaliLabel(examDateIso) : '').replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x06f0)).replace(/\//g, '-')}
+                              .pdf
+                            </span>
+                            {cfg.studentIds.length > 1 && (
+                              <span className="text-[10px] text-slate-500">
+                                (+{toPersianDigits(String(cfg.studentIds.length - 1))} شاگرد دیگر)
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         {/* Inline generated results for this shelf */}
                         {shelfResults.length > 0 && (
                           <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
@@ -1278,10 +1295,9 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                                   className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 transition-colors"
                                 >
                                   <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                  <span className="truncate max-w-[200px]">
-                                    {resItem.type === 'answersheet' ? 'پاسخنامه' : 'صورت‌سوال'}
-                                    {resItem.student_name ? ` · ${resItem.student_name}` : ''}
-                                  </span>
+                                    <span className="truncate max-w-[240px]">
+                                      {resItem.download_file_name || resItem.file_name || `${resItem.type === 'answersheet' ? 'پاسخنامه' : 'صورت‌سوال'}${resItem.student_name ? ` · ${resItem.student_name}` : ''}`}
+                                    </span>
                                   {resItem.from_cache && (
                                     <span className="text-[10px] text-emerald-700/80">(کش)</span>
                                   )}
