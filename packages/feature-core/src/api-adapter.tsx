@@ -284,7 +284,23 @@ export interface FeatureApiAdapter {
   updateLernitoShelfDisplayName?(
     shelfId: number,
     displayName: string | null
-  ): Promise<ApiEnvelope<{ shelf_id: number; display_name: string | null; name: string }>>;
+  ): Promise<ApiEnvelope<{ shelf_id: number; display_name: string | null; name: string; original_name?: string }>>;
+  assignLernitoShelfStudents?(
+    shelfId: number,
+    payload: {
+      student_ids: number[];
+      display_name?: string | null;
+      exam_date?: string | null;
+    }
+  ): Promise<
+    ApiEnvelope<{
+      shelf_id: number;
+      name: string;
+      original_name?: string;
+      display_name: string | null;
+      assigned_students: Array<{ id: number; name: string; grade: number | null; field: string | null }>;
+    }>
+  >;
   generateLernitoShelfPdfs?(payload: LernitoPrintRequest): Promise<ApiEnvelope<LernitoPrintResponse>>;
   generateLernitoShelfLinks?(payload: {
     shelf_ids: number[];

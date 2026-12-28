@@ -1544,7 +1544,7 @@ export const ExamEntryPage: React.FC<ExamEntryPageProps> = ({ showToast }) => {
                   <h2 className="font-bold text-sm sm:text-base">دانش‌آموز و تاریخ آزمون</h2>
                 </div>
                 <span className="text-[11px] text-white/80 hidden sm:inline">
-                  شلف‌های آزمون در سایدبار سمت چپ آماده اتصال هستند
+                  انتساب اصلی در اتوماسیون لرنیتو انجام می‌شود (سایدبار چپ: پشتیبان / Legacy)
                 </span>
               </div>
 

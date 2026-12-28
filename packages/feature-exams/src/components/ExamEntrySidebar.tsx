@@ -141,6 +141,11 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
           <h2 className="text-sm font-bold text-slate-800 truncate">
             {activeTab === 'shelves' ? 'شلف‌های آزمون' : 'ثبت‌های این نشست'}
           </h2>
+          {activeTab === 'shelves' && (
+            <span className="shrink-0 rounded-md bg-amber-100 text-amber-800 border border-amber-200/80 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap">
+              Legacy / پشتیبان
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -232,6 +237,9 @@ export const ExamEntrySidebar: React.FC<ExamEntrySidebarProps> = ({
       {/* Tab Body */}
       {activeTab === 'shelves' ? (
         <div className="flex-1 min-h-0 flex flex-col">
+          <div className="mx-3 mt-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-2.5 py-2 text-[11px] leading-5 text-amber-900 shrink-0">
+            انتساب اصلی شلف‌ها به شاگردان در بخش <strong className="font-bold">اتوماسیون لرنیتو</strong> انجام می‌شود. این سایدبار صرفاً برای موارد اضطراری و پشتیبان (Legacy) فعال مانده است.
+          </div>
           {!selectedStudent ? (
             <div className="p-5 text-center space-y-2 my-auto">
               <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">

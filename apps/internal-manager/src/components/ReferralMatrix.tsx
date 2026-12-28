@@ -451,21 +451,8 @@ export const ReferralMatrix: React.FC<ReferralMatrixProps> = ({
           </div>
         </div>
 
-        {/* Accessible Status Legend (Dot + Pill indicators) */}
+        {/* Accessible Status Legend (Pill indicators) */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] pt-0.5 text-slate-600">
-          <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-100 shrink-0" aria-hidden="true" />
-            <span>کارنامه آماده</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-amber-100 shrink-0" aria-hidden="true" />
-            <span>در انتظار کارنامه</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 font-semibold whitespace-nowrap">
-            <span className="w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-rose-100 shrink-0" aria-hidden="true" />
-            <span>غایب</span>
-          </span>
-          <span className="text-slate-300 hidden sm:inline" aria-hidden="true">|</span>
           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border bg-slate-100 text-slate-700 border-slate-300 font-semibold whitespace-nowrap">
             <Clock className="w-3 h-3" aria-hidden="true" />
             <span>ارجاع‌شده</span>

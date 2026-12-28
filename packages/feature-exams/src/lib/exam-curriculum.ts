@@ -85,10 +85,10 @@ export function normalizeLernitoShelf(raw: Record<string, unknown> | null | unde
 
   const id = safeNumber(src.shelf_id ?? src.id);
   const originalTitle =
-    safeTrim(src.name ?? src.title ?? src.shelf_title ?? src.label) ||
+    safeTrim(src.original_name ?? src.name ?? src.title ?? src.shelf_title ?? src.label) ||
     (id > 0 ? `شلف #${id}` : 'شلف بدون عنوان');
   const displayName = safeTrim(src.display_name) || null;
-  const title = displayName || originalTitle;
+  const title = displayName || safeTrim(src.name ?? src.title ?? src.shelf_title ?? src.label) || originalTitle;
   const questionCount = safeNumber(
     src.record_count ?? src.question_count ?? src.questions_count ?? src.total_questions ?? src.count,
     0

@@ -569,10 +569,25 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
   },
 
   async updateLernitoShelfDisplayName(shelfId, displayName) {
-    const res = await apiClient.request<{ shelf_id: number; display_name: string | null; name: string }>({
+    const res = await apiClient.request<{ shelf_id: number; display_name: string | null; name: string; original_name?: string }>({
       method: 'PATCH',
       path: `/api/v1/admin/lernito/shelves/${encodeURIComponent(String(shelfId))}/display-name`,
       body: { display_name: displayName } as never,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async assignLernitoShelfStudents(shelfId, payload) {
+    const res = await apiClient.request<{
+      shelf_id: number;
+      name: string;
+      original_name?: string;
+      display_name: string | null;
+      assigned_students: Array<{ id: number; name: string; grade: number | null; field: string | null }>;
+    }>({
+      method: 'POST',
+      path: `/api/v1/admin/lernito/shelves/${encodeURIComponent(String(shelfId))}/assign-students`,
+      body: payload as never,
     });
     return toEnvelope(res, res.data);
   },

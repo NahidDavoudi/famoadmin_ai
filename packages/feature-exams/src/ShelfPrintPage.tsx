@@ -146,6 +146,7 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
   const [queueConfigs, setQueueConfigs] = useState<Record<number, QueueShelfConfig>>({});
   const [editingNameShelfId, setEditingNameShelfId] = useState<number | null>(null);
   const [savingNameShelfId, setSavingNameShelfId] = useState<number | null>(null);
+  const [assigningShelfId, setAssigningShelfId] = useState<number | null>(null);
 
   // Shared print options
   const [examDateIso, setExamDateIso] = useState<string>(() => getTodayGregorianIso());
@@ -406,7 +407,12 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
       const draft = (queueConfigs[shelf.id]?.displayName ?? '').trim();
       setSavingNameShelfId(shelf.id);
       try {
-        await API.updateLernitoShelfDisplayName(shelf.id, draft || null);
+        const res = await API.updateLernitoShelfDisplayName(shelf.id, draft || null);
+        const nextDisplay = res.data?.display_name ?? null;
+        const nextTitle = res.data?.name || nextDisplay || shelf.original_title || shelf.title;
+        setSelectedShelvesMap((prev) =>
+          prev[shelf.id] ? { ...prev, [shelf.id]: { ...prev[shelf.id], title: nextTitle, display_name: nextDisplay } } : prev
+        );
         setEditingNameShelfId(null);
         broadcastShelvesUpdated();
         showToast('عنوان نمایشی شلف ذخیره شد', 'success');
@@ -417,6 +423,54 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
       }
     },
     [API, queueConfigs, showToast]
+  );
+
+  const handleAssignStudentsOnly = useCallback(
+    async (shelf: LernitoShelf) => {
+      if (!API.assignLernitoShelfStudents) return;
+      const cfg = queueConfigs[shelf.id];
+      const studentIds = cfg?.studentIds ?? [];
+      if (studentIds.length === 0) {
+        showToast('ابتدا حداقل یک دانش‌آموز برای این شلف انتخاب کنید', 'warning');
+        return;
+      }
+      setAssigningShelfId(shelf.id);
+      try {
+        const res = await API.assignLernitoShelfStudents(shelf.id, {
+          student_ids: studentIds,
+          display_name: cfg?.displayName?.trim() || null,
+          exam_date: examDateIso ? gregorianIsoToJalaliLabel(examDateIso) : null,
+        });
+        const updated = res.data;
+        if (updated) {
+          setSelectedShelvesMap((prev) => ({
+            ...prev,
+            [shelf.id]: {
+              ...(prev[shelf.id] ?? shelf),
+              title: updated.name || shelf.title,
+              original_title: updated.original_name || shelf.original_title,
+              display_name: updated.display_name,
+              is_assigned: true,
+              assigned_students: updated.assigned_students,
+            },
+          }));
+          updateShelfConfig(shelf.id, {
+            displayName: updated.display_name || '',
+            studentIds: updated.assigned_students.map((st) => st.id),
+          });
+        }
+        broadcastShelvesUpdated();
+        showToast(
+          updated?.name ? `شلف به نام «${updated.name}» متصل شد` : 'شلف با موفقیت به دانش‌آموز متصل شد',
+          'success'
+        );
+      } catch (err) {
+        showToast((err as Error)?.message || 'خطا در اتصال شلف به دانش‌آموز', 'error');
+      } finally {
+        setAssigningShelfId(null);
+      }
+    },
+    [API, examDateIso, queueConfigs, showToast, updateShelfConfig]
   );
 
   const togglePreview = useCallback(
@@ -868,11 +922,6 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                           <div className="text-xs font-semibold text-slate-800 line-clamp-2 break-words">
                             {shelf.title}
                           </div>
-                          {shelf.display_name && shelf.original_title && shelf.display_name !== shelf.original_title && (
-                            <div className="text-[10px] text-slate-400 truncate" dir="auto">
-                              {shelf.original_title}
-                            </div>
-                          )}
                           <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                             <span className="text-slate-500 tabular-nums whitespace-nowrap">
                               {toPersianDigits(String(qCount))} سوال
@@ -1145,11 +1194,13 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                             )}
 
                             <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                              <span dir="auto" className="truncate max-w-xs">
-                                لرنیتو: {shelf.original_title || shelf.title}
-                              </span>
+                              {!(shelf.display_name && (shelf.assigned_students?.length ?? 0) > 0) && (
+                                <span dir="auto" className="truncate max-w-xs">
+                                  لرنیتو: {shelf.original_title || shelf.title} ·
+                                </span>
+                              )}
                               <span className="tabular-nums">
-                                · {toPersianDigits(String(shelf.effective_question_count ?? shelf.question_count))} سوال
+                                {toPersianDigits(String(shelf.effective_question_count ?? shelf.question_count))} سوال
                               </span>
                               {shelf.lernito_created_at && (
                                 <span>· {formatShelfJalaliDateTime(shelf.lernito_created_at)}</span>
@@ -1228,7 +1279,20 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                           </div>
 
                           {cfg.studentIds.length > 0 && (
-                            <div className="xl:pt-5">
+                            <div className="xl:pt-5 flex flex-wrap items-center gap-2">
+                              {API.assignLernitoShelfStudents && (
+                                <ActionButton
+                                  size="xs"
+                                  variant="secondary"
+                                  icon={<Users className="w-3.5 h-3.5" aria-hidden="true" />}
+                                  loading={assigningShelfId === shelf.id}
+                                  disabled={generating}
+                                  loadingText="در حال اتصال..."
+                                  onClick={() => void handleAssignStudentsOnly(shelf)}
+                                >
+                                  اتصال به شاگرد
+                                </ActionButton>
+                              )}
                               <div
                                 role="radiogroup"
                                 aria-label="حالت چاپ نام روی PDF"
