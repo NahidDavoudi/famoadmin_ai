@@ -3,6 +3,7 @@ import {
   CalendarCheck,
   Clock,
   DoorOpen,
+  History,
   Lock,
   PlayCircle,
   RefreshCw,
@@ -14,6 +15,8 @@ import {
 import {
   ActionButton,
   Badge,
+  PageTabs,
+  type PageTabItem,
   getFieldClass,
   getTehranNowTime,
   toPersianDigits,
@@ -64,6 +67,14 @@ import {
   AddSessionStudentModal,
 } from '../components/SessionListModals';
 import { CloseSessionModal } from '../components/CloseSessionModal';
+import { SessionHistorySection } from '../components/SessionHistorySection';
+
+type TodayPageViewTab = 'current' | 'history';
+
+const TODAY_PAGE_TABS: readonly PageTabItem<TodayPageViewTab>[] = [
+  { id: 'current', label: 'جلسه‌ی امروز', icon: CalendarCheck },
+  { id: 'history', label: 'تاریخچه‌ی جلسات', icon: History },
+];
 
 const POLL_INTERVAL_MS = 12_000;
 const SESSION_CACHE_KEY = 'famo_im_today_session_v1';
@@ -123,6 +134,7 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
   const todayIso = useMemo(() => getIranTodayIso(), []);
   const todayWeekday = useMemo(() => getIranWeekday(), []);
 
+  const [activeView, setActiveView] = useState<TodayPageViewTab>('current');
   const [initializing, setInitializing] = useState(true);
   const [openingSession, setOpeningSession] = useState(false);
 
@@ -820,11 +832,87 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
   }, [todayIso, loadReferenceCatalogs, loadTemplatesCatalog, fetchFullBoard]);
 
   const isSessionClosed = board?.session.status === 'closed';
+  const historyRefreshKey = `${board?.session.id ?? 0}-${board?.session.status ?? 'none'}`;
+
+  const renderPageShell = (currentContent: React.ReactNode, headerExtra?: React.ReactNode) => (
+    <div id="page-today-session" className="space-y-5">
+      <div className="no-print flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
+              <CalendarCheck className="w-6 h-6" aria-hidden="true" />
+              <span>جلسه‌ی امروز</span>
+            </h1>
+            {activeView === 'current' && board && (
+              isSessionClosed ? (
+                <Badge variant="neutral" size="sm">
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>بسته شده</span>
+                </Badge>
+              ) : (
+                <Badge variant="success" size="sm">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>در حال برگزاری</span>
+                </Badge>
+              )
+            )}
+            {isOffline && (
+              <Badge variant="warning" size="sm">
+                <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>آفلاین</span>
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+            <span className="font-semibold text-slate-700">
+              {getWeekdayLabelFa(todayWeekday)} •{' '}
+              {formatDateJalaliPersian(board?.session.session_date ?? todayIso)}
+            </span>
+            {activeView === 'current' && board?.session.template_name && (
+              <span>• الگو: {board.session.template_name}</span>
+            )}
+            {activeView === 'current' && lastUpdatedLabel && (
+              <span
+                className="inline-flex items-center gap-1 text-slate-600 tabular-nums"
+                data-testid="last-updated-indicator"
+              >
+                <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                <span>آخرین به‌روزرسانی: {lastUpdatedLabel}</span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {activeView === 'current' && headerExtra}
+      </div>
+
+      <PageTabs<TodayPageViewTab>
+        tabs={TODAY_PAGE_TABS}
+        active={activeView}
+        onChange={setActiveView}
+        ariaLabel="تب‌های جلسه‌ی امروز و تاریخچه"
+        idPrefix="today-session-tab"
+        panelClassName="space-y-6"
+      >
+        {activeView === 'current' ? (
+          currentContent
+        ) : (
+          <SessionHistorySection
+            todayIso={todayIso}
+            catalogInstructors={catalogInstructors}
+            showToast={showToast}
+            onOpenToday={() => setActiveView('current')}
+            refreshKey={historyRefreshKey}
+          />
+        )}
+      </PageTabs>
+    </div>
+  );
 
   if (initializing) {
-    return (
+    return renderPageShell(
       <div className="space-y-6">
-        <div className="h-10 w-56 rounded-xl bg-slate-200 animate-pulse" />
         <div className="h-96 rounded-2xl bg-slate-200 animate-pulse" />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div className="h-72 rounded-2xl bg-slate-200 animate-pulse" />
@@ -836,20 +924,8 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
 
   // State 1: Today's session has not started yet
   if (!board) {
-    return (
+    return renderPageShell(
       <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-              <CalendarCheck className="w-6 h-6" aria-hidden="true" />
-              <span>جلسه‌ی امروز</span>
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              {getWeekdayLabelFa(todayWeekday)} • {formatDateJalaliPersian(todayIso)}
-            </p>
-          </div>
-        </div>
-
         {isOffline && (
           <div
             role="alert"
@@ -947,72 +1023,8 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
   }
 
   // State 2: Active (or Closed) Today Session — All 5 Operational Sections
-  return (
-    <div id="page-today-session" className="space-y-6">
-      {/* Top Page Header & Live Sync Controls (Admin pattern) */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold text-primary flex items-center gap-2">
-              <CalendarCheck className="w-6 h-6" aria-hidden="true" />
-              <span>جلسه‌ی امروز</span>
-            </h1>
-            {isSessionClosed ? (
-              <Badge variant="neutral" size="sm">
-                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>بسته شده</span>
-              </Badge>
-            ) : (
-              <Badge variant="success" size="sm">
-                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>در حال برگزاری</span>
-              </Badge>
-            )}
-            {isOffline && (
-              <Badge variant="warning" size="sm">
-                <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>آفلاین</span>
-              </Badge>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
-            <span className="font-semibold text-slate-700">
-              {getWeekdayLabelFa(todayWeekday)} {formatDateJalaliPersian(board.session.session_date)}
-            </span>
-            {board.session.template_name && <span>• الگو: {board.session.template_name}</span>}
-            {lastUpdatedLabel && (
-              <span
-                className="inline-flex items-center gap-1 text-slate-600 tabular-nums"
-                data-testid="last-updated-indicator"
-              >
-                <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-                <span>آخرین به‌روزرسانی: {lastUpdatedLabel}</span>
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-          <ActionButton
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={refreshing}
-            onClick={() => void fetchFullBoard(board.session.id)}
-            icon={
-              <RefreshCw
-                className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-            }
-            aria-label="به‌روزرسانی دستی"
-            className="px-3.5 py-2.5 text-xs whitespace-nowrap"
-          >
-            به‌روزرسانی
-          </ActionButton>
-        </div>
-      </div>
+  return renderPageShell(
+    <div className="space-y-6">
 
       {/* Offline Banner */}
       {isOffline && (
@@ -1252,6 +1264,25 @@ export const TodaySessionPage: React.FC<TodaySessionPageProps> = ({ showToast })
         onClose={() => setCloseModalOpen(false)}
         onConfirm={handleCloseSession}
       />
+    </div>,
+    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+      <ActionButton
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={refreshing}
+        onClick={() => void fetchFullBoard(board.session.id)}
+        icon={
+          <RefreshCw
+            className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
+            aria-hidden="true"
+          />
+        }
+        aria-label="به‌روزرسانی دستی"
+        className="px-3.5 py-2.5 text-xs whitespace-nowrap"
+      >
+        به‌روزرسانی
+      </ActionButton>
     </div>
   );
 };

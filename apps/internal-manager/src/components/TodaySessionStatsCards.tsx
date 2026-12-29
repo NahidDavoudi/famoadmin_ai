@@ -20,6 +20,7 @@ export interface TodaySessionStatsCardsProps {
   board: DailySessionBoardState;
   roster: readonly TeacherRosterItem[];
   activeField: string;
+  isHistorical?: boolean;
 }
 
 const STATS_COLLAPSED_STORAGE_KEY = 'famo.todaySessionStatsCollapsed';
@@ -37,15 +38,18 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
   board,
   roster,
   activeField,
+  isHistorical = false,
 }) => {
   const [scopeMode, setScopeMode] = useState<'all' | 'field'>('all');
   const [showInactiveSubjects, setShowInactiveSubjects] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(readInitialCollapsed);
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(() =>
+    isHistorical ? false : readInitialCollapsed()
+  );
 
   const toggleCollapsed = () => {
     setIsCollapsed((prev) => {
       const next = !prev;
-      if (typeof window !== 'undefined') {
+      if (!isHistorical && typeof window !== 'undefined') {
         try {
           window.localStorage.setItem(STATS_COLLAPSED_STORAGE_KEY, next ? '1' : '0');
         } catch {
@@ -74,7 +78,7 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
 
   return (
     <section
-      aria-label="خلاصه آمار جلسه‌ی امروز"
+      aria-label={isHistorical ? 'خلاصه آمار جلسه' : 'خلاصه آمار جلسه‌ی امروز'}
       className={isCollapsed ? 'bg-white rounded-2xl border border-slate-200/80 shadow-xs px-4 py-2.5' : 'space-y-3'}
     >
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -88,7 +92,7 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
           >
             <BarChart3 className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
             <h2 className="text-sm sm:text-base font-bold text-slate-800 whitespace-nowrap">
-              خلاصه‌ی آمار جلسه‌ی امروز
+              {isHistorical ? 'خلاصه‌ی آمار جلسه' : 'خلاصه‌ی آمار جلسه‌ی امروز'}
             </h2>
             {isCollapsed ? (
               <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
@@ -214,7 +218,9 @@ export const TodaySessionStatsCards: React.FC<TodaySessionStatsCardsProps> = ({
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between gap-3">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-500">آزمون امروز</div>
+              <div className="text-xs font-semibold text-slate-500">
+                {isHistorical ? 'آزمون' : 'آزمون امروز'}
+              </div>
               <div className="text-2xl font-extrabold text-indigo-700 tabular-nums mt-1 leading-tight">
                 {toPersianDigits(stats.exam.enteredTotal)}
                 <span className="text-xs font-semibold text-slate-400 mr-1.5">ورود ثبت‌شده</span>

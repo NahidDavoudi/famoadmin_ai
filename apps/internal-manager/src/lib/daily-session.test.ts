@@ -15,11 +15,14 @@ import {
   buildTeacherRoster,
   computeCloseSessionSummary,
   computeTodaySessionStats,
+  formatSessionDateWithWeekday,
   getExamCellView,
   getReferralCellView,
+  getWeekdayFromIsoDate,
   mergeBoardIncrementalUpdate,
   normalizeCheckinQrResponse,
   normalizeFullBoardResponse,
+  normalizeSessionHistoryResponse,
   resolveCatalogResourceError,
   resolveCellReferral,
   resolveMutationError,
@@ -777,4 +780,88 @@ describe('Local catalog 403 error surfacing (without locking panel)', () => {
     assert.doesNotMatch(studentHtml, /تمام شاگردان فعال در جلسه‌ی امروز حضور دارند/);
   });
 });
+
+describe('Daily session history helpers and historical labels', () => {
+  it('normalizes session history rows and computes Tehran weekdays for arbitrary dates', () => {
+    const items = normalizeSessionHistoryResponse([
+      {
+        id: 12,
+        session_date: '2026-12-24',
+        status: 'closed',
+        template_id: 4,
+        template_name: 'الگوی پنجشنبه',
+        opened_at: '2026-12-24 05:00:00',
+        closed_at: '2026-12-24 12:30:00',
+        student_count: 18,
+        present_count: 16,
+        absent_count: 2,
+        exam_entered_count: 15,
+        classroom_count: 6,
+        referral_count: 10,
+        completed_referral_count: 9,
+        no_show_count: 1,
+        teacher_checkin_count: 5,
+      },
+      { id: 0, session_date: '2026-12-17' },
+    ]);
+
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, 12);
+    assert.equal(items[0].template_name, 'الگوی پنجشنبه');
+    assert.equal(items[0].status, 'closed');
+    assert.equal(items[0].present_count, 16);
+    assert.equal(items[0].absent_count, 2);
+    assert.equal(items[0].exam_entered_count, 15);
+    assert.equal(items[0].completed_referral_count, 9);
+    assert.equal(items[0].no_show_count, 1);
+    assert.equal(items[0].teacher_checkin_count, 5);
+
+    // 2026-12-24 is Thursday (JS weekday 4)
+    assert.equal(getWeekdayFromIsoDate('2026-12-24'), 4);
+    const label = formatSessionDateWithWeekday('2026-12-24');
+    assert.match(label, /^پنجشنبه /);
+    assert.equal(getWeekdayFromIsoDate(''), null);
+  });
+
+  it('renders historical copy in TodaySessionStatsCards and DailyReportSection when isHistorical=true', () => {
+    const sampleBoard: DailySessionBoardState = normalizeFullBoardResponse({
+      session: {
+        id: 12,
+        session_date: '2026-12-24',
+        status: 'closed',
+        template_id: 4,
+        template_name: 'الگوی پنجشنبه',
+      },
+      students: [],
+      classrooms: [],
+      referrals: [],
+      checkins: [],
+    })!;
+
+    const statsHtml = renderToStaticMarkup(
+      React.createElement(TodaySessionStatsCards, {
+        board: sampleBoard,
+        roster: [],
+        activeField: 'تجربی',
+        isHistorical: true,
+      })
+    );
+    assert.match(statsHtml, /خلاصه‌ی آمار جلسه/);
+    assert.doesNotMatch(statsHtml, /خلاصه‌ی آمار جلسه‌ی امروز/);
+    assert.doesNotMatch(statsHtml, /آزمون امروز/);
+
+    const reportHtml = renderToStaticMarkup(
+      React.createElement(DailyReportSection, {
+        board: sampleBoard,
+        roster: [],
+        dateLabel: 'پنجشنبه ۱۴۰۵/۱۰/۰۳',
+        templateName: 'الگوی پنجشنبه',
+        isHistorical: true,
+      })
+    );
+    assert.match(reportHtml, /درسی در این جلسه ثبت نشده است/);
+    assert.doesNotMatch(reportHtml, /آزمون امروز/);
+  });
+});
+
 

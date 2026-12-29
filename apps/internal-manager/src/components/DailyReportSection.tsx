@@ -12,6 +12,7 @@ export interface DailyReportSectionProps {
   roster: readonly TeacherRosterItem[];
   dateLabel: string;
   templateName?: string | null;
+  isHistorical?: boolean;
 }
 
 export const DailyReportSection: React.FC<DailyReportSectionProps> = ({
@@ -19,6 +20,7 @@ export const DailyReportSection: React.FC<DailyReportSectionProps> = ({
   roster,
   dateLabel,
   templateName,
+  isHistorical = false,
 }) => {
   const stats = useMemo(
     () => computeTodaySessionStats(board, roster, null),
@@ -74,7 +76,9 @@ export const DailyReportSection: React.FC<DailyReportSectionProps> = ({
         </div>
 
         <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 space-y-0.5">
-          <div className="text-[11px] font-semibold text-slate-500">آزمون امروز</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {isHistorical ? 'آزمون' : 'آزمون امروز'}
+          </div>
           <div className="font-extrabold text-slate-800">
             {toPersianDigits(stats.exam.enteredTotal)} ورود
           </div>
@@ -147,7 +151,9 @@ export const DailyReportSection: React.FC<DailyReportSectionProps> = ({
             {stats.subjects.length === 0 ? (
               <tr>
                 <td colSpan={5} className="py-6 px-3 text-center text-slate-500 text-xs">
-                  درسی در جلسه‌ی امروز ثبت نشده است.
+                  {isHistorical
+                    ? 'درسی در این جلسه ثبت نشده است.'
+                    : 'درسی در جلسه‌ی امروز ثبت نشده است.'}
                 </td>
               </tr>
             ) : (

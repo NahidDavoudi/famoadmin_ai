@@ -2,6 +2,7 @@ import { isApiError } from '@famo/api-client';
 import {
   formatGregorianToJalali,
   formatTehranTime,
+  getTehranDateTimeParts,
   getTehranTodayIso,
   getTehranWeekday,
   toPersianDigits,
@@ -29,6 +30,18 @@ export interface DailySessionInfo {
   template_name: string | null;
   opened_at: string | null;
   closed_at: string | null;
+}
+
+export interface DailySessionHistoryItem extends DailySessionInfo {
+  student_count: number;
+  present_count: number;
+  absent_count: number;
+  exam_entered_count: number;
+  classroom_count: number;
+  referral_count: number;
+  completed_referral_count: number;
+  no_show_count: number;
+  teacher_checkin_count: number;
 }
 
 export type StudentAttendanceStatus = 'present' | 'absent';
@@ -1650,4 +1663,55 @@ export function formatDateJalaliPersian(isoDate: string | null | undefined): str
     return toPersianDigits(formatGregorianToJalali(ymd));
   }
   return toPersianDigits(str);
+}
+
+/**
+ * Returns JS weekday (0=Sun..6=Sat) for an arbitrary `YYYY-MM-DD` date in `Asia/Tehran`.
+ */
+export function getWeekdayFromIsoDate(isoDate: string | null | undefined): number | null {
+  if (!isoDate) return null;
+  const ymd = toTehranGregorianIsoDate(isoDate);
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  const parsed = new Date(`${ymd}T12:00:00+03:30`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return getTehranDateTimeParts(parsed).weekday;
+}
+
+export function formatSessionDateWithWeekday(isoDate: string | null | undefined): string {
+  if (!isoDate) return '—';
+  const jalali = formatDateJalaliPersian(isoDate);
+  const weekday = getWeekdayFromIsoDate(isoDate);
+  if (weekday === null) return jalali;
+  return `${getWeekdayLabelFa(weekday)} ${jalali}`;
+}
+
+function toNonNegativeInt(val: unknown): number {
+  const n = Number(val ?? 0);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.floor(n);
+}
+
+/**
+ * Normalizes rows returned by `GET /api/v1/daily-sessions`.
+ */
+export function normalizeSessionHistoryResponse(raw: unknown): DailySessionHistoryItem[] {
+  return extractArray(raw, ['items', 'sessions', 'daily_sessions'])
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => {
+      const base = normalizeSessionInfo(item);
+      if (!base) return null;
+      return {
+        ...base,
+        student_count: toNonNegativeInt(item.student_count),
+        present_count: toNonNegativeInt(item.present_count),
+        absent_count: toNonNegativeInt(item.absent_count),
+        exam_entered_count: toNonNegativeInt(item.exam_entered_count),
+        classroom_count: toNonNegativeInt(item.classroom_count),
+        referral_count: toNonNegativeInt(item.referral_count),
+        completed_referral_count: toNonNegativeInt(item.completed_referral_count),
+        no_show_count: toNonNegativeInt(item.no_show_count),
+        teacher_checkin_count: toNonNegativeInt(item.teacher_checkin_count),
+      };
+    })
+    .filter((item): item is DailySessionHistoryItem => item !== null);
 }

@@ -28,6 +28,7 @@ export interface TeacherStatusPanelProps {
   isSessionClosed: boolean;
   submitting: boolean;
   onManualCheckin: (payload: ManualCheckinRequest) => Promise<void>;
+  isHistorical?: boolean;
 }
 
 interface PendingManualCheckin {
@@ -43,6 +44,7 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
   isSessionClosed,
   submitting,
   onManualCheckin,
+  isHistorical = false,
 }) => {
   const [confirmTarget, setConfirmTarget] = useState<PendingManualCheckin | null>(null);
   const [reason, setReason] = useState('');
@@ -113,7 +115,9 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Users className="w-5 h-5 text-primary" aria-hidden="true" />
-          <h2 className="text-base font-bold text-slate-800">وضعیت ورود مدرسین امروز</h2>
+          <h2 className="text-base font-bold text-slate-800">
+            {isHistorical ? 'وضعیت ورود مدرسین' : 'وضعیت ورود مدرسین امروز'}
+          </h2>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="info" size="sm">
@@ -227,7 +231,9 @@ export const TeacherStatusPanel: React.FC<TeacherStatusPanelProps> = ({
             <Users className="w-5 h-5" aria-hidden="true" />
           </div>
           <p className="text-xs text-slate-500">
-            هنوز مدرسی به ستون کلاس‌های امروز اختصاص داده نشده است.
+            {isHistorical
+              ? 'مدرسی به ستون کلاس‌های این جلسه اختصاص داده نشده است.'
+              : 'هنوز مدرسی به ستون کلاس‌های امروز اختصاص داده نشده است.'}
           </p>
         </div>
       ) : (
