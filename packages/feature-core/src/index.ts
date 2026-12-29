@@ -6,6 +6,10 @@ export {
   type ApiEnvelope,
   type FeatureApiAdapter,
   type FeatureApiProviderProps,
+  type OnlineExamAdminItem,
+  type OnlineExamSection,
+  type OnlineExamKeyEntry,
+  type OnlineExamParticipant,
 } from './api-adapter';
 export * from './lib/money';
 export * from './lib/print-mode';

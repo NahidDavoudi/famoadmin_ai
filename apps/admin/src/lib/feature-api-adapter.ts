@@ -199,4 +199,70 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
     const res = await famoApiClient.tutoring.deleteClassroom(id);
     return { success: true, data: res.data };
   },
+
+  // Online Exams (آزمون آنلاین)
+  async listOnlineExams() {
+    const res = await famoApiClient.request<{ exams: never[] }>({
+      method: 'GET',
+      path: '/api/v1/online-exams',
+    });
+    return { success: true, data: res.data as never };
+  },
+  async getOnlineExam(id) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}`,
+    });
+    return { success: true, data: res.data as never };
+  },
+  async createOnlineExam(payload) {
+    if (typeof FormData !== 'undefined' && payload instanceof FormData) {
+      const res = await API.fetch('/online-exams', {
+        method: 'POST',
+        body: payload,
+      });
+      const json = (await res.json()) as {
+        success: boolean;
+        data: never;
+        error?: { message?: string } | string | null;
+      };
+      if (!res.ok || !json.success) {
+        const msg =
+          typeof json.error === 'string'
+            ? json.error
+            : json.error?.message || 'خطا در ایجاد آزمون آنلاین';
+        throw new Error(msg);
+      }
+      return { success: true, data: json.data };
+    }
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/online-exams',
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+  async toggleOnlineExamRelease(id, answersReleased) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'PATCH',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}/release`,
+      body: { answers_released: answersReleased },
+    });
+    return { success: true, data: res.data as never };
+  },
+  async deleteOnlineExam(id) {
+    const res = await famoApiClient.request<{ deleted: boolean }>({
+      method: 'DELETE',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}`,
+    });
+    return { success: true, data: res.data };
+  },
+  async assignOnlineExamStudents(id, studentIds) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}/students`,
+      body: { student_ids: studentIds },
+    });
+    return { success: true, data: res.data as never };
+  },
 };

@@ -467,6 +467,68 @@ export interface FeatureApiAdapter {
     }
   ): Promise<ApiEnvelope<unknown>>;
   deleteSessionClassroom(id: number): Promise<ApiEnvelope<unknown>>;
+
+  // ── Online Exams (آزمون آنلاین: لرنیتو / PDF آپلودی) ──────────────────────
+  listOnlineExams?(): Promise<ApiEnvelope<{ exams: OnlineExamAdminItem[] }>>;
+  getOnlineExam?(id: number): Promise<ApiEnvelope<OnlineExamAdminItem>>;
+  createOnlineExam?(payload: FormData | Record<string, unknown>): Promise<ApiEnvelope<OnlineExamAdminItem>>;
+  toggleOnlineExamRelease?(id: number, answersReleased: boolean): Promise<ApiEnvelope<OnlineExamAdminItem>>;
+  deleteOnlineExam?(id: number): Promise<ApiEnvelope<{ deleted: boolean }>>;
+  assignOnlineExamStudents?(id: number, studentIds: number[]): Promise<ApiEnvelope<OnlineExamAdminItem>>;
+}
+
+export interface OnlineExamSection {
+  subject: string;
+  chapter?: string | null;
+  start_position: number;
+  end_position: number;
+}
+
+export interface OnlineExamKeyEntry {
+  position: number;
+  correct_choice: number | null;
+}
+
+export interface OnlineExamParticipant {
+  student_id: number;
+  student_name: string;
+  grade: number | null;
+  field: string | null;
+  status: 'assigned' | 'in_progress' | 'submitted';
+  selected_mode: 'interactive' | 'answer_sheet' | null;
+  started_at: string | null;
+  submitted_at: string | null;
+  correct_count: number;
+  wrong_count: number;
+  blank_count: number;
+  percentage: number | null;
+}
+
+export interface OnlineExamAdminItem {
+  id: number;
+  title: string;
+  exam_date: string;
+  source_type: 'lernito_shelf' | 'uploaded_pdf';
+  allowed_mode: 'interactive' | 'answer_sheet' | 'both';
+  shelf_id: number | null;
+  shelf_name: string | null;
+  question_count: number;
+  choice_count: number;
+  duration_minutes: number | null;
+  has_question_pdf: boolean;
+  question_pdf_name: string | null;
+  question_pdf_size: number | null;
+  has_answer_pdf: boolean;
+  answer_pdf_name: string | null;
+  answers_released: boolean;
+  answers_released_at: string | null;
+  answer_key: OnlineExamKeyEntry[];
+  sections: OnlineExamSection[];
+  assigned_count: number;
+  submitted_count: number;
+  in_progress_count: number;
+  created_at: string | null;
+  participants?: OnlineExamParticipant[];
 }
 
 const FeatureApiContext = createContext<FeatureApiAdapter | null>(null);

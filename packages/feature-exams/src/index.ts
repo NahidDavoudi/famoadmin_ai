@@ -1,4 +1,5 @@
 export { ExamsPage, type ExamsPageProps } from './ExamsPage';
+export { OnlineExamsPage, type OnlineExamsPageProps } from './OnlineExamsPage';
 export { ExamEntryPage, type ExamEntryPageProps } from './ExamEntryPage';
 export { FilesPage, type FilesPageProps } from './FilesPage';
 export { ShelfPrintPage, type ShelfPrintPageProps } from './ShelfPrintPage';
