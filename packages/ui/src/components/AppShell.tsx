@@ -14,6 +14,7 @@ export interface AppShellProps<TId extends string = string> {
   /** Panel title passed to the built-in Sidebar */
   panelTitle?: string;
   brandMonogram?: string;
+  brandLogoSrc?: string;
   /** Signed-in user info passed to the built-in Sidebar */
   user?: PanelUser | string | null;
   /** Navigation items passed to the built-in Sidebar */
@@ -59,6 +60,7 @@ export function AppShell<TId extends string = string>({
   sidebar,
   panelTitle,
   brandMonogram,
+  brandLogoSrc,
   user,
   navItems,
   activeItemId,
@@ -108,6 +110,7 @@ export function AppShell<TId extends string = string>({
       <Sidebar
         panelTitle={panelTitle}
         brandMonogram={brandMonogram}
+        brandLogoSrc={brandLogoSrc}
         user={user}
         navItems={navItems}
         activeItemId={activeItemId}

@@ -39,6 +39,8 @@ export interface SidebarProps<TId extends string = string> {
   /** Backwards-compatible alias for `panelTitle` */
   brandTitle?: string;
   brandMonogram?: string;
+  /** Brand logo image URL rendered inside the sidebar brand badge (defaults to `/logo.webp`) */
+  brandLogoSrc?: string;
   /** Signed-in user display info (name + optional roleLabel) */
   user?: PanelUser | string | null;
   /** Backwards-compatible alias for `user` */
@@ -88,6 +90,7 @@ export function Sidebar<TId extends string = string>({
   panelTitle,
   brandTitle,
   brandMonogram = 'ف',
+  brandLogoSrc = '/logo.webp',
   user,
   subtitle,
   navItems,
@@ -184,8 +187,16 @@ export function Sidebar<TId extends string = string>({
             <div
               className={`min-w-0 ${collapsed ? 'flex justify-center' : 'flex items-center gap-3'}`}
             >
-              <div className="bg-white/95 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-md">
-                <span className="text-2xl font-bold text-primary">{brandMonogram}</span>
+              <div className="bg-white/95 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-md p-1.5 overflow-hidden">
+                {brandLogoSrc ? (
+                  <img
+                    src={brandLogoSrc}
+                    alt={resolvedTitle ? `لوگوی ${resolvedTitle}` : 'لوگوی فامو'}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <span className="text-2xl font-bold text-primary">{brandMonogram}</span>
+                )}
               </div>
               {!collapsed && (
                 <div className="min-w-0">
