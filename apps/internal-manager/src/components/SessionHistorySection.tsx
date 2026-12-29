@@ -8,15 +8,16 @@ import {
   History,
   Lock,
   RefreshCw,
-  RotateCcw,
 } from 'lucide-react';
 import {
   ActionButton,
   Badge,
   DataTable,
+  FilterBar,
   JalaliDatePicker,
   getFieldClass,
   toPersianDigits,
+  type ActiveFilterChip,
   type Column,
   type ToastType,
 } from '@famo/ui';
@@ -73,6 +74,12 @@ export const SessionHistorySection: React.FC<SessionHistorySectionProps> = ({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [draftStatusFilter, setDraftStatusFilter] = useState<StatusFilter>('');
+  const [draftDateFrom, setDraftDateFrom] = useState('');
+  const [draftDateTo, setDraftDateTo] = useState('');
 
   // Read-only detail state when a previous session is selected
   const [selectedSession, setSelectedSession] = useState<DailySessionHistoryItem | null>(null);
@@ -84,7 +91,64 @@ export const SessionHistorySection: React.FC<SessionHistorySectionProps> = ({
   const listReqIdRef = useRef(0);
   const detailReqIdRef = useRef(0);
 
-  const hasActiveFilters = Boolean(statusFilter || dateFrom || dateTo);
+  const hasActiveFilters = Boolean(statusFilter || dateFrom || dateTo || searchQuery.trim());
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    const qNormalized = q.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+    return items.filter((row) => {
+      const dateFa = formatSessionDateWithWeekday(row.session_date).toLowerCase();
+      const dateFaLatin = dateFa.replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+      const template = (row.template_name || '').toLowerCase();
+      const statusLabel = row.status === 'closed' ? 'بسته شده' : 'در حال برگزاری';
+      return (
+        dateFa.includes(q) ||
+        dateFaLatin.includes(qNormalized) ||
+        row.session_date.toLowerCase().includes(qNormalized) ||
+        template.includes(q) ||
+        statusLabel.includes(q)
+      );
+    });
+  }, [items, searchQuery]);
+
+  const activeChips = useMemo<ActiveFilterChip[]>(() => {
+    const chips: ActiveFilterChip[] = [];
+    if (statusFilter) {
+      chips.push({
+        key: 'status',
+        label: statusFilter === 'closed' ? 'وضعیت: بسته شده' : 'وضعیت: در حال برگزاری',
+        onRemove: () => {
+          setStatusFilter('');
+          setDraftStatusFilter('');
+          setPage(1);
+        },
+      });
+    }
+    if (dateFrom) {
+      chips.push({
+        key: 'from',
+        label: `از: ${formatSessionDateWithWeekday(dateFrom)}`,
+        onRemove: () => {
+          setDateFrom('');
+          setDraftDateFrom('');
+          setPage(1);
+        },
+      });
+    }
+    if (dateTo) {
+      chips.push({
+        key: 'to',
+        label: `تا: ${formatSessionDateWithWeekday(dateTo)}`,
+        onRemove: () => {
+          setDateTo('');
+          setDraftDateTo('');
+          setPage(1);
+        },
+      });
+    }
+    return chips;
+  }, [statusFilter, dateFrom, dateTo]);
 
   const fetchHistory = useCallback(
     async (options: { silent?: boolean } = {}) => {
@@ -179,6 +243,18 @@ export const SessionHistorySection: React.FC<SessionHistorySectionProps> = ({
     setStatusFilter('');
     setDateFrom('');
     setDateTo('');
+    setDraftStatusFilter('');
+    setDraftDateFrom('');
+    setDraftDateTo('');
+    setSearchQuery('');
+    setPage(1);
+    setFilterOpen(false);
+  };
+
+  const handleApplyFilters = () => {
+    setStatusFilter(draftStatusFilter);
+    setDateFrom(draftDateFrom);
+    setDateTo(draftDateTo);
     setPage(1);
   };
 
@@ -512,103 +588,100 @@ export const SessionHistorySection: React.FC<SessionHistorySectionProps> = ({
 
   return (
     <div className="space-y-4" data-testid="session-history-list">
-      {/* Filters & Refresh */}
-      <div className="bg-slate-50/80 rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
-            <div className="space-y-1">
-              <label
-                htmlFor="history-status-filter"
-                className="block text-[11px] font-bold text-slate-600"
-              >
-                وضعیت جلسه
-              </label>
-              <select
-                id="history-status-filter"
-                value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value as StatusFilter);
-                  setPage(1);
-                }}
-                className={getFieldClass(false, 'bg-white py-2 text-xs')}
-              >
-                <option value="">همه وضعیت‌ها</option>
-                <option value="closed">بسته شده</option>
-                <option value="open">در حال برگزاری</option>
-              </select>
-            </div>
-
-            <div className="space-y-1">
-              <label
-                htmlFor="history-from-date"
-                className="block text-[11px] font-bold text-slate-600"
-              >
-                از تاریخ
-              </label>
-              <JalaliDatePicker
-                id="history-from-date"
-                value={dateFrom}
-                clearable
-                placeholder="انتخاب تاریخ شروع"
-                onChange={(iso) => {
-                  setDateFrom(iso);
-                  setPage(1);
-                }}
+      {/* Search & FilterBar */}
+      <FilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="جستجو بر اساس تاریخ، الگو یا وضعیت..."
+        searchAriaLabel="جستجو در تاریخچه‌ی جلسات"
+        activeCount={activeChips.length}
+        modalTitle="فیلترهای تاریخچه‌ی جلسات"
+        filterButtonAriaLabel="باز کردن فیلترهای تاریخچه‌ی جلسات"
+        showFilterLabel
+        isOpen={filterOpen}
+        onOpenChange={(next) => {
+          if (next) {
+            setDraftStatusFilter(statusFilter);
+            setDraftDateFrom(dateFrom);
+            setDraftDateTo(dateTo);
+          }
+          setFilterOpen(next);
+        }}
+        onApply={handleApplyFilters}
+        onReset={handleResetFilters}
+        activeChips={activeChips}
+        endSlot={
+          <ActionButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={loading || refreshing}
+            onClick={() => void fetchHistory({ silent: true })}
+            icon={
+              <RefreshCw
+                className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
               />
-            </div>
-
-            <div className="space-y-1">
-              <label
-                htmlFor="history-to-date"
-                className="block text-[11px] font-bold text-slate-600"
-              >
-                تا تاریخ
-              </label>
-              <JalaliDatePicker
-                id="history-to-date"
-                value={dateTo}
-                clearable
-                placeholder="انتخاب تاریخ پایان"
-                onChange={(iso) => {
-                  setDateTo(iso);
-                  setPage(1);
-                }}
-              />
-            </div>
+            }
+            className="min-h-[42px] px-3.5 py-2 text-xs whitespace-nowrap"
+          >
+            به‌روزرسانی
+          </ActionButton>
+        }
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="sm:col-span-2 space-y-1.5">
+            <label
+              htmlFor="history-status-filter"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              وضعیت جلسه
+            </label>
+            <select
+              id="history-status-filter"
+              value={draftStatusFilter}
+              onChange={(e) => setDraftStatusFilter(e.target.value as StatusFilter)}
+              className={getFieldClass(false, 'bg-white py-2.5 text-sm')}
+            >
+              <option value="">همه وضعیت‌ها</option>
+              <option value="closed">بسته شده</option>
+              <option value="open">در حال برگزاری</option>
+            </select>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            {hasActiveFilters && (
-              <ActionButton
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleResetFilters}
-                icon={<RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />}
-                className="px-3 py-2 text-xs"
-              >
-                پاک کردن فیلترها
-              </ActionButton>
-            )}
-            <ActionButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={loading || refreshing}
-              onClick={() => void fetchHistory({ silent: true })}
-              icon={
-                <RefreshCw
-                  className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-              }
-              className="px-3.5 py-2 text-xs whitespace-nowrap"
+          <div className="space-y-1.5">
+            <label
+              htmlFor="history-from-date"
+              className="block text-xs font-semibold text-slate-700"
             >
-              به‌روزرسانی
-            </ActionButton>
+              از تاریخ
+            </label>
+            <JalaliDatePicker
+              id="history-from-date"
+              value={draftDateFrom}
+              clearable
+              placeholder="انتخاب تاریخ شروع"
+              onChange={(iso) => setDraftDateFrom(iso)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="history-to-date"
+              className="block text-xs font-semibold text-slate-700"
+            >
+              تا تاریخ
+            </label>
+            <JalaliDatePicker
+              id="history-to-date"
+              value={draftDateTo}
+              clearable
+              placeholder="انتخاب تاریخ پایان"
+              onChange={(iso) => setDraftDateTo(iso)}
+            />
           </div>
         </div>
-      </div>
+      </FilterBar>
 
       {error && (
         <div
@@ -633,7 +706,7 @@ export const SessionHistorySection: React.FC<SessionHistorySectionProps> = ({
 
       <DataTable<DailySessionHistoryItem>
         columns={columns}
-        data={items}
+        data={filteredItems}
         rowKey={(row) => row.id}
         loading={loading}
         ariaLabel="جدول تاریخچه‌ی جلسات"
