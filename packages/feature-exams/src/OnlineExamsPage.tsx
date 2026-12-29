@@ -8,10 +8,15 @@ import {
   Trash2,
   Users,
   CheckCircle2,
+  Circle,
   Clock,
   Loader2,
   X,
   ClipboardCheck,
+  ArrowRight,
+  FileText,
+  Eraser,
+  Search,
 } from 'lucide-react';
 import {
   useFeatureApi,
@@ -36,8 +41,20 @@ export interface OnlineExamsPageProps {
 }
 
 const CHOICE_FA = ['۱', '۲', '۳', '۴', '۵', '۶'];
+const QUICK_DURATIONS = [30, 45, 60, 90, 120];
 
-function parseBulkKeyInput(raw: string, questionCount: number, choiceCount: number): Record<number, number | null> {
+function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function parseBulkKeyInput(
+  raw: string,
+  questionCount: number,
+  choiceCount: number
+): Record<number, number | null> {
   const result: Record<number, number | null> = {};
   const normalized = raw
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
@@ -76,14 +93,15 @@ function parseBulkKeyInput(raw: string, questionCount: number, choiceCount: numb
 
 export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) => {
   const API = useFeatureApi();
+  const [view, setView] = useState<'list' | 'create'>('list');
   const [exams, setExams] = useState<OnlineExamAdminItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [students, setStudents] = useState<Student[]>([]);
   const [shelves, setShelves] = useState<LernitoShelf[]>([]);
+  const [shelvesLoading, setShelvesLoading] = useState(false);
   const [shelfSearch, setShelfSearch] = useState('');
 
-  // Create modal state
-  const [createOpen, setCreateOpen] = useState(false);
+  // Create form state
   const [submitting, setSubmitting] = useState(false);
   const [title, setTitle] = useState('');
   const [examDate, setExamDate] = useState(getTodayGregorianIso());
@@ -129,21 +147,33 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
   }, [loadExams]);
 
   useEffect(() => {
-    if (!createOpen) return;
+    if (view !== 'create') return;
     API.getStudentsList()
       .then((res) => setStudents(Array.isArray(res.data) ? res.data : []))
       .catch(() => setStudents([]));
-  }, [createOpen, API]);
+  }, [view, API]);
 
   useEffect(() => {
-    if (!createOpen || sourceType !== 'lernito_shelf') return;
+    if (view !== 'create' || sourceType !== 'lernito_shelf') return;
+    let active = true;
+    setShelvesLoading(true);
     const t = window.setTimeout(() => {
-      API.getLernitoShelves({ q: shelfSearch.trim() || undefined, per_page: 25 })
-        .then((res) => setShelves(res.data?.shelves || []))
-        .catch(() => setShelves([]));
+      API.getLernitoShelves({ q: shelfSearch.trim() || undefined, per_page: 40 })
+        .then((res) => {
+          if (active) setShelves(res.data?.shelves || []);
+        })
+        .catch(() => {
+          if (active) setShelves([]);
+        })
+        .finally(() => {
+          if (active) setShelvesLoading(false);
+        });
     }, 200);
-    return () => window.clearTimeout(t);
-  }, [createOpen, sourceType, shelfSearch, API]);
+    return () => {
+      active = false;
+      window.clearTimeout(t);
+    };
+  }, [view, sourceType, shelfSearch, API]);
 
   const resetCreateForm = () => {
     setTitle('');
@@ -153,6 +183,7 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
     setAllowedMode('both');
     setSelectedShelfId(null);
     setSelectedStudentIds([]);
+    setShelfSearch('');
     setQuestionPdf(null);
     setAnswerPdf(null);
     setQuestionCount(30);
@@ -160,6 +191,17 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
     setAnswerKey({});
     setBulkKeyText('');
     setSections([{ subject: '', chapter: '', start_position: 1, end_position: 30 }]);
+  };
+
+  const openCreatePage = () => {
+    resetCreateForm();
+    setView('create');
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const closeCreatePage = () => {
+    setView('list');
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleApplyBulkKey = () => {
@@ -173,8 +215,59 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
     showToast(`کلید ${toPersianDigits(count)} سؤال وارد شد.`, 'success');
   };
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const selectedShelf = useMemo(
+    () => shelves.find((s) => s.id === selectedShelfId) || null,
+    [shelves, selectedShelfId]
+  );
+
+  const keyedCount = useMemo(
+    () => Object.values(answerKey).filter((v) => v !== null && v !== undefined).length,
+    [answerKey]
+  );
+
+  const sectionCoveredCount = useMemo(() => {
+    const covered = new Set<number>();
+    for (const s of sections) {
+      if (!s.subject.trim()) continue;
+      const start = Math.max(1, Number(s.start_position) || 0);
+      const end = Math.min(questionCount, Number(s.end_position) || 0);
+      for (let i = start; i <= end; i++) covered.add(i);
+    }
+    return covered.size;
+  }, [sections, questionCount]);
+
+  // Split 1..questionCount into 10-question blocks for easy scanning
+  const keyBlocks = useMemo(() => {
+    const blocks: Array<{ start: number; end: number; positions: number[] }> = [];
+    for (let start = 1; start <= questionCount; start += 10) {
+      const end = Math.min(questionCount, start + 9);
+      const positions: number[] = [];
+      for (let p = start; p <= end; p++) positions.push(p);
+      blocks.push({ start, end, positions });
+    }
+    return blocks;
+  }, [questionCount]);
+
+  const checklist = useMemo(
+    () => [
+      { label: 'عنوان آزمون وارد شده', done: title.trim().length > 0 },
+      {
+        label: sourceType === 'lernito_shelf' ? 'شلف لرنیتو انتخاب شده' : 'فایل PDF دفترچه سؤال آپلود شده',
+        done: sourceType === 'lernito_shelf' ? Boolean(selectedShelfId) : Boolean(questionPdf),
+      },
+      ...(sourceType === 'uploaded_pdf'
+        ? [{ label: `کلید پاسخ (${toPersianDigits(keyedCount)}/${toPersianDigits(questionCount)})`, done: keyedCount > 0 }]
+        : []),
+      {
+        label: `دانش‌آموزان (${toPersianDigits(selectedStudentIds.length)} نفر)`,
+        done: selectedStudentIds.length > 0,
+      },
+    ],
+    [title, sourceType, selectedShelfId, questionPdf, keyedCount, questionCount, selectedStudentIds.length]
+  );
+
+  const handleCreateSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!API.createOnlineExam) return;
     if (!title.trim()) {
       showToast('عنوان آزمون را وارد کنید.', 'error');
@@ -240,8 +333,8 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
       }
 
       showToast('آزمون آنلاین با موفقیت ایجاد و منتسب شد.', 'success');
-      setCreateOpen(false);
       resetCreateForm();
+      setView('list');
       await loadExams();
     } catch (err) {
       showToast((err as Error).message || 'خطا در ایجاد آزمون آنلاین', 'error');
@@ -294,31 +387,576 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
     }
   };
 
-  const keyedCount = useMemo(
-    () => Object.values(answerKey).filter((v) => v !== null && v !== undefined).length,
-    [answerKey]
-  );
+  // ── Full-Page Create View ──────────────────────────────────────────────────
+  if (view === 'create') {
+    return (
+      <form onSubmit={handleCreateSubmit} className="space-y-6 pb-10">
+        {/* Sticky Action Header */}
+        <div className="sticky top-0 z-20 -mx-2 px-3 py-3 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-2xl shadow-sm flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={closeCreatePage}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-900 shrink-0"
+              aria-label="بازگشت به فهرست آزمون‌ها"
+            >
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                ایجاد آزمون آنلاین جدید
+              </h2>
+              <p className="text-xs text-slate-500 truncate">
+                {sourceType === 'lernito_shelf' ? 'منبع: شلف لرنیتو' : 'منبع: آپلود دفترچه PDF'}
+                {' · '}
+                {toPersianDigits(selectedStudentIds.length)} دانش‌آموز انتخاب‌شده
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <ActionButton variant="secondary" type="button" onClick={closeCreatePage}>
+              انصراف
+            </ActionButton>
+            <ActionButton variant="primary" type="submit" disabled={submitting}>
+              {submitting ? 'در حال ثبت...' : 'ایجاد و انتساب آزمون'}
+            </ActionButton>
+          </div>
+        </div>
 
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Main Column */}
+          <div className="lg:col-span-8 space-y-6">
+            {/* Step 1: Basic Info */}
+            <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                <span className="w-7 h-7 rounded-lg bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
+                  ۱
+                </span>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">اطلاعات اصلی آزمون</h3>
+                  <p className="text-xs text-slate-500">عنوان، تاریخ برگزاری و مدت زمان آزمون</p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">عنوان آزمون</label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="مثلاً آزمون جامع زیست و فیزیک هفته دوم"
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-700 focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">تاریخ آزمون</label>
+                  <JalaliDatePicker value={examDate} onChange={setExamDate} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">مدت زمان (دقیقه)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={600}
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value)}
+                    placeholder="خالی = بدون محدودیت زمان"
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    <button
+                      type="button"
+                      onClick={() => setDurationMinutes('')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                        durationMinutes === ''
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      بدون زمان
+                    </button>
+                    {QUICK_DURATIONS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setDurationMinutes(String(m))}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors tabular-nums ${
+                          durationMinutes === String(m)
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                      >
+                        {toPersianDigits(m)}′
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Step 2: Source Selector */}
+            <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                <span className="w-7 h-7 rounded-lg bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
+                  ۲
+                </span>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">منبع آزمون</h3>
+                  <p className="text-xs text-slate-500">یک شلف لرنیتو انتخاب کنید یا فایل PDF دفترچه سؤال را آپلود کنید</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSourceType('lernito_shelf')}
+                  className={`text-right p-4 rounded-2xl border-2 transition-all flex items-start gap-3 ${
+                    sourceType === 'lernito_shelf'
+                      ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                      : 'border-slate-200 bg-slate-50/60 text-slate-800 hover:border-slate-400'
+                  }`}
+                >
+                  <BookOpen className="w-5 h-5 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="font-bold text-sm">شلف لرنیتو</div>
+                    <div
+                      className={`text-xs mt-1 ${
+                        sourceType === 'lernito_shelf' ? 'text-slate-300' : 'text-slate-500'
+                      }`}
+                    >
+                      سؤال‌ها، فرمول‌ها، کلید و PDF چاپی خودکار از شلف خوانده می‌شوند
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setSourceType('uploaded_pdf')}
+                  className={`text-right p-4 rounded-2xl border-2 transition-all flex items-start gap-3 ${
+                    sourceType === 'uploaded_pdf'
+                      ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                      : 'border-slate-200 bg-slate-50/60 text-slate-800 hover:border-slate-400'
+                  }`}
+                >
+                  <FileUp className="w-5 h-5 mt-0.5 shrink-0" />
+                  <div>
+                    <div className="font-bold text-sm">آپلود فایل PDF</div>
+                    <div
+                      className={`text-xs mt-1 ${
+                        sourceType === 'uploaded_pdf' ? 'text-slate-300' : 'text-slate-500'
+                      }`}
+                    >
+                      دانش‌آموز PDF را دانلود کرده و جواب‌ها را در پاسخبرگ دیجیتال وارد می‌کند
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {sourceType === 'lernito_shelf' ? (
+                <div className="space-y-4 pt-1">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">انتخاب شلف لرنیتو</label>
+                    <div className="relative mb-2.5">
+                      <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={shelfSearch}
+                        onChange={(e) => setShelfSearch(e.target.value)}
+                        placeholder="جستجو در نام شلف..."
+                        className="w-full rounded-xl border border-slate-300 bg-white pr-9 pl-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div className="border border-slate-200 rounded-xl max-h-64 overflow-y-auto divide-y divide-slate-100">
+                      {shelvesLoading ? (
+                        <div className="py-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          در حال جستجو...
+                        </div>
+                      ) : shelves.length === 0 ? (
+                        <div className="py-8 text-center text-xs text-slate-500">شلفی یافت نشد.</div>
+                      ) : (
+                        shelves.map((s) => {
+                          const active = selectedShelfId === s.id;
+                          const qCount = s.effective_question_count ?? s.question_count ?? 0;
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() => setSelectedShelfId(s.id)}
+                              className={`w-full text-right px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors ${
+                                active ? 'bg-blue-50 text-blue-900' : 'hover:bg-slate-50 text-slate-800'
+                              }`}
+                            >
+                              <div className="min-w-0 flex items-center gap-2.5">
+                                {active ? (
+                                  <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+                                ) : (
+                                  <Circle className="w-4 h-4 text-slate-300 shrink-0" />
+                                )}
+                                <span className={`text-sm truncate ${active ? 'font-bold' : 'font-medium'}`}>
+                                  {s.display_name || s.title}
+                                </span>
+                              </div>
+                              <span className="text-xs text-slate-500 shrink-0 tabular-nums">
+                                {toPersianDigits(qCount)} سؤال
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                    {selectedShelf && (
+                      <p className="text-xs text-emerald-700 font-semibold mt-2">
+                        شلف انتخاب‌شده: {selectedShelf.display_name || selectedShelf.title}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-2">حالت مجاز برای دانش‌آموز</label>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {(
+                        [
+                          { id: 'both', title: 'هر دو حالت', sub: 'تعاملی یا PDF + پاسخبرگ' },
+                          { id: 'interactive', title: 'فقط تعاملی', sub: 'سؤال‌به‌سؤال داخل سایت' },
+                          { id: 'answer_sheet', title: 'فقط پاسخبرگ', sub: 'دانلود PDF + ورود گزینه' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAllowedMode(opt.id)}
+                          className={`p-3 rounded-xl border text-right transition-colors ${
+                            allowedMode === opt.id
+                              ? 'border-blue-600 bg-blue-50 text-blue-900'
+                              : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="text-xs font-bold">{opt.title}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{opt.sub}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-6 pt-1">
+                  {/* PDF Upload Dropzones */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label className="relative flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 hover:border-slate-500 hover:bg-slate-50 cursor-pointer text-center transition-colors">
+                      <FileText className="w-7 h-7 text-slate-500" />
+                      <div>
+                        <div className="text-xs font-bold text-slate-800">فایل PDF دفترچه سؤال (الزامی)</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {questionPdf
+                            ? `${questionPdf.name} · ${formatBytes(questionPdf.size)}`
+                            : 'برای انتخاب فایل کلیک کنید (حداکثر ۱۰MB)'}
+                        </div>
+                      </div>
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        className="sr-only"
+                        onChange={(e) => setQuestionPdf(e.target.files?.[0] || null)}
+                      />
+                    </label>
+
+                    <label className="relative flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/50 cursor-pointer text-center transition-colors">
+                      <FileUp className="w-7 h-7 text-slate-400" />
+                      <div>
+                        <div className="text-xs font-bold text-slate-700">PDF پاسخنامه تشریحی (اختیاری)</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {answerPdf
+                            ? `${answerPdf.name} · ${formatBytes(answerPdf.size)}`
+                            : 'فقط پس از انتشار دستی توسط شما نمایش داده می‌شود'}
+                        </div>
+                      </div>
+                      <input
+                        type="file"
+                        accept="application/pdf,.pdf"
+                        className="sr-only"
+                        onChange={(e) => setAnswerPdf(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Question count + Choice count */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="col-span-1 sm:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">تعداد کل سؤال‌ها</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={300}
+                        value={questionCount}
+                        onChange={(e) => {
+                          const next = Math.max(1, Math.min(300, Number(e.target.value) || 1));
+                          setQuestionCount(next);
+                        }}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm tabular-nums"
+                      />
+                    </div>
+                    <div className="col-span-1 sm:col-span-2">
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">تعداد گزینه‌ها</label>
+                      <select
+                        value={choiceCount}
+                        onChange={(e) => setChoiceCount(Number(e.target.value))}
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+                      >
+                        <option value={4}>۴ گزینه‌ای</option>
+                        <option value={2}>۲ گزینه‌ای</option>
+                        <option value={5}>۵ گزینه‌ای</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Subject Ranges */}
+                  <div className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-slate-50/40">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-900">بازه‌های درس</h4>
+                        <p className="text-[11px] text-slate-500">
+                          پوشش فعلی: {toPersianDigits(sectionCoveredCount)} از {toPersianDigits(questionCount)} سؤال
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors"
+                        onClick={() =>
+                          setSections((prev) => {
+                            const lastEnd = prev[prev.length - 1]?.end_position || 0;
+                            const nextStart = Math.min(questionCount, lastEnd + 1);
+                            return [
+                              ...prev,
+                              { subject: '', chapter: '', start_position: nextStart, end_position: questionCount },
+                            ];
+                          })
+                        }
+                      >
+                        + افزودن بازه درس
+                      </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {sections.map((sec, idx) => (
+                        <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            placeholder="نام درس (مثلاً ریاضی)"
+                            value={sec.subject}
+                            onChange={(e) =>
+                              setSections((prev) =>
+                                prev.map((it, i) => (i === idx ? { ...it, subject: e.target.value } : it))
+                              )
+                            }
+                            className="col-span-5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={questionCount}
+                            value={sec.start_position}
+                            onChange={(e) =>
+                              setSections((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx ? { ...it, start_position: Number(e.target.value) || 1 } : it
+                                )
+                              )
+                            }
+                            className="col-span-3 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs text-center tabular-nums"
+                            placeholder="از سؤال"
+                          />
+                          <input
+                            type="number"
+                            min={1}
+                            max={questionCount}
+                            value={sec.end_position}
+                            onChange={(e) =>
+                              setSections((prev) =>
+                                prev.map((it, i) =>
+                                  i === idx ? { ...it, end_position: Number(e.target.value) || 1 } : it
+                                )
+                              )
+                            }
+                            className="col-span-3 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs text-center tabular-nums"
+                            placeholder="تا سؤال"
+                          />
+                          <button
+                            type="button"
+                            className="col-span-1 text-rose-500 hover:text-rose-700 p-1.5 rounded-lg hover:bg-rose-50"
+                            onClick={() => setSections((prev) => prev.filter((_, i) => i !== idx))}
+                            aria-label="حذف بازه"
+                          >
+                            <X className="w-4 h-4 mx-auto" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Answer Key Blocks (10-question Konkoor style) */}
+                  <div className="border border-slate-200 rounded-2xl p-4 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                          کلید پاسخ ({toPersianDigits(keyedCount)} از {toPersianDigits(questionCount)} ثبت‌شده)
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          می‌توانید کلید را یکجا Paste کنید یا مستقیماً روی گزینه‌ها کلیک کنید
+                        </p>
+                      </div>
+                      {keyedCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setAnswerKey({})}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg"
+                        >
+                          <Eraser className="w-3.5 h-3.5" />
+                          پاک‌کردن کلید
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={bulkKeyText}
+                        onChange={(e) => setBulkKeyText(e.target.value)}
+                        placeholder="Paste سریع: 1234124 یا 1:2, 2:4 (۰ برای بدون کلید)"
+                        dir="ltr"
+                        className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                      />
+                      <ActionButton size="sm" variant="secondary" type="button" onClick={handleApplyBulkKey}>
+                        اعمال کلید
+                      </ActionButton>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {keyBlocks.map((block) => (
+                        <div key={block.start} className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+                          <div className="bg-slate-50 border-b border-slate-200 px-3 py-1.5 text-[11px] font-bold text-slate-600 tabular-nums">
+                            سؤال {toPersianDigits(block.start)} تا {toPersianDigits(block.end)}
+                          </div>
+                          <div className="p-2 space-y-1">
+                            {block.positions.map((pos, offset) => {
+                              const sel = answerKey[pos] ?? null;
+                              return (
+                                <div
+                                  key={pos}
+                                  className={`flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-slate-50 ${
+                                    offset === 5 ? 'border-t border-slate-200 pt-2 mt-1' : ''
+                                  }`}
+                                >
+                                  <span className="text-xs font-bold text-slate-700 w-7 tabular-nums">
+                                    {toPersianDigits(String(pos).padStart(2, '0'))}
+                                  </span>
+                                  <div className="flex gap-1">
+                                    {Array.from({ length: choiceCount }, (_, cIdx) => (
+                                      <button
+                                        key={cIdx}
+                                        type="button"
+                                        onClick={() =>
+                                          setAnswerKey((prev) => ({
+                                            ...prev,
+                                            [pos]: prev[pos] === cIdx ? null : cIdx,
+                                          }))
+                                        }
+                                        className={`w-7 h-7 rounded-full text-xs font-bold border transition-colors ${
+                                          sel === cIdx
+                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                            : 'bg-white text-slate-700 border-slate-300 hover:border-slate-500'
+                                        }`}
+                                      >
+                                        {CHOICE_FA[cIdx]}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Sticky Sidebar Column */}
+          <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-5">
+            <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+              <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                <span className="w-7 h-7 rounded-lg bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
+                  ۳
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">دانش‌آموزان</h3>
+                  <p className="text-[11px] text-slate-500">
+                    {toPersianDigits(selectedStudentIds.length)} نفر انتخاب‌شده
+                  </p>
+                </div>
+              </div>
+              <StudentMultiPicker
+                students={students}
+                selectedIds={selectedStudentIds}
+                onChange={setSelectedStudentIds}
+                shelfHintText={selectedShelf ? selectedShelf.display_name || selectedShelf.title : ''}
+              />
+            </section>
+
+            <section className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-4">
+              <h3 className="text-sm font-bold text-slate-900">چک‌لیست قبل از ثبت</h3>
+              <ul className="space-y-2">
+                {checklist.map((item) => (
+                  <li key={item.label} className="flex items-center gap-2 text-xs">
+                    {item.done ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <Circle className="w-4 h-4 text-slate-300 shrink-0" />
+                    )}
+                    <span className={item.done ? 'text-slate-800 font-medium' : 'text-slate-500'}>
+                      {item.label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                پاسخنامه به‌صورت پیش‌فرض <strong>مخفی</strong> است و هر زمان بخواهید به‌صورت دستی از لیست آزمون‌ها منتشرش می‌کنید.
+              </p>
+              <ActionButton
+                variant="primary"
+                type="submit"
+                disabled={submitting}
+                className="w-full justify-center"
+              >
+                {submitting ? 'در حال ثبت...' : 'ایجاد و انتساب آزمون'}
+              </ActionButton>
+            </section>
+          </div>
+        </div>
+      </form>
+    );
+  }
+
+  // ── List View ──────────────────────────────────────────────────────────────
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
             <ClipboardCheck className="w-6 h-6 text-slate-700" />
             <span>آزمون‌های آنلاین</span>
-          </h1>
+          </h2>
           <p className="text-sm text-slate-500 mt-1">
             تعریف آزمون از شلف لرنیتو یا آپلود PDF با پاسخبرگ دیجیتال و انتشار دستی پاسخنامه
           </p>
         </div>
-        <ActionButton
-          variant="primary"
-          icon={<Plus className="w-4 h-4" />}
-          onClick={() => {
-            resetCreateForm();
-            setCreateOpen(true);
-          }}
-        >
+        <ActionButton variant="primary" icon={<Plus className="w-4 h-4" />} onClick={openCreatePage}>
           ایجاد آزمون آنلاین
         </ActionButton>
       </div>
@@ -332,9 +970,12 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
         <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
           <ClipboardCheck className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <p className="font-semibold text-slate-700">هنوز آزمون آنلاینی تعریف نشده است</p>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 mt-1 mb-4">
             می‌توانید یک شلف لرنیتو انتخاب کنید یا فایل PDF دفترچه سؤال را آپلود کرده و کلید آن را وارد کنید.
           </p>
+          <ActionButton variant="primary" icon={<Plus className="w-4 h-4" />} onClick={openCreatePage}>
+            ساخت اولین آزمون آنلاین
+          </ActionButton>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -435,324 +1076,6 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
         </div>
       )}
 
-      {/* Create Modal */}
-      {createOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-6">
-            <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-bold text-slate-900">ایجاد آزمون آنلاین جدید</h2>
-              <button
-                type="button"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                onClick={() => setCreateOpen(false)}
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateSubmit} className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">عنوان آزمون</label>
-                  <input
-                    type="text"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="مثلاً آزمون جامع زیست و فیزیک هفته دوم"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">مدت زمان (دقیقه)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={600}
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(e.target.value)}
-                    placeholder="اختیاری"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">تاریخ آزمون</label>
-                  <JalaliDatePicker value={examDate} onChange={setExamDate} />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">منبع آزمون</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSourceType('lernito_shelf')}
-                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                        sourceType === 'lernito_shelf'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-300'
-                      }`}
-                    >
-                      <BookOpen className="w-4 h-4" />
-                      شلف لرنیتو
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSourceType('uploaded_pdf')}
-                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${
-                        sourceType === 'uploaded_pdf'
-                          ? 'bg-slate-900 text-white border-slate-900'
-                          : 'bg-white text-slate-600 border-slate-300'
-                      }`}
-                    >
-                      <FileUp className="w-4 h-4" />
-                      آپلود PDF
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {sourceType === 'lernito_shelf' ? (
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">انتخاب شلف لرنیتو</label>
-                    <input
-                      type="text"
-                      value={shelfSearch}
-                      onChange={(e) => setShelfSearch(e.target.value)}
-                      placeholder="جستجو در نام شلف..."
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm mb-2"
-                    />
-                    <select
-                      value={selectedShelfId ?? ''}
-                      onChange={(e) => setSelectedShelfId(e.target.value ? Number(e.target.value) : null)}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                      required
-                    >
-                      <option value="">یک شلف انتخاب کنید...</option>
-                      {shelves.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.display_name || s.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">حالت مجاز برای دانش‌آموز</label>
-                    <select
-                      value={allowedMode}
-                      onChange={(e) => setAllowedMode(e.target.value as 'both' | 'interactive' | 'answer_sheet')}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                    >
-                      <option value="both">هر دو حالت (تعاملی و دانلود PDF + پاسخبرگ دیجیتال)</option>
-                      <option value="interactive">فقط حالت تعاملی سؤال‌به‌سؤال</option>
-                      <option value="answer_sheet">فقط دانلود PDF + پاسخبرگ دیجیتال</option>
-                    </select>
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-amber-50/40 border border-amber-200 rounded-2xl p-4 space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        فایل PDF دفترچه سؤال (الزامی)
-                      </label>
-                      <input
-                        type="file"
-                        accept="application/pdf,.pdf"
-                        onChange={(e) => setQuestionPdf(e.target.files?.[0] || null)}
-                        className="w-full text-xs file:ml-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        فایل PDF پاسخنامه تشریحی (اختیاری)
-                      </label>
-                      <input
-                        type="file"
-                        accept="application/pdf,.pdf"
-                        onChange={(e) => setAnswerPdf(e.target.files?.[0] || null)}
-                        className="w-full text-xs file:ml-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:bg-slate-200 file:text-slate-800"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">تعداد کل سؤال‌ها</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={300}
-                        value={questionCount}
-                        onChange={(e) => {
-                          const next = Math.max(1, Math.min(300, Number(e.target.value) || 1));
-                          setQuestionCount(next);
-                        }}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">تعداد گزینه‌ها</label>
-                      <select
-                        value={choiceCount}
-                        onChange={(e) => setChoiceCount(Number(e.target.value))}
-                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
-                      >
-                        <option value={4}>۴ گزینه‌ای</option>
-                        <option value={2}>۲ گزینه‌ای</option>
-                        <option value={5}>۵ گزینه‌ای</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Question ranges mapped to subjects */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-800">بازه‌های درس (برای کارنامه درس‌به‌درس)</label>
-                      <button
-                        type="button"
-                        className="text-xs font-semibold text-blue-700 hover:underline"
-                        onClick={() =>
-                          setSections((prev) => {
-                            const lastEnd = prev[prev.length - 1]?.end_position || 0;
-                            const nextStart = Math.min(questionCount, lastEnd + 1);
-                            return [...prev, { subject: '', chapter: '', start_position: nextStart, end_position: questionCount }];
-                          })
-                        }
-                      >
-                        + افزودن بازه درس
-                      </button>
-                    </div>
-                    {sections.map((sec, idx) => (
-                      <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                        <input
-                          type="text"
-                          placeholder="نام درس (مثلاً ریاضی)"
-                          value={sec.subject}
-                          onChange={(e) =>
-                            setSections((prev) => prev.map((it, i) => (i === idx ? { ...it, subject: e.target.value } : it)))
-                          }
-                          className="col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          max={questionCount}
-                          value={sec.start_position}
-                          onChange={(e) =>
-                            setSections((prev) =>
-                              prev.map((it, i) => (i === idx ? { ...it, start_position: Number(e.target.value) || 1 } : it))
-                            )
-                          }
-                          className="col-span-3 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-center"
-                          placeholder="از"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          max={questionCount}
-                          value={sec.end_position}
-                          onChange={(e) =>
-                            setSections((prev) =>
-                              prev.map((it, i) => (i === idx ? { ...it, end_position: Number(e.target.value) || 1 } : it))
-                            )
-                          }
-                          className="col-span-3 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-center"
-                          placeholder="تا"
-                        />
-                        <button
-                          type="button"
-                          className="col-span-1 text-rose-500 hover:text-rose-700 text-xs"
-                          onClick={() => setSections((prev) => prev.filter((_, i) => i !== idx))}
-                        >
-                          <X className="w-4 h-4 mx-auto" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Fast Answer Key Input */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold text-slate-800">
-                        کلید پاسخ ({toPersianDigits(keyedCount)} از {toPersianDigits(questionCount)} ثبت‌شده)
-                      </label>
-                    </div>
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={bulkKeyText}
-                        onChange={(e) => setBulkKeyText(e.target.value)}
-                        placeholder="Paste سریع: 1234124 یا 1:2, 2:4"
-                        dir="ltr"
-                        className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
-                      />
-                      <ActionButton size="sm" variant="secondary" type="button" onClick={handleApplyBulkKey}>
-                        اعمال کلید
-                      </ActionButton>
-                    </div>
-                    <div className="max-h-52 overflow-y-auto bg-white border border-slate-200 rounded-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      {Array.from({ length: questionCount }, (_, idx) => {
-                        const pos = idx + 1;
-                        const sel = answerKey[pos] ?? null;
-                        return (
-                          <div key={pos} className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg hover:bg-slate-50">
-                            <span className="text-xs font-bold text-slate-700 w-7 tabular-nums">{toPersianDigits(pos)}</span>
-                            <div className="flex gap-1">
-                              {Array.from({ length: choiceCount }, (_, cIdx) => (
-                                <button
-                                  key={cIdx}
-                                  type="button"
-                                  onClick={() =>
-                                    setAnswerKey((prev) => ({
-                                      ...prev,
-                                      [pos]: prev[pos] === cIdx ? null : cIdx,
-                                    }))
-                                  }
-                                  className={`w-7 h-7 rounded-full text-xs font-bold border transition-colors ${
-                                    sel === cIdx
-                                      ? 'bg-emerald-600 text-white border-emerald-600'
-                                      : 'bg-white text-slate-700 border-slate-300 hover:border-slate-500'
-                                  }`}
-                                >
-                                  {CHOICE_FA[cIdx]}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  دانش‌آموزان ({toPersianDigits(selectedStudentIds.length)} نفر انتخاب‌شده)
-                </label>
-                <StudentMultiPicker
-                  students={students}
-                  selectedIds={selectedStudentIds}
-                  onChange={setSelectedStudentIds}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <ActionButton variant="secondary" type="button" onClick={() => setCreateOpen(false)}>
-                  انصراف
-                </ActionButton>
-                <ActionButton variant="primary" type="submit" disabled={submitting}>
-                  {submitting ? 'در حال ثبت...' : 'ایجاد و انتساب آزمون'}
-                </ActionButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
       {/* Detail / Participants Modal */}
       {detailExam && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -810,7 +1133,9 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
                           {p.status === 'submitted' ? toPersianDigits(p.blank_count) : '—'}
                         </td>
                         <td className="py-2.5 text-center font-bold tabular-nums" dir="ltr">
-                          {p.status === 'submitted' && p.percentage !== null ? `${toPersianDigits(p.percentage)}٪` : '—'}
+                          {p.status === 'submitted' && p.percentage !== null
+                            ? `${toPersianDigits(p.percentage)}٪`
+                            : '—'}
                         </td>
                       </tr>
                     ))}
