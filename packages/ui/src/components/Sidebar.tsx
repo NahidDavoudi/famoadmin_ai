@@ -187,7 +187,13 @@ export function Sidebar<TId extends string = string>({
             <div
               className={`min-w-0 ${collapsed ? 'flex justify-center' : 'flex items-center gap-3'}`}
             >
-              <div className="bg-white/95 w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-md p-1.5 overflow-hidden">
+              <div
+                className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 overflow-hidden ${
+                  brandLogoSrc
+                    ? 'bg-white/10 border border-white/15 p-1'
+                    : 'bg-white/95 shadow-md'
+                }`}
+              >
                 {brandLogoSrc ? (
                   <img
                     src={brandLogoSrc}
