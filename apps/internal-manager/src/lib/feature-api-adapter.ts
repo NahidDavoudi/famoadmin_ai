@@ -908,4 +908,56 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     const res = await apiClient.tutoring.deleteClassroom(id);
     return toEnvelope(res, res.data);
   },
+
+  // Online Exams (آزمون آنلاین)
+  async listOnlineExams() {
+    const res = await apiClient.request<{ exams: never[] }>({
+      method: 'GET',
+      path: '/api/v1/online-exams',
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async getOnlineExam(id) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}`,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async createOnlineExam(payload) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/online-exams',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async toggleOnlineExamRelease(id, answersReleased) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'PATCH',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}/release`,
+      body: { answers_released: answersReleased },
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async deleteOnlineExam(id) {
+    const res = await apiClient.request<{ deleted: boolean }>({
+      method: 'DELETE',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}`,
+    });
+    return toEnvelope(res, res.data);
+  },
+
+  async assignOnlineExamStudents(id, studentIds) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/online-exams/${encodeURIComponent(String(id))}/students`,
+      body: { student_ids: studentIds },
+    });
+    return toEnvelope(res, res.data as never);
+  },
 };

@@ -35,7 +35,6 @@ import { StudentsPage } from './pages/StudentsPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { InstructorsPage } from './pages/InstructorsPage';
 import { ExamsPage } from './pages/ExamsPage';
-import { OnlineExamsPage } from '@famo/feature-exams';
 import { SupportersPage } from './pages/SupportersPage';
 import { BlogPage } from './pages/BlogPage';
 import { ReportsPage } from './pages/ReportsPage';
@@ -625,7 +624,6 @@ export default function App() {
           hideEmptyEntryAction
         />
       )}
-      {currentPage === 'online_exams' && <OnlineExamsPage showToast={showToast} />}
 
       {currentPage === 'supporters' && (
         <SupportersPage
