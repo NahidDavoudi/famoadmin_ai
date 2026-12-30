@@ -606,6 +606,10 @@ export interface ExamBuilderSelectedUnit {
   has_bug_report: boolean;
   has_answer_key: boolean;
   snippet: string;
+  question_html?: string | null;
+  stem_html?: string | null;
+  choices?: string[];
+  correct_choice?: number | null;
 }
 
 export interface ExamBuilderRowReport {

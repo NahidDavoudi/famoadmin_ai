@@ -13,7 +13,6 @@ import {
   ActionButton,
   Badge,
   JalaliDatePicker,
-  Modal,
   PageTabs,
   getTodayGregorianIso,
   toPersianDigits,
@@ -22,6 +21,7 @@ import {
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronUp,
   Copy,
   Eye,
   FileText,
@@ -35,6 +35,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { BankTopicPicker } from './components/BankTopicPicker';
+import { MathHtml } from './components/MathHtml';
 
 export interface ExamBuilderPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -130,9 +131,9 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
   const [history, setHistory] = useState<GeneratedExamListItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [busyExamId, setBusyExamId] = useState<number | null>(null);
-  const [previewModalOpen, setPreviewModalOpen] = useState(false);
-  const [previewModalLoading, setPreviewModalLoading] = useState(false);
-  const [previewModalExam, setPreviewModalExam] = useState<GeneratedExamDetail | null>(null);
+  const [expandedExamId, setExpandedExamId] = useState<number | null>(null);
+  const [expandedExamLoadingId, setExpandedExamLoadingId] = useState<number | null>(null);
+  const [expandedExamCache, setExpandedExamCache] = useState<Record<number, GeneratedExamDetail>>({});
 
   useEffect(() => {
     let active = true;
@@ -308,19 +309,26 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
     showToast('تکمیل از سطح مجاور فعال شد و پیش‌نمایش به‌روزرسانی می‌شود.', 'info');
   };
 
-  const handlePreviewFromHistory = async (examId: number) => {
-    if (!API.getGeneratedExam) return;
-    setPreviewModalOpen(true);
-    setPreviewModalLoading(true);
-    setPreviewModalExam(null);
+  const handleTogglePreview = async (examId: number) => {
+    if (expandedExamId === examId) {
+      setExpandedExamId(null);
+      return;
+    }
+    setExpandedExamId(examId);
+    if (expandedExamCache[examId] || !API.getGeneratedExam) {
+      return;
+    }
+    setExpandedExamLoadingId(examId);
     try {
       const res = await API.getGeneratedExam(examId);
-      setPreviewModalExam(res.data || null);
+      if (res.data) {
+        setExpandedExamCache((prev) => ({ ...prev, [examId]: res.data }));
+      }
     } catch (err) {
-      setPreviewModalOpen(false);
+      setExpandedExamId((curr) => (curr === examId ? null : curr));
       showToast(err instanceof Error ? err.message : 'دریافت پیش‌نمایش آزمون ناموفق بود.', 'error');
     } finally {
-      setPreviewModalLoading(false);
+      setExpandedExamLoadingId((curr) => (curr === examId ? null : curr));
     }
   };
 
@@ -337,6 +345,11 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
         `آزمون نهایی شد${sync ? ` (دریافت کلید جدید: ${sync.keys_fetched_now}، باقیمانده: ${sync.keys_still_missing})` : ''}`,
         'success'
       );
+      setExpandedExamCache((prev) => {
+        const next = { ...prev };
+        delete next[exam.id];
+        return next;
+      });
       void loadHistory();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'نهایی‌سازی ناموفق بود.', 'error');
@@ -355,6 +368,11 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
         `کلید جدید: ${r.keys_fetched_now} | از قبل: ${r.keys_already_cached} | باقیمانده: ${r.keys_still_missing}`,
         r.keys_still_missing > 0 ? 'info' : 'success'
       );
+      setExpandedExamCache((prev) => {
+        const next = { ...prev };
+        delete next[examId];
+        return next;
+      });
       void loadHistory();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'دریافت کلید پاسخ ناموفق بود.', 'error');
@@ -957,102 +975,289 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
             <div className="space-y-2.5">
               {history.map((exam) => {
                 const isBusy = busyExamId === exam.id;
+                const isExpanded = expandedExamId === exam.id;
+                const isLoadingPreview = expandedExamLoadingId === exam.id;
+                const expandedDetail = expandedExamCache[exam.id] || null;
                 return (
                   <div
                     key={exam.id}
-                    className="rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3"
+                    className={`w-full rounded-xl border bg-white transition-colors ${
+                      isExpanded
+                        ? 'border-primary/40 ring-1 ring-primary/10 shadow-sm'
+                        : 'border-slate-200'
+                    }`}
                   >
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-800">{exam.title}</span>
-                        <Badge variant={exam.status === 'finalized' ? 'success' : 'warning'}>
-                          {exam.status === 'finalized' ? 'نهایی‌شده' : 'پیش‌نویس'}
-                        </Badge>
-                        {exam.created_via === 'mcp' && <Badge variant="info">MCP</Badge>}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 tabular-nums">
-                        <span>{exam.student_name || 'عمومی'}</span>
-                        <span>{exam.exam_date_jalali || exam.exam_date}</span>
-                        <span>
-                          {toPersianDigits(String(exam.actual_count))} / {toPersianDigits(String(exam.requested_count))} سؤال
-                        </span>
-                        <span>سختی: {exam.difficulty_label}</span>
-                        {exam.answer_sync && (
-                          <span className={exam.answer_sync.keys_still_missing > 0 ? 'text-amber-700' : 'text-emerald-700'}>
-                            کلید دریافت‌شده: {toPersianDigits(String(exam.answer_sync.keys_already_cached + exam.answer_sync.keys_fetched_now))}
-                            {exam.answer_sync.keys_still_missing > 0
-                              ? ` (باقیمانده: ${toPersianDigits(String(exam.answer_sync.keys_still_missing))})`
-                              : ''}
+                    <div className="p-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-800">{exam.title}</span>
+                          <Badge variant={exam.status === 'finalized' ? 'success' : 'warning'}>
+                            {exam.status === 'finalized' ? 'نهایی‌شده' : 'پیش‌نویس'}
+                          </Badge>
+                          {exam.created_via === 'mcp' && <Badge variant="info">MCP</Badge>}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 tabular-nums">
+                          <span>{exam.student_name || 'عمومی'}</span>
+                          <span>{exam.exam_date_jalali || exam.exam_date}</span>
+                          <span>
+                            {toPersianDigits(String(exam.actual_count))} / {toPersianDigits(String(exam.requested_count))} سؤال
                           </span>
-                        )}
+                          <span>سختی: {exam.difficulty_label}</span>
+                          {exam.answer_sync && (
+                            <span className={exam.answer_sync.keys_still_missing > 0 ? 'text-amber-700' : 'text-emerald-700'}>
+                              کلید دریافت‌شده: {toPersianDigits(String(exam.answer_sync.keys_already_cached + exam.answer_sync.keys_fetched_now))}
+                              {exam.answer_sync.keys_still_missing > 0
+                                ? ` (باقیمانده: ${toPersianDigits(String(exam.answer_sync.keys_still_missing))})`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <ActionButton
-                        variant="secondary"
-                        size="sm"
-                        disabled={isBusy || previewModalLoading}
-                        onClick={() => void handlePreviewFromHistory(exam.id)}
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        پیش‌نمایش
-                      </ActionButton>
-                      {exam.status === 'draft' && (
-                        <>
-                          <ActionButton
-                            variant="primary"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => void handleFinalizeFromHistory(exam)}
-                          >
-                            {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                            نهایی‌سازی
-                          </ActionButton>
-                          <ActionButton
-                            variant="secondary"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => void handleArchive(exam.id)}
-                          >
-                            آرشیو
-                          </ActionButton>
-                        </>
-                      )}
-                      {exam.status === 'finalized' && (
-                        <>
-                          {(!exam.answer_sync || exam.answer_sync.keys_still_missing > 0) && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ActionButton
+                          variant={isExpanded ? 'primary' : 'secondary'}
+                          size="sm"
+                          disabled={isBusy || isLoadingPreview}
+                          onClick={() => void handleTogglePreview(exam.id)}
+                        >
+                          {isLoadingPreview ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : isExpanded ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                          {isExpanded ? 'بستن پیش‌نمایش' : 'پیش‌نمایش'}
+                        </ActionButton>
+                        {exam.status === 'draft' && (
+                          <>
+                            <ActionButton
+                              variant="primary"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => void handleFinalizeFromHistory(exam)}
+                            >
+                              {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                              نهایی‌سازی
+                            </ActionButton>
                             <ActionButton
                               variant="secondary"
                               size="sm"
                               disabled={isBusy}
-                              onClick={() => void handleSyncAnswers(exam.id)}
+                              onClick={() => void handleArchive(exam.id)}
                             >
-                              <KeyRound className="w-3.5 h-3.5" />
-                              دریافت مجدد کلیدها
+                              آرشیو
                             </ActionButton>
-                          )}
-                          <ActionButton
-                            variant="secondary"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => void handleRenderPdf(exam.id, 'question')}
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            PDF سؤال
-                          </ActionButton>
-                          <ActionButton
-                            variant="secondary"
-                            size="sm"
-                            disabled={isBusy}
-                            onClick={() => void handleRenderPdf(exam.id, 'answersheet')}
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            PDF پاسخبرگ
-                          </ActionButton>
-                        </>
-                      )}
+                          </>
+                        )}
+                        {exam.status === 'finalized' && (
+                          <>
+                            {(!exam.answer_sync || exam.answer_sync.keys_still_missing > 0) && (
+                              <ActionButton
+                                variant="secondary"
+                                size="sm"
+                                disabled={isBusy}
+                                onClick={() => void handleSyncAnswers(exam.id)}
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                                دریافت مجدد کلیدها
+                              </ActionButton>
+                            )}
+                            <ActionButton
+                              variant="secondary"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => void handleRenderPdf(exam.id, 'question')}
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              PDF سؤال
+                            </ActionButton>
+                            <ActionButton
+                              variant="secondary"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => void handleRenderPdf(exam.id, 'answersheet')}
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              PDF پاسخبرگ
+                            </ActionButton>
+                          </>
+                        )}
+                      </div>
                     </div>
+
+                    {isExpanded && (
+                      <div className="border-t border-slate-200 bg-slate-50/60 p-4 space-y-4 rounded-b-xl">
+                        {isLoadingPreview && (
+                          <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-500">
+                            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                            در حال بارگذاری پیش‌نمایش سؤالات...
+                          </div>
+                        )}
+
+                        {!isLoadingPreview && expandedDetail && (
+                          <div className="space-y-4 text-xs" dir="rtl">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+                              <div className="rounded-xl bg-white border border-slate-200/80 p-2.5">
+                                <div className="text-[11px] text-slate-500">وضعیت</div>
+                                <div className="font-bold text-slate-800 mt-0.5">
+                                  {expandedDetail.status === 'finalized' ? 'نهایی‌شده' : 'پیش‌نویس'}
+                                </div>
+                              </div>
+                              <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-2.5">
+                                <div className="text-[11px] text-emerald-700">تعداد سؤالات</div>
+                                <div className="text-sm font-bold text-emerald-800 tabular-nums mt-0.5">
+                                  {toPersianDigits(String(expandedDetail.actual_count))} / {toPersianDigits(String(expandedDetail.requested_count))}
+                                </div>
+                              </div>
+                              <div className="rounded-xl bg-white border border-slate-200/80 p-2.5">
+                                <div className="text-[11px] text-slate-500">شاخص سختی</div>
+                                <div className="font-bold text-slate-800 tabular-nums mt-0.5">
+                                  {expandedDetail.difficulty_index !== null
+                                    ? `${toPersianDigits(expandedDetail.difficulty_index.toFixed(2))} (${expandedDetail.difficulty_label})`
+                                    : expandedDetail.difficulty_label}
+                                </div>
+                              </div>
+                              <div className="rounded-xl bg-sky-50 border border-sky-100 p-2.5">
+                                <div className="text-[11px] text-sky-700">کلید پاسخ</div>
+                                <div className="font-bold text-sky-800 tabular-nums mt-0.5">
+                                  {expandedDetail.answer_sync
+                                    ? `${toPersianDigits(String(expandedDetail.answer_sync.keys_already_cached + expandedDetail.answer_sync.keys_fetched_now))} آماده`
+                                    : `${toPersianDigits(String(expandedDetail.selected_units.filter((u) => u.has_answer_key).length))} موجود`}
+                                </div>
+                              </div>
+                            </div>
+
+                            {expandedDetail.warnings.length > 0 && (
+                              <div className="space-y-1.5">
+                                {expandedDetail.warnings.map((w, wi) => (
+                                  <div
+                                    key={`${w.code}_${wi}`}
+                                    className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 flex items-center gap-2"
+                                  >
+                                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                                    <span>{w.message}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            {expandedDetail.selected_units.length === 0 ? (
+                              <div className="py-8 text-center text-slate-400">سؤالی برای نمایش وجود ندارد.</div>
+                            ) : (
+                              <div className="space-y-3">
+                                {expandedDetail.selected_units.map((u) => {
+                                  const hasRichHtml = Boolean(u.question_html && u.question_html.trim() !== '');
+                                  const choices = Array.isArray(u.choices) ? u.choices : [];
+                                  const correctChoice =
+                                    typeof u.correct_choice === 'number' ? u.correct_choice : null;
+
+                                  return (
+                                    <article
+                                      key={u.unit_key}
+                                      className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 shadow-xs"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="inline-flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-bold tabular-nums">
+                                            {toPersianDigits(String(u.position))}
+                                          </span>
+                                          <span className="font-semibold text-slate-800">{u.lesson || '—'}</span>
+                                          {(u.chapter || u.subject0) && (
+                                            <span className="text-[11px] text-slate-500">
+                                              {[u.chapter, u.subject0].filter(Boolean).join(' · ')}
+                                            </span>
+                                          )}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] ${DIFF_BADGE_CLASSES[u.difficulty_bucket] || DIFF_BADGE_CLASSES.unknown}`}>
+                                            {DIFF_LABELS[u.difficulty_bucket] || 'نامشخص'}
+                                            {u.borrowed_from ? ' (قرضی)' : ''}
+                                          </span>
+                                          {u.primary_ref_type && (
+                                            <span className="inline-block rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] text-slate-600">
+                                              {u.primary_ref_type}
+                                              {u.primary_ref_year ? ` ${toPersianDigits(String(u.primary_ref_year))}` : ''}
+                                            </span>
+                                          )}
+                                          {u.has_answer_key ? (
+                                            <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700 font-medium">
+                                              {correctChoice !== null
+                                                ? `کلید: گزینه ${toPersianDigits(String(correctChoice + 1))}`
+                                                : 'کلید موجود'}
+                                            </span>
+                                          ) : (
+                                            <span className="inline-block rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] text-sky-700">
+                                              دریافت کلید بعد از ساخت
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="space-y-2 text-[13px] text-slate-800">
+                                        {u.stem_html && (
+                                          <div className="rounded-lg bg-slate-50 border border-slate-100 p-3 text-slate-700">
+                                            <MathHtml html={u.stem_html} />
+                                          </div>
+                                        )}
+                                        {hasRichHtml ? (
+                                          <MathHtml html={u.question_html!} />
+                                        ) : (
+                                          <p className="text-slate-600 leading-relaxed">{u.snippet || '—'}</p>
+                                        )}
+                                      </div>
+
+                                      {choices.length > 0 && (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
+                                          {choices.map((choiceHtml, ci) => {
+                                            const isCorrect = correctChoice === ci;
+                                            return (
+                                              <div
+                                                key={ci}
+                                                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-[13px] ${
+                                                  isCorrect
+                                                    ? 'border-emerald-300 bg-emerald-50/70 text-emerald-950'
+                                                    : 'border-slate-200 bg-slate-50/40 text-slate-800'
+                                                }`}
+                                              >
+                                                <span
+                                                  className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular-nums ${
+                                                    isCorrect
+                                                      ? 'bg-emerald-600 text-white'
+                                                      : 'bg-slate-200 text-slate-700'
+                                                  }`}
+                                                >
+                                                  {toPersianDigits(String(ci + 1))}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                  <MathHtml html={choiceHtml} />
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </article>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            <div className="flex justify-end pt-1">
+                              <ActionButton
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => setExpandedExamId(null)}
+                              >
+                                <ChevronUp className="w-3.5 h-3.5" />
+                                بستن پیش‌نمایش
+                              </ActionButton>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1060,138 +1265,6 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
           </div>
         )}
       </PageTabs>
-
-      <Modal
-        isOpen={previewModalOpen}
-        onClose={() => {
-          setPreviewModalOpen(false);
-          setPreviewModalExam(null);
-        }}
-        title={previewModalExam?.title || 'پیش‌نمایش آزمون'}
-        subtitle={
-          previewModalExam
-            ? `${previewModalExam.student_name || 'عمومی'} · ${previewModalExam.exam_date_jalali || previewModalExam.exam_date}`
-            : 'در حال دریافت جزئیات آزمون...'
-        }
-        icon={<Eye className="w-5 h-5" />}
-        size="xl"
-        footer={
-          <div className="flex justify-end">
-            <ActionButton
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                setPreviewModalOpen(false);
-                setPreviewModalExam(null);
-              }}
-            >
-              بستن
-            </ActionButton>
-          </div>
-        }
-      >
-        {previewModalLoading && (
-          <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-            در حال بارگذاری پیش‌نمایش سؤالات...
-          </div>
-        )}
-        {!previewModalLoading && previewModalExam && (
-          <div className="space-y-4 text-xs" dir="rtl">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
-              <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
-                <div className="text-[11px] text-slate-500">وضعیت</div>
-                <div className="font-bold text-slate-800 mt-0.5">
-                  {previewModalExam.status === 'finalized' ? 'نهایی‌شده' : 'پیش‌نویس'}
-                </div>
-              </div>
-              <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-2.5">
-                <div className="text-[11px] text-emerald-700">تعداد سؤالات</div>
-                <div className="text-sm font-bold text-emerald-800 tabular-nums mt-0.5">
-                  {toPersianDigits(String(previewModalExam.actual_count))} / {toPersianDigits(String(previewModalExam.requested_count))}
-                </div>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
-                <div className="text-[11px] text-slate-500">شاخص سختی</div>
-                <div className="font-bold text-slate-800 tabular-nums mt-0.5">
-                  {previewModalExam.difficulty_index !== null
-                    ? `${toPersianDigits(previewModalExam.difficulty_index.toFixed(2))} (${previewModalExam.difficulty_label})`
-                    : previewModalExam.difficulty_label}
-                </div>
-              </div>
-              <div className="rounded-xl bg-sky-50 border border-sky-100 p-2.5">
-                <div className="text-[11px] text-sky-700">کلید پاسخ</div>
-                <div className="font-bold text-sky-800 tabular-nums mt-0.5">
-                  {previewModalExam.answer_sync
-                    ? `${toPersianDigits(String(previewModalExam.answer_sync.keys_already_cached + previewModalExam.answer_sync.keys_fetched_now))} آماده`
-                    : `${toPersianDigits(String(previewModalExam.selected_units.filter((u) => u.has_answer_key).length))} موجود`}
-                </div>
-              </div>
-            </div>
-
-            {previewModalExam.warnings.length > 0 && (
-              <div className="space-y-1.5">
-                {previewModalExam.warnings.map((w, wi) => (
-                  <div
-                    key={`${w.code}_${wi}`}
-                    className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 flex items-center gap-2"
-                  >
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>{w.message}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {previewModalExam.selected_units.length === 0 ? (
-              <div className="py-8 text-center text-slate-400">سؤالی برای نمایش وجود ندارد.</div>
-            ) : (
-              <div className="max-h-96 overflow-y-auto rounded-xl border border-slate-200">
-                <table className="w-full text-xs">
-                  <thead className="bg-slate-50 text-slate-600 sticky top-0">
-                    <tr>
-                      <th className="py-2 px-3 text-right font-semibold">#</th>
-                      <th className="py-2 px-3 text-right font-semibold">درس / مبحث</th>
-                      <th className="py-2 px-3 text-right font-semibold">سختی</th>
-                      <th className="py-2 px-3 text-right font-semibold">منبع</th>
-                      <th className="py-2 px-3 text-right font-semibold">کلید</th>
-                      <th className="py-2 px-3 text-right font-semibold">خلاصه سؤال</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {previewModalExam.selected_units.map((u) => (
-                      <tr key={u.unit_key} className="hover:bg-slate-50">
-                        <td className="py-2 px-3 tabular-nums text-slate-500">{toPersianDigits(String(u.position))}</td>
-                        <td className="py-2 px-3 text-slate-700">
-                          <div className="font-medium">{u.lesson}</div>
-                          <div className="text-[10px] text-slate-400 truncate max-w-[200px]">
-                            {[u.chapter, u.subject0].filter(Boolean).join(' · ')}
-                          </div>
-                        </td>
-                        <td className="py-2 px-3">
-                          <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] ${DIFF_BADGE_CLASSES[u.difficulty_bucket] || DIFF_BADGE_CLASSES.unknown}`}>
-                            {DIFF_LABELS[u.difficulty_bucket] || 'نامشخص'}
-                            {u.borrowed_from ? ' (قرضی)' : ''}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-[11px] text-slate-600">{u.primary_ref_type || '—'}</td>
-                        <td className="py-2 px-3 text-[10px]">
-                          {u.has_answer_key ? (
-                            <span className="text-emerald-700 font-medium">موجود</span>
-                          ) : (
-                            <span className="text-sky-700">دریافت بعد از ساخت</span>
-                          )}
-                        </td>
-                        <td className="py-2 px-3 text-slate-500 max-w-[280px] truncate">{u.snippet || '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 };

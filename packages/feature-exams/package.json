@@ -16,11 +16,15 @@
   "dependencies": {
     "@famo/feature-core": "1.0.0",
     "@famo/ui": "1.0.0",
+    "katex": "^0.19.6",
     "recharts": "^3.10.1"
   },
   "peerDependencies": {
     "lucide-react": ">=0.400.0",
     "react": ">=18.0.0",
     "react-dom": ">=18.0.0"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.8"
   }
 }
