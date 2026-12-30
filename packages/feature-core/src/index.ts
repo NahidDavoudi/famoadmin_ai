@@ -10,6 +10,20 @@ export {
   type OnlineExamSection,
   type OnlineExamKeyEntry,
   type OnlineExamParticipant,
+  type ExamBuilderFacetLevel,
+  type ExamBuilderFacetQuery,
+  type ExamBuilderFacetItem,
+  type ExamBuilderFacetResponse,
+  type ExamBuilderRowInput,
+  type ExamBuilderOptionsInput,
+  type ExamBuilderBlueprintPayload,
+  type ExamBuilderWarning,
+  type ExamBuilderSelectedUnit,
+  type ExamBuilderRowReport,
+  type ExamBuilderPreviewResponse,
+  type ExamBuilderAnswerSyncReport,
+  type GeneratedExamListItem,
+  type GeneratedExamDetail,
 } from './api-adapter';
 export * from './lib/money';
 export * from './lib/print-mode';

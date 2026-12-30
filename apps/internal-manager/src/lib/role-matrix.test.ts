@@ -56,7 +56,7 @@ test('Internal-manager sidebar has 5 groups (no tuition), Daily Ops has 2 tabs, 
   );
   assert.deepEqual(
     MANAGER_EXAM_TABS.map((tab) => tab.id),
-    ['exams', 'exam_entry', 'online_exams', 'files']
+    ['exams', 'exam_entry', 'online_exams', 'exam_builder', 'files']
   );
 });
 
@@ -93,6 +93,11 @@ test('Internal-manager URL route helpers resolve & build tab/section params clea
     group: 'exams',
     appointmentTab: 'appointments',
     examTab: 'online_exams',
+  });
+  assert.deepEqual(resolveManagerRouteFromSearch('?tab=exams&section=exam_builder'), {
+    group: 'exams',
+    appointmentTab: 'appointments',
+    examTab: 'exam_builder',
   });
   assert.deepEqual(resolveManagerRouteFromSearch('?tab=shelves'), {
     group: 'shelves',

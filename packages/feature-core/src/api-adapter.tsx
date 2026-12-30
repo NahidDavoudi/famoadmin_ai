@@ -475,6 +475,210 @@ export interface FeatureApiAdapter {
   toggleOnlineExamRelease?(id: number, answersReleased: boolean): Promise<ApiEnvelope<OnlineExamAdminItem>>;
   deleteOnlineExam?(id: number): Promise<ApiEnvelope<{ deleted: boolean }>>;
   assignOnlineExamStudents?(id: number, studentIds: number[]): Promise<ApiEnvelope<OnlineExamAdminItem>>;
+
+  // ── Exam Builder (موتور ساخت آزمون) ──────────────────────────────────────
+  getExamBuilderFacets?(params: ExamBuilderFacetQuery, signal?: AbortSignal): Promise<ApiEnvelope<ExamBuilderFacetResponse>>;
+  previewGeneratedExam?(payload: ExamBuilderBlueprintPayload): Promise<ApiEnvelope<ExamBuilderPreviewResponse>>;
+  listGeneratedExams?(params?: { status?: string; student_id?: number; limit?: number }): Promise<ApiEnvelope<{ exams: GeneratedExamListItem[] }>>;
+  getGeneratedExam?(id: number): Promise<ApiEnvelope<GeneratedExamDetail>>;
+  createGeneratedExam?(payload: ExamBuilderBlueprintPayload & {
+    finalize?: boolean;
+    assign_to_student?: boolean;
+    create_exam_session?: boolean;
+    create_online_exam?: boolean;
+    online_exam_mode?: 'interactive' | 'answer_sheet' | 'both';
+    duration_minutes?: number | null;
+  }): Promise<ApiEnvelope<GeneratedExamDetail>>;
+  replaceGeneratedExamQuestion?(id: number, payload: { position: number; preferred_difficulty?: string | null }): Promise<ApiEnvelope<GeneratedExamDetail>>;
+  finalizeGeneratedExam?(id: number, payload?: {
+    assign_to_student?: boolean;
+    create_exam_session?: boolean;
+    create_online_exam?: boolean;
+    online_exam_mode?: 'interactive' | 'answer_sheet' | 'both';
+    duration_minutes?: number | null;
+    fetch_missing_keys?: boolean;
+  }): Promise<ApiEnvelope<GeneratedExamDetail>>;
+  syncGeneratedExamAnswers?(id: number): Promise<ApiEnvelope<ExamBuilderAnswerSyncReport>>;
+  renderGeneratedExamPdf?(id: number, payload: { type: 'question' | 'answersheet'; duration?: string }): Promise<ApiEnvelope<Record<string, unknown>>>;
+  archiveGeneratedExam?(id: number): Promise<ApiEnvelope<{ archived: boolean; id: number }>>;
+}
+
+export type ExamBuilderFacetLevel = 'lesson' | 'chapter' | 'subject0' | 'subject1';
+
+export interface ExamBuilderFacetQuery {
+  level: ExamBuilderFacetLevel;
+  q?: string;
+  lesson?: string;
+  chapter?: string;
+  subject0?: string;
+  student_id?: number | null;
+  grade?: number | string | null;
+  group?: string | null;
+  use_student_scope?: boolean;
+  exclude_bug_reported?: boolean;
+  require_answer_key?: boolean;
+  limit?: number;
+}
+
+export interface ExamBuilderFacetItem {
+  value: string;
+  label: string;
+  total: number;
+  easy: number;
+  medium: number;
+  hard: number;
+  unknown: number;
+  keyed_total: number;
+  unseen_total: number;
+  has_children: boolean;
+}
+
+export interface ExamBuilderFacetResponse {
+  level: ExamBuilderFacetLevel;
+  scope: { grade_label: string | null; group_label: string | null; source: string };
+  total_matched: number;
+  items: ExamBuilderFacetItem[];
+}
+
+export interface ExamBuilderRowInput {
+  lesson: string;
+  chapter?: string | null;
+  subject0?: string | null;
+  subject1?: string | null;
+  count: number;
+  difficulty_mix?: { easy?: number; medium?: number; hard?: number } | null;
+  shortage_strategy?: 'warn_only' | 'relax_difficulty' | null;
+}
+
+export interface ExamBuilderOptionsInput {
+  require_answer_key?: boolean;
+  fetch_missing_keys_on_finalize?: boolean;
+  exclude_seen_by_student?: boolean;
+  exclude_bug_reported?: boolean;
+  use_student_scope?: boolean;
+  shortage_strategy?: 'warn_only' | 'relax_difficulty';
+  ref_groups?: string[];
+  year_min?: number | null;
+  seed?: number | null;
+}
+
+export interface ExamBuilderBlueprintPayload {
+  title?: string;
+  student_id?: number | null;
+  exam_date?: string;
+  options?: ExamBuilderOptionsInput;
+  rows: ExamBuilderRowInput[];
+}
+
+export interface ExamBuilderWarning {
+  code: string;
+  row_index?: number;
+  message: string;
+  [k: string]: unknown;
+}
+
+export interface ExamBuilderSelectedUnit {
+  position: number;
+  row_index: number;
+  question_lernito_id: string;
+  sub_part_index: number | null;
+  unit_key: string;
+  is_multipart: boolean;
+  lesson: string | null;
+  chapter: string | null;
+  subject0: string | null;
+  subject1: string | null;
+  difficulty: number | null;
+  difficulty_bucket: 'easy' | 'medium' | 'hard' | 'unknown';
+  requested_tier: string | null;
+  borrowed_from: string | null;
+  primary_ref_type: string | null;
+  primary_ref_year: number | null;
+  ref_group: string;
+  has_bug_report: boolean;
+  has_answer_key: boolean;
+  snippet: string;
+}
+
+export interface ExamBuilderRowReport {
+  row_index: number;
+  lesson: string;
+  chapter: string | null;
+  subject0: string | null;
+  subject1: string | null;
+  requested_count: number;
+  selected_count: number;
+  shortage_count: number;
+  borrowed_count: number;
+  available: { total: number; easy: number; medium: number; hard: number; unknown: number; keyed: number };
+  selected_mix: { easy: number; medium: number; hard: number; unknown: number };
+  warnings: ExamBuilderWarning[];
+  can_relax: boolean;
+  excluded_seen: number;
+  excluded_bug: number;
+}
+
+export interface ExamBuilderPreviewResponse {
+  title: string;
+  student_id: number | null;
+  exam_date: string;
+  scope: { grade_label: string | null; group_label: string | null; source: string };
+  options: ExamBuilderOptionsInput & { seed: number };
+  rows_report: ExamBuilderRowReport[];
+  selected_units: ExamBuilderSelectedUnit[];
+  warnings: ExamBuilderWarning[];
+  summary: {
+    requested_total: number;
+    selected_total: number;
+    shortage_total: number;
+    borrowed_total: number;
+    keys_cached_count: number;
+    keys_pending_fetch_count: number;
+    difficulty_index: number | null;
+    difficulty_label: string;
+    difficulty_mix: { easy: number; medium: number; hard: number; unknown: number };
+    has_warnings: boolean;
+    can_relax_difficulty: boolean;
+    seed: number;
+  };
+}
+
+export interface ExamBuilderAnswerSyncReport {
+  synced_at?: string;
+  keys_already_cached: number;
+  keys_fetched_now: number;
+  shelves_fetched_count: number;
+  keys_still_missing: number;
+  errors: string[];
+}
+
+export interface GeneratedExamListItem {
+  id: number;
+  title: string;
+  student_id: number | null;
+  student_name: string | null;
+  exam_date: string;
+  exam_date_jalali: string | null;
+  created_via: 'panel' | 'mcp';
+  status: 'draft' | 'finalized' | 'archived';
+  shelf_id: number | null;
+  exam_session_id: number | null;
+  online_exam_id: number | null;
+  requested_count: number;
+  actual_count: number;
+  difficulty_index: number | null;
+  difficulty_label: string;
+  warnings_count: number;
+  answer_sync: ExamBuilderAnswerSyncReport | null;
+  created_at: string;
+}
+
+export interface GeneratedExamDetail extends GeneratedExamListItem {
+  blueprint: ExamBuilderRowInput[];
+  options: ExamBuilderOptionsInput;
+  selected_units: ExamBuilderSelectedUnit[];
+  warnings: ExamBuilderWarning[];
+  updated_at: string;
 }
 
 export interface OnlineExamSection {

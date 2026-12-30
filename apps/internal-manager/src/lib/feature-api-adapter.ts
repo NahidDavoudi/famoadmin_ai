@@ -960,4 +960,100 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     });
     return toEnvelope(res, res.data as never);
   },
+
+  // Exam Builder (موتور ساخت آزمون)
+  async getExamBuilderFacets(params, signal) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/exam-builder/facets?${qs.toString()}`,
+      signal,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async previewGeneratedExam(payload) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/exam-builder/preview',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async listGeneratedExams(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiClient.request<{ exams: never[] }>({
+      method: 'GET',
+      path: `/api/v1/exam-builder/exams${suffix}`,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async getGeneratedExam(id) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}`,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async createGeneratedExam(payload) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/exam-builder/exams',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async replaceGeneratedExamQuestion(id, payload) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/replace-question`,
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async finalizeGeneratedExam(id, payload = {}) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/finalize`,
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async syncGeneratedExamAnswers(id) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/sync-answers`,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async renderGeneratedExamPdf(id, payload) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/pdf`,
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async archiveGeneratedExam(id) {
+    const res = await apiClient.request<{ archived: boolean; id: number }>({
+      method: 'DELETE',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}`,
+    });
+    return toEnvelope(res, res.data);
+  },
 };

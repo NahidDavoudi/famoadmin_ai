@@ -29,7 +29,7 @@ import {
 } from '@famo/ui';
 import { FeatureApiProvider, type PageId, type UserRole } from '@famo/feature-core';
 import { AppointmentsPage, SessionTemplatesPage } from '@famo/feature-appointments';
-import { ExamEntryPage, ExamsPage, FilesPage, OnlineExamsPage, ShelfPrintPage } from '@famo/feature-exams';
+import { ExamBuilderPage, ExamEntryPage, ExamsPage, FilesPage, OnlineExamsPage, ShelfPrintPage } from '@famo/feature-exams';
 import { StudentsPage } from '@famo/feature-students';
 import {
   APP_CONFIG,
@@ -46,7 +46,7 @@ import { ExamTodayBoard } from './components/ExamTodayBoard';
 
 export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'shelves' | 'students';
 export type ManagerAppointmentTabId = 'appointments' | 'session_templates';
-export type ManagerExamTabId = 'exams' | 'exam_entry' | 'online_exams' | 'files';
+export type ManagerExamTabId = 'exams' | 'exam_entry' | 'online_exams' | 'exam_builder' | 'files';
 export type ManagerSectionId =
   | 'today'
   | ManagerAppointmentTabId
@@ -78,6 +78,7 @@ export const MANAGER_EXAM_TABS: readonly PageTabItem<ManagerExamTabId>[] = [
   { id: 'exams', label: 'نتایج آزمون' },
   { id: 'exam_entry', label: 'ثبت نتایج' },
   { id: 'online_exams', label: 'آزمون آنلاین' },
+  { id: 'exam_builder', label: 'ساخت آزمون' },
   { id: 'files', label: 'فایل‌ها' },
 ];
 
@@ -107,7 +108,7 @@ export function resolveManagerRouteFromSearch(search: string): ManagerResolvedRo
   if (rawTab === 'session_templates') {
     group = 'appointments';
     appointmentTab = 'session_templates';
-  } else if (rawTab === 'exam_entry' || rawTab === 'online_exams' || rawTab === 'files') {
+  } else if (rawTab === 'exam_entry' || rawTab === 'online_exams' || rawTab === 'exam_builder' || rawTab === 'files') {
     group = 'exams';
     examTab = rawTab;
   } else if (rawTab === 'exams' && rawSection === 'shelves') {
@@ -121,7 +122,7 @@ export function resolveManagerRouteFromSearch(search: string): ManagerResolvedRo
   }
   if (
     group === 'exams' &&
-    (rawSection === 'exams' || rawSection === 'exam_entry' || rawSection === 'online_exams' || rawSection === 'files')
+    (rawSection === 'exams' || rawSection === 'exam_entry' || rawSection === 'online_exams' || rawSection === 'exam_builder' || rawSection === 'files')
   ) {
     examTab = rawSection;
   }
@@ -685,6 +686,7 @@ export default function App() {
                   )}
                   {visibleExamTab === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
                   {visibleExamTab === 'online_exams' && <OnlineExamsPage showToast={showToast} />}
+                  {visibleExamTab === 'exam_builder' && <ExamBuilderPage showToast={showToast} />}
                   {visibleExamTab === 'files' && (
                     <FilesPage showToast={showToast} userRole={effectiveRole} />
                   )}
