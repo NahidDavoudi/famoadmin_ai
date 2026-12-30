@@ -53,6 +53,8 @@ import {
   getFirstVisibleTabForGroup,
   getGroupConfig,
   getVisibleTabsForGroup,
+  isValidPageId,
+  LEGACY_TAB_MAP,
   resolveRouteFromSearch,
   type ResolvedRoute,
 } from './lib/navigation';
@@ -620,7 +622,13 @@ export default function App() {
       {currentPage === 'exams' && (
         <ExamsPage
           showToast={showToast}
-          onNavigate={navigateToPage}
+          onNavigate={(page) => {
+            if (isValidPageId(page)) {
+              navigateToPage(page);
+            } else if (page in LEGACY_TAB_MAP) {
+              navigateToPage(LEGACY_TAB_MAP[page].section);
+            }
+          }}
           userRole={userRole}
           hideEmptyEntryAction
         />
