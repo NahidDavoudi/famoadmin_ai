@@ -66,11 +66,16 @@ function parseBulkKeyInput(
   if (/[:\-]/.test(normalized)) {
     const pairs = normalized.split(/[\s,،;]+/).filter(Boolean);
     for (const pair of pairs) {
-      const m = pair.match(/^(\d+)[:\-](\d+)$/);
+      const m = pair.match(/^(\d+)[:\-](\d+|\.|_)$/);
       if (!m) continue;
       const pos = Number(m[1]);
+      if (pos < 1 || pos > questionCount) continue;
+      if (m[2] === '0' || m[2] === '.' || m[2] === '_') {
+        result[pos] = null;
+        continue;
+      }
       const choice = Number(m[2]) - 1;
-      if (pos >= 1 && pos <= questionCount && choice >= 0 && choice < choiceCount) {
+      if (choice >= 0 && choice < choiceCount) {
         result[pos] = choice;
       }
     }
@@ -301,6 +306,34 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
           setSubmitting(false);
           return;
         }
+        if (keyedCount === 0) {
+          showToast('حداقل کلید یک سؤال را وارد کنید.', 'error');
+          setSubmitting(false);
+          return;
+        }
+        const namedSections = sections
+          .filter((s) => s.subject.trim() !== '')
+          .map((s) => ({
+            subject: s.subject.trim(),
+            chapter: s.chapter?.trim() || null,
+            start_position: Number(s.start_position),
+            end_position: Number(s.end_position),
+          }))
+          .sort((a, b) => a.start_position - b.start_position);
+        let prevEnd = 0;
+        for (const sec of namedSections) {
+          if (sec.start_position < 1 || sec.end_position < sec.start_position || sec.end_position > questionCount) {
+            showToast(`بازه‌ی شماره سؤال درس «${sec.subject}» نامعتبر است.`, 'error');
+            setSubmitting(false);
+            return;
+          }
+          if (sec.start_position <= prevEnd) {
+            showToast(`بازه‌ی درس «${sec.subject}» با بازه‌ی قبلی هم‌پوشانی دارد.`, 'error');
+            setSubmitting(false);
+            return;
+          }
+          prevEnd = sec.end_position;
+        }
         const fd = new FormData();
         fd.append('title', title.trim());
         fd.append('exam_date', examDate);
@@ -319,15 +352,7 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
         }));
         fd.append('answer_key_json', JSON.stringify(keyArray));
 
-        const validSections = sections
-          .filter((s) => s.subject.trim() !== '')
-          .map((s) => ({
-            subject: s.subject.trim(),
-            chapter: s.chapter?.trim() || null,
-            start_position: Number(s.start_position),
-            end_position: Number(s.end_position),
-          }));
-        fd.append('sections_json', JSON.stringify(validSections));
+        fd.append('sections_json', JSON.stringify(namedSections));
 
         await API.createOnlineExam(fd);
       }
@@ -660,7 +685,22 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
                         type="file"
                         accept="application/pdf,.pdf"
                         className="sr-only"
-                        onChange={(e) => setQuestionPdf(e.target.files?.[0] || null)}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          if (file) {
+                            if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+                              showToast('فقط فایل PDF مجاز است.', 'error');
+                              e.target.value = '';
+                              return;
+                            }
+                            if (file.size > 10 * 1024 * 1024) {
+                              showToast('حجم فایل PDF نباید بیشتر از ۱۰ مگابایت باشد.', 'error');
+                              e.target.value = '';
+                              return;
+                            }
+                          }
+                          setQuestionPdf(file);
+                        }}
                       />
                     </label>
 
@@ -678,7 +718,22 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
                         type="file"
                         accept="application/pdf,.pdf"
                         className="sr-only"
-                        onChange={(e) => setAnswerPdf(e.target.files?.[0] || null)}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          if (file) {
+                            if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
+                              showToast('فقط فایل PDF مجاز است.', 'error');
+                              e.target.value = '';
+                              return;
+                            }
+                            if (file.size > 10 * 1024 * 1024) {
+                              showToast('حجم فایل PDF نباید بیشتر از ۱۰ مگابایت باشد.', 'error');
+                              e.target.value = '';
+                              return;
+                            }
+                          }
+                          setAnswerPdf(file);
+                        }}
                       />
                     </label>
                   </div>
@@ -695,6 +750,24 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
                         onChange={(e) => {
                           const next = Math.max(1, Math.min(300, Number(e.target.value) || 1));
                           setQuestionCount(next);
+                          setSections((prev) =>
+                            prev.map((sec, idx) => ({
+                              ...sec,
+                              start_position: Math.min(Math.max(1, sec.start_position), next),
+                              end_position:
+                                prev.length === 1 && idx === 0 && sec.end_position === questionCount
+                                  ? next
+                                  : Math.min(Math.max(1, sec.end_position), next),
+                            }))
+                          );
+                          setAnswerKey((prev) => {
+                            const nextKey: Record<number, number | null> = {};
+                            for (const [k, v] of Object.entries(prev)) {
+                              const pos = Number(k);
+                              if (pos >= 1 && pos <= next) nextKey[pos] = v;
+                            }
+                            return nextKey;
+                          });
                         }}
                         className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm tabular-nums"
                       />
@@ -703,7 +776,18 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">تعداد گزینه‌ها</label>
                       <select
                         value={choiceCount}
-                        onChange={(e) => setChoiceCount(Number(e.target.value))}
+                        onChange={(e) => {
+                          const nextChoice = Number(e.target.value);
+                          setChoiceCount(nextChoice);
+                          setAnswerKey((prev) => {
+                            const nextKey: Record<number, number | null> = {};
+                            for (const [k, v] of Object.entries(prev)) {
+                              const pos = Number(k);
+                              nextKey[pos] = v !== null && v !== undefined && v < nextChoice ? v : null;
+                            }
+                            return nextKey;
+                          });
+                        }}
                         className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                       >
                         <option value={4}>۴ گزینه‌ای</option>
@@ -1113,32 +1197,40 @@ export const OnlineExamsPage: React.FC<OnlineExamsPageProps> = ({ showToast }) =
                     </tr>
                   </thead>
                   <tbody>
-                    {(detailExam.participants || []).map((p) => (
-                      <tr key={p.student_id} className="border-b border-slate-100">
-                        <td className="py-2.5 font-semibold text-slate-900">{p.student_name}</td>
-                        <td className="py-2.5 text-xs">
-                          {p.status === 'submitted'
-                            ? 'ثبت‌شده'
-                            : p.status === 'in_progress'
-                            ? 'در حال انجام'
-                            : 'شروع‌نشده'}
-                        </td>
-                        <td className="py-2.5 text-center text-emerald-700 tabular-nums">
-                          {p.status === 'submitted' ? toPersianDigits(p.correct_count) : '—'}
-                        </td>
-                        <td className="py-2.5 text-center text-rose-600 tabular-nums">
-                          {p.status === 'submitted' ? toPersianDigits(p.wrong_count) : '—'}
-                        </td>
-                        <td className="py-2.5 text-center text-slate-500 tabular-nums">
-                          {p.status === 'submitted' ? toPersianDigits(p.blank_count) : '—'}
-                        </td>
-                        <td className="py-2.5 text-center font-bold tabular-nums" dir="ltr">
-                          {p.status === 'submitted' && p.percentage !== null
-                            ? `${toPersianDigits(p.percentage)}٪`
-                            : '—'}
+                    {(detailExam.participants || []).length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-xs text-slate-500">
+                          هنوز دانش‌آموزی به این آزمون منتسب نشده است.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      (detailExam.participants || []).map((p) => (
+                        <tr key={p.student_id} className="border-b border-slate-100">
+                          <td className="py-2.5 font-semibold text-slate-900">{p.student_name}</td>
+                          <td className="py-2.5 text-xs">
+                            {p.status === 'submitted'
+                              ? 'ثبت‌شده'
+                              : p.status === 'in_progress'
+                              ? 'در حال انجام'
+                              : 'شروع‌نشده'}
+                          </td>
+                          <td className="py-2.5 text-center text-emerald-700 tabular-nums">
+                            {p.status === 'submitted' ? toPersianDigits(p.correct_count) : '—'}
+                          </td>
+                          <td className="py-2.5 text-center text-rose-600 tabular-nums">
+                            {p.status === 'submitted' ? toPersianDigits(p.wrong_count) : '—'}
+                          </td>
+                          <td className="py-2.5 text-center text-slate-500 tabular-nums">
+                            {p.status === 'submitted' ? toPersianDigits(p.blank_count) : '—'}
+                          </td>
+                          <td className="py-2.5 text-center font-bold tabular-nums" dir="ltr">
+                            {p.status === 'submitted' && p.percentage !== null
+                              ? `${toPersianDigits(p.percentage)}٪`
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
