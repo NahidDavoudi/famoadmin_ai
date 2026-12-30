@@ -357,7 +357,7 @@ export const DescriptiveExamsPage: React.FC<DescriptiveExamsPageProps> = ({ show
           {mode === 'list' ? (
             <ActionButton
               variant="primary"
-              icon={Plus}
+              icon={<Plus className="w-4 h-4" />}
               onClick={() => setMode('bulk')}
             >
               ثبت نمرات جدید
@@ -365,7 +365,7 @@ export const DescriptiveExamsPage: React.FC<DescriptiveExamsPageProps> = ({ show
           ) : (
             <ActionButton
               variant="secondary"
-              icon={X}
+              icon={<X className="w-4 h-4" />}
               onClick={() => setMode('list')}
             >
               بازگشت به لیست
@@ -612,7 +612,7 @@ export const DescriptiveExamsPage: React.FC<DescriptiveExamsPageProps> = ({ show
                 <ActionButton
                   type="submit"
                   variant="primary"
-                  icon={bulkSaving ? Loader2 : Check}
+                  icon={bulkSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                   disabled={bulkSaving || filledEntriesCount === 0}
                 >
                   {bulkSaving ? 'در حال ذخیره...' : `ذخیره ${toPersianDigits(filledEntriesCount)} نمره`}
@@ -681,7 +681,7 @@ export const DescriptiveExamsPage: React.FC<DescriptiveExamsPageProps> = ({ show
                 <div className="text-sm font-medium text-slate-600">
                   هنوز نمره تشریحی ثبت نشده است.
                 </div>
-                <ActionButton variant="primary" icon={Plus} onClick={() => setMode('bulk')}>
+                <ActionButton variant="primary" icon={<Plus className="w-4 h-4" />} onClick={() => setMode('bulk')}>
                   ثبت اولین نمره
                 </ActionButton>
               </div>
@@ -806,7 +806,7 @@ export const DescriptiveExamsPage: React.FC<DescriptiveExamsPageProps> = ({ show
       {/* Edit Modal */}
       {editing && (
         <Modal
-          open={Boolean(editing)}
+          isOpen={Boolean(editing)}
           onClose={() => setEditing(null)}
           title={`ویرایش نمره — ${editing.student_name || ''}`}
           size="md"
@@ -887,8 +887,8 @@ export const DescriptiveExamsPage: React.FC<DescriptiveExamsPageProps> = ({ show
 
       {/* Delete Confirm Modal */}
       <ConfirmModal
-        open={Boolean(deleting)}
-        onClose={() => setDeleting(null)}
+        isOpen={Boolean(deleting)}
+        onCancel={() => setDeleting(null)}
         onConfirm={handleDeleteConfirm}
         title="حذف نمره تشریحی"
         message={

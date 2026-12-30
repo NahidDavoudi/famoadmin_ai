@@ -24,6 +24,11 @@ export {
   type ExamBuilderAnswerSyncReport,
   type GeneratedExamListItem,
   type GeneratedExamDetail,
+  type DescriptiveExamTerm,
+  type DescriptiveExamScoreItem,
+  type DescriptiveExamListQuery,
+  type DescriptiveExamCreateRequest,
+  type DescriptiveExamBulkCreateRequest,
 } from './api-adapter';
 export * from './lib/money';
 export * from './lib/print-mode';

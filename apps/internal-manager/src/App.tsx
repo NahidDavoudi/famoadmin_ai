@@ -240,7 +240,7 @@ export default function App() {
 
   const handleSelectExamTab = useCallback(
     (nextTab: ManagerExamTabId) => {
-      if (effectiveRole === 'supporter' && nextTab !== 'exams') return;
+      if (effectiveRole === 'supporter' && nextTab !== 'exams' && nextTab !== 'descriptive_exams') return;
       setActiveExamTab(nextTab);
       syncRouteToUrl('exams', nextTab);
     },
@@ -509,7 +509,9 @@ export default function App() {
       ? 'exams'
       : activeGroup;
   const visibleExamTab: ManagerExamTabId =
-    effectiveRole === 'supporter' && activeExamTab !== 'exams' ? 'exams' : activeExamTab;
+    effectiveRole === 'supporter' && activeExamTab !== 'exams' && activeExamTab !== 'descriptive_exams'
+      ? 'exams'
+      : activeExamTab;
   const visibleNavItems = getManagerNavItems(effectiveRole);
 
   const shortcutsModal = (
