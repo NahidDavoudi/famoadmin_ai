@@ -501,6 +501,14 @@ export interface FeatureApiAdapter {
   syncGeneratedExamAnswers?(id: number): Promise<ApiEnvelope<ExamBuilderAnswerSyncReport>>;
   renderGeneratedExamPdf?(id: number, payload: { type: 'question' | 'answersheet'; duration?: string }): Promise<ApiEnvelope<Record<string, unknown>>>;
   archiveGeneratedExam?(id: number): Promise<ApiEnvelope<{ archived: boolean; id: number }>>;
+
+  // ── Descriptive Exam Scores (آزمون تشریحی) ────────────────────────────────
+  listDescriptiveExams?(params?: DescriptiveExamListQuery, signal?: AbortSignal): Promise<ApiEnvelope<DescriptiveExamScoreItem[]>>;
+  listDescriptiveExamSubjects?(): Promise<ApiEnvelope<{ subjects: string[] }>>;
+  createDescriptiveExam?(payload: DescriptiveExamCreateRequest): Promise<ApiEnvelope<DescriptiveExamScoreItem>>;
+  createDescriptiveExamsBulk?(payload: DescriptiveExamBulkCreateRequest): Promise<ApiEnvelope<{ created_count: number; items: DescriptiveExamScoreItem[] }>>;
+  updateDescriptiveExam?(id: number, payload: Partial<DescriptiveExamCreateRequest>): Promise<ApiEnvelope<DescriptiveExamScoreItem>>;
+  deleteDescriptiveExam?(id: number): Promise<ApiEnvelope<{ deleted: boolean; id: number }>>;
 }
 
 export type ExamBuilderFacetLevel = 'lesson' | 'chapter' | 'subject0' | 'subject1';
@@ -733,6 +741,62 @@ export interface OnlineExamAdminItem {
   in_progress_count: number;
   created_at: string | null;
   participants?: OnlineExamParticipant[];
+}
+
+export type DescriptiveExamTerm = 'first' | 'second';
+
+export interface DescriptiveExamScoreItem {
+  id: number;
+  student_id: number;
+  student_name?: string;
+  grade?: number | null;
+  field?: string | null;
+  subject: string;
+  term: DescriptiveExamTerm;
+  term_label: string;
+  score: number;
+  max_score: number;
+  normalized_score_20: number | null;
+  exam_date: string;
+  note: string | null;
+  created_by_user_id?: number | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface DescriptiveExamListQuery {
+  page?: number;
+  per_page?: number;
+  student_id?: number;
+  subject?: string;
+  term?: DescriptiveExamTerm | '';
+  exam_date?: string;
+  date_from?: string;
+  date_to?: string;
+  search?: string;
+}
+
+export interface DescriptiveExamCreateRequest {
+  student_id: number;
+  subject: string;
+  term: DescriptiveExamTerm;
+  score: number;
+  max_score: number;
+  exam_date: string;
+  note?: string | null;
+}
+
+export interface DescriptiveExamBulkCreateRequest {
+  subject: string;
+  term: DescriptiveExamTerm;
+  max_score: number;
+  exam_date: string;
+  note?: string | null;
+  entries: Array<{
+    student_id: number;
+    score: number;
+    note?: string | null;
+  }>;
 }
 
 const FeatureApiContext = createContext<FeatureApiAdapter | null>(null);

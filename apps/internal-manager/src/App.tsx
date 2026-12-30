@@ -29,7 +29,7 @@ import {
 } from '@famo/ui';
 import { FeatureApiProvider, type PageId, type UserRole } from '@famo/feature-core';
 import { AppointmentsPage, SessionTemplatesPage } from '@famo/feature-appointments';
-import { ExamBuilderPage, ExamEntryPage, ExamsPage, FilesPage, OnlineExamsPage, ShelfPrintPage } from '@famo/feature-exams';
+import { DescriptiveExamsPage, ExamBuilderPage, ExamEntryPage, ExamsPage, FilesPage, OnlineExamsPage, ShelfPrintPage } from '@famo/feature-exams';
 import { StudentsPage } from '@famo/feature-students';
 import {
   APP_CONFIG,
@@ -46,7 +46,7 @@ import { ExamTodayBoard } from './components/ExamTodayBoard';
 
 export type ManagerGroupId = 'today' | 'appointments' | 'exams' | 'shelves' | 'students';
 export type ManagerAppointmentTabId = 'appointments' | 'session_templates';
-export type ManagerExamTabId = 'exams' | 'exam_entry' | 'online_exams' | 'exam_builder' | 'files';
+export type ManagerExamTabId = 'exams' | 'descriptive_exams' | 'exam_entry' | 'online_exams' | 'exam_builder' | 'files';
 export type ManagerSectionId =
   | 'today'
   | ManagerAppointmentTabId
@@ -76,6 +76,7 @@ export const MANAGER_APPOINTMENT_TABS: readonly PageTabItem<ManagerAppointmentTa
 
 export const MANAGER_EXAM_TABS: readonly PageTabItem<ManagerExamTabId>[] = [
   { id: 'exams', label: 'نتایج آزمون' },
+  { id: 'descriptive_exams', label: 'نمرات تشریحی' },
   { id: 'exam_entry', label: 'ثبت نتایج' },
   { id: 'online_exams', label: 'آزمون آنلاین' },
   { id: 'exam_builder', label: 'ساخت آزمون' },
@@ -108,7 +109,7 @@ export function resolveManagerRouteFromSearch(search: string): ManagerResolvedRo
   if (rawTab === 'session_templates') {
     group = 'appointments';
     appointmentTab = 'session_templates';
-  } else if (rawTab === 'exam_entry' || rawTab === 'online_exams' || rawTab === 'exam_builder' || rawTab === 'files') {
+  } else if (rawTab === 'descriptive_exams' || rawTab === 'exam_entry' || rawTab === 'online_exams' || rawTab === 'exam_builder' || rawTab === 'files') {
     group = 'exams';
     examTab = rawTab;
   } else if (rawTab === 'exams' && rawSection === 'shelves') {
@@ -122,7 +123,7 @@ export function resolveManagerRouteFromSearch(search: string): ManagerResolvedRo
   }
   if (
     group === 'exams' &&
-    (rawSection === 'exams' || rawSection === 'exam_entry' || rawSection === 'online_exams' || rawSection === 'exam_builder' || rawSection === 'files')
+    (rawSection === 'exams' || rawSection === 'descriptive_exams' || rawSection === 'exam_entry' || rawSection === 'online_exams' || rawSection === 'exam_builder' || rawSection === 'files')
   ) {
     examTab = rawSection;
   }
@@ -654,7 +655,7 @@ export default function App() {
         {visibleGroup === 'exams' && (() => {
           const visibleExamTabs =
             effectiveRole === 'supporter'
-              ? MANAGER_EXAM_TABS.filter((t) => t.id === 'exams')
+              ? MANAGER_EXAM_TABS.filter((t) => t.id === 'exams' || t.id === 'descriptive_exams')
               : MANAGER_EXAM_TABS;
           const hasExamTabBar = visibleExamTabs.length > 1;
           return (
@@ -683,6 +684,9 @@ export default function App() {
                       onNavigate={handleExamPageNavigate}
                       userRole={effectiveRole}
                     />
+                  )}
+                  {visibleExamTab === 'descriptive_exams' && (
+                    <DescriptiveExamsPage showToast={showToast} />
                   )}
                   {visibleExamTab === 'exam_entry' && <ExamEntryPage showToast={showToast} />}
                   {visibleExamTab === 'online_exams' && <OnlineExamsPage showToast={showToast} />}

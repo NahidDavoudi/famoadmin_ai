@@ -15,6 +15,7 @@ export type PageId =
   | 'courses'
   | 'tuition'
   | 'exams'
+  | 'descriptive_exams'
   | 'exam_builder'
   | 'admissions'
   | 'testimonials'

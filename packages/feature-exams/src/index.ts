@@ -1,4 +1,5 @@
 export { ExamsPage, type ExamsPageProps } from './ExamsPage';
+export { DescriptiveExamsPage, type DescriptiveExamsPageProps } from './DescriptiveExamsPage';
 export { OnlineExamsPage, type OnlineExamsPageProps } from './OnlineExamsPage';
 export { ExamBuilderPage, type ExamBuilderPageProps } from './ExamBuilderPage';
 export { BankTopicPicker, type BankTopicPickerProps } from './components/BankTopicPicker';

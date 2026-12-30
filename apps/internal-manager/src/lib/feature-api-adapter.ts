@@ -1056,4 +1056,62 @@ export const managerFeatureApiAdapter: FeatureApiAdapter = {
     });
     return toEnvelope(res, res.data);
   },
+
+  // Descriptive Exam Scores (نمرات تشریحی)
+  async listDescriptiveExams(params = {}, signal) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await apiClient.request<never[]>({
+      method: 'GET',
+      path: `/api/v1/descriptive-exams${suffix}`,
+      signal,
+    });
+    return toEnvelope(res, Array.isArray(res.data) ? res.data : []);
+  },
+
+  async listDescriptiveExamSubjects() {
+    const res = await apiClient.request<{ subjects: string[] }>({
+      method: 'GET',
+      path: '/api/v1/descriptive-exams/subjects',
+    });
+    return toEnvelope(res, res.data ?? { subjects: [] });
+  },
+
+  async createDescriptiveExam(payload) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/descriptive-exams',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async createDescriptiveExamsBulk(payload) {
+    const res = await apiClient.request<{ created_count: number; items: never[] }>({
+      method: 'POST',
+      path: '/api/v1/descriptive-exams/bulk',
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async updateDescriptiveExam(id, payload) {
+    const res = await apiClient.request<Record<string, unknown>>({
+      method: 'PUT',
+      path: `/api/v1/descriptive-exams/${encodeURIComponent(String(id))}`,
+      body: payload as never,
+    });
+    return toEnvelope(res, res.data as never);
+  },
+
+  async deleteDescriptiveExam(id) {
+    const res = await apiClient.request<{ deleted: boolean; id: number }>({
+      method: 'DELETE',
+      path: `/api/v1/descriptive-exams/${encodeURIComponent(String(id))}`,
+    });
+    return toEnvelope(res, res.data);
+  },
 };
