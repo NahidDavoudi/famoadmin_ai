@@ -13,6 +13,7 @@ import {
   ActionButton,
   Badge,
   JalaliDatePicker,
+  Modal,
   PageTabs,
   getTodayGregorianIso,
   toPersianDigits,
@@ -22,6 +23,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Copy,
+  Eye,
   FileText,
   KeyRound,
   Loader2,
@@ -128,6 +130,9 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
   const [history, setHistory] = useState<GeneratedExamListItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [busyExamId, setBusyExamId] = useState<number | null>(null);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
+  const [previewModalLoading, setPreviewModalLoading] = useState(false);
+  const [previewModalExam, setPreviewModalExam] = useState<GeneratedExamDetail | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -301,6 +306,22 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
     setShortageStrategy('relax_difficulty');
     void runPreview('relax_difficulty');
     showToast('تکمیل از سطح مجاور فعال شد و پیش‌نمایش به‌روزرسانی می‌شود.', 'info');
+  };
+
+  const handlePreviewFromHistory = async (examId: number) => {
+    if (!API.getGeneratedExam) return;
+    setPreviewModalOpen(true);
+    setPreviewModalLoading(true);
+    setPreviewModalExam(null);
+    try {
+      const res = await API.getGeneratedExam(examId);
+      setPreviewModalExam(res.data || null);
+    } catch (err) {
+      setPreviewModalOpen(false);
+      showToast(err instanceof Error ? err.message : 'دریافت پیش‌نمایش آزمون ناموفق بود.', 'error');
+    } finally {
+      setPreviewModalLoading(false);
+    }
   };
 
   const handleFinalizeFromHistory = async (exam: GeneratedExamListItem) => {
@@ -729,6 +750,25 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
                     variant="secondary"
                     size="sm"
                     onClick={() => {
+                      if (validBlueprintRows.length === 0) {
+                        showToast('ابتدا حداقل یک درس با تعداد سؤال معتبر انتخاب کنید.', 'info');
+                        return;
+                      }
+                      if (hasLocalMixError) {
+                        showToast('جمع تعداد آسان، متوسط و سخت در یکی از ردیف‌ها بیشتر از تعداد کل است.', 'error');
+                        return;
+                      }
+                      void runPreview();
+                    }}
+                    disabled={previewLoading}
+                  >
+                    {previewLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5" />}
+                    پیش‌نمایش
+                  </ActionButton>
+                  <ActionButton
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
                       const nextSeed = Math.floor(10000 + Math.random() * 899999);
                       setSeed(nextSeed);
                       void runPreview(undefined, nextSeed);
@@ -949,6 +989,15 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <ActionButton
+                        variant="secondary"
+                        size="sm"
+                        disabled={isBusy || previewModalLoading}
+                        onClick={() => void handlePreviewFromHistory(exam.id)}
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        پیش‌نمایش
+                      </ActionButton>
                       {exam.status === 'draft' && (
                         <>
                           <ActionButton
@@ -1011,6 +1060,138 @@ export const ExamBuilderPage: React.FC<ExamBuilderPageProps> = ({ showToast }) =
           </div>
         )}
       </PageTabs>
+
+      <Modal
+        isOpen={previewModalOpen}
+        onClose={() => {
+          setPreviewModalOpen(false);
+          setPreviewModalExam(null);
+        }}
+        title={previewModalExam?.title || 'پیش‌نمایش آزمون'}
+        subtitle={
+          previewModalExam
+            ? `${previewModalExam.student_name || 'عمومی'} · ${previewModalExam.exam_date_jalali || previewModalExam.exam_date}`
+            : 'در حال دریافت جزئیات آزمون...'
+        }
+        icon={<Eye className="w-5 h-5" />}
+        size="xl"
+        footer={
+          <div className="flex justify-end">
+            <ActionButton
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setPreviewModalOpen(false);
+                setPreviewModalExam(null);
+              }}
+            >
+              بستن
+            </ActionButton>
+          </div>
+        }
+      >
+        {previewModalLoading && (
+          <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+            در حال بارگذاری پیش‌نمایش سؤالات...
+          </div>
+        )}
+        {!previewModalLoading && previewModalExam && (
+          <div className="space-y-4 text-xs" dir="rtl">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                <div className="text-[11px] text-slate-500">وضعیت</div>
+                <div className="font-bold text-slate-800 mt-0.5">
+                  {previewModalExam.status === 'finalized' ? 'نهایی‌شده' : 'پیش‌نویس'}
+                </div>
+              </div>
+              <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-2.5">
+                <div className="text-[11px] text-emerald-700">تعداد سؤالات</div>
+                <div className="text-sm font-bold text-emerald-800 tabular-nums mt-0.5">
+                  {toPersianDigits(String(previewModalExam.actual_count))} / {toPersianDigits(String(previewModalExam.requested_count))}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                <div className="text-[11px] text-slate-500">شاخص سختی</div>
+                <div className="font-bold text-slate-800 tabular-nums mt-0.5">
+                  {previewModalExam.difficulty_index !== null
+                    ? `${toPersianDigits(previewModalExam.difficulty_index.toFixed(2))} (${previewModalExam.difficulty_label})`
+                    : previewModalExam.difficulty_label}
+                </div>
+              </div>
+              <div className="rounded-xl bg-sky-50 border border-sky-100 p-2.5">
+                <div className="text-[11px] text-sky-700">کلید پاسخ</div>
+                <div className="font-bold text-sky-800 tabular-nums mt-0.5">
+                  {previewModalExam.answer_sync
+                    ? `${toPersianDigits(String(previewModalExam.answer_sync.keys_already_cached + previewModalExam.answer_sync.keys_fetched_now))} آماده`
+                    : `${toPersianDigits(String(previewModalExam.selected_units.filter((u) => u.has_answer_key).length))} موجود`}
+                </div>
+              </div>
+            </div>
+
+            {previewModalExam.warnings.length > 0 && (
+              <div className="space-y-1.5">
+                {previewModalExam.warnings.map((w, wi) => (
+                  <div
+                    key={`${w.code}_${wi}`}
+                    className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 flex items-center gap-2"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>{w.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {previewModalExam.selected_units.length === 0 ? (
+              <div className="py-8 text-center text-slate-400">سؤالی برای نمایش وجود ندارد.</div>
+            ) : (
+              <div className="max-h-96 overflow-y-auto rounded-xl border border-slate-200">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-600 sticky top-0">
+                    <tr>
+                      <th className="py-2 px-3 text-right font-semibold">#</th>
+                      <th className="py-2 px-3 text-right font-semibold">درس / مبحث</th>
+                      <th className="py-2 px-3 text-right font-semibold">سختی</th>
+                      <th className="py-2 px-3 text-right font-semibold">منبع</th>
+                      <th className="py-2 px-3 text-right font-semibold">کلید</th>
+                      <th className="py-2 px-3 text-right font-semibold">خلاصه سؤال</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {previewModalExam.selected_units.map((u) => (
+                      <tr key={u.unit_key} className="hover:bg-slate-50">
+                        <td className="py-2 px-3 tabular-nums text-slate-500">{toPersianDigits(String(u.position))}</td>
+                        <td className="py-2 px-3 text-slate-700">
+                          <div className="font-medium">{u.lesson}</div>
+                          <div className="text-[10px] text-slate-400 truncate max-w-[200px]">
+                            {[u.chapter, u.subject0].filter(Boolean).join(' · ')}
+                          </div>
+                        </td>
+                        <td className="py-2 px-3">
+                          <span className={`inline-block rounded-full border px-2 py-0.5 text-[10px] ${DIFF_BADGE_CLASSES[u.difficulty_bucket] || DIFF_BADGE_CLASSES.unknown}`}>
+                            {DIFF_LABELS[u.difficulty_bucket] || 'نامشخص'}
+                            {u.borrowed_from ? ' (قرضی)' : ''}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-[11px] text-slate-600">{u.primary_ref_type || '—'}</td>
+                        <td className="py-2 px-3 text-[10px]">
+                          {u.has_answer_key ? (
+                            <span className="text-emerald-700 font-medium">موجود</span>
+                          ) : (
+                            <span className="text-sky-700">دریافت بعد از ساخت</span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-slate-500 max-w-[280px] truncate">{u.snippet || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };

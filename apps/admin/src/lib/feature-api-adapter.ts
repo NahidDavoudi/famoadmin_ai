@@ -199,4 +199,162 @@ export const adminFeatureApiAdapter: FeatureApiAdapter = {
     const res = await famoApiClient.tutoring.deleteClassroom(id);
     return { success: true, data: res.data };
   },
+
+  // Exam Builder (موتور ساخت آزمون)
+  async getExamBuilderFacets(params, signal) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/exam-builder/facets?${qs.toString()}`,
+      signal,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async previewGeneratedExam(payload) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/exam-builder/preview',
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async listGeneratedExams(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await famoApiClient.request<{ exams: never[] }>({
+      method: 'GET',
+      path: `/api/v1/exam-builder/exams${suffix}`,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async getGeneratedExam(id) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'GET',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}`,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async createGeneratedExam(payload) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/exam-builder/exams',
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async replaceGeneratedExamQuestion(id, payload) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/replace-question`,
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async finalizeGeneratedExam(id, payload = {}) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/finalize`,
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async syncGeneratedExamAnswers(id) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/sync-answers`,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async renderGeneratedExamPdf(id, payload) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}/pdf`,
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async archiveGeneratedExam(id) {
+    const res = await famoApiClient.request<{ archived: boolean; id: number }>({
+      method: 'DELETE',
+      path: `/api/v1/exam-builder/exams/${encodeURIComponent(String(id))}`,
+    });
+    return { success: true, data: res.data };
+  },
+
+  // Descriptive Exam Scores (نمرات تشریحی)
+  async listDescriptiveExams(params = {}, signal) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    const res = await famoApiClient.request<never[]>({
+      method: 'GET',
+      path: `/api/v1/descriptive-exams${suffix}`,
+      signal,
+    });
+    return {
+      success: true,
+      data: Array.isArray(res.data) ? res.data : [],
+      pagination: res.pagination ?? null,
+    };
+  },
+
+  async listDescriptiveExamSubjects() {
+    const res = await famoApiClient.request<{ subjects: string[] }>({
+      method: 'GET',
+      path: '/api/v1/descriptive-exams/subjects',
+    });
+    return { success: true, data: res.data ?? { subjects: [] } };
+  },
+
+  async createDescriptiveExam(payload) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'POST',
+      path: '/api/v1/descriptive-exams',
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async createDescriptiveExamsBulk(payload) {
+    const res = await famoApiClient.request<{ created_count: number; items: never[] }>({
+      method: 'POST',
+      path: '/api/v1/descriptive-exams/bulk',
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async updateDescriptiveExam(id, payload) {
+    const res = await famoApiClient.request<Record<string, unknown>>({
+      method: 'PUT',
+      path: `/api/v1/descriptive-exams/${encodeURIComponent(String(id))}`,
+      body: payload as never,
+    });
+    return { success: true, data: res.data as never };
+  },
+
+  async deleteDescriptiveExam(id) {
+    const res = await famoApiClient.request<{ deleted: boolean; id: number }>({
+      method: 'DELETE',
+      path: `/api/v1/descriptive-exams/${encodeURIComponent(String(id))}`,
+    });
+    return { success: true, data: res.data };
+  },
 };

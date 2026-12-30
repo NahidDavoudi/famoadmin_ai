@@ -34,6 +34,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { StudentsPage } from './pages/StudentsPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { InstructorsPage } from './pages/InstructorsPage';
+import { ExamBuilderPage } from '@famo/feature-exams';
 import { ExamsPage } from './pages/ExamsPage';
 import { SupportersPage } from './pages/SupportersPage';
 import { BlogPage } from './pages/BlogPage';
@@ -624,6 +625,7 @@ export default function App() {
           hideEmptyEntryAction
         />
       )}
+      {currentPage === 'exam_builder' && <ExamBuilderPage showToast={showToast} />}
 
       {currentPage === 'supporters' && (
         <SupportersPage

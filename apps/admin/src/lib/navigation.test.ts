@@ -30,7 +30,7 @@ test('NAV_GROUPS defines the 6 groups in exact order and excludes analytics/blog
   ]);
 
   assert.equal(NAV_GROUPS.length, 6);
-  assert.equal(VALID_PAGE_IDS.length, 14);
+  assert.equal(VALID_PAGE_IDS.length, 15);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('analytics'), false);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('blog-editor'), false);
   assert.equal((VALID_PAGE_IDS as readonly string[]).includes('appointments'), false);
@@ -44,7 +44,7 @@ test('NAV_GROUPS defines the 6 groups in exact order and excludes analytics/blog
       { id: 'overview', tabs: ['overview'] },
       { id: 'people', tabs: ['students', 'supporters', 'instructors', 'internal_managers'] },
       { id: 'courses-tuition', tabs: ['courses', 'tuition'] },
-      { id: 'exams', tabs: ['exams'] },
+      { id: 'exams', tabs: ['exams', 'exam_builder'] },
       { id: 'site-content', tabs: ['admissions', 'testimonials', 'blog'] },
       { id: 'monitoring', tabs: ['activity_logs', 'teacher_checkins', 'reports'] },
     ]
@@ -61,6 +61,7 @@ test('LEGACY_TAB_MAP redirects every legacy ?tab=<old> URL via replaceState targ
     ['courses', 'courses-tuition', 'courses'],
     ['tuition', 'courses-tuition', 'tuition'],
     ['exams', 'exams', 'exams'],
+    ['exam_builder', 'exams', 'exam_builder'],
     ['exam_entry', 'exams', 'exams'],
     ['files', 'exams', 'exams'],
     ['appointments', 'overview', 'overview'],
@@ -193,10 +194,10 @@ test('role guards filter tabs and remove empty groups for admin, supporter, and 
     getVisibleTabsForGroup('courses-tuition', 'supporter', true).map((t) => t.id),
     ['courses', 'tuition']
   );
-  // Single visible tab in exams -> tab bar hidden
+  // exams now has 2 tabs (results + exam builder)
   assert.deepEqual(
     getVisibleTabsForGroup('exams', 'supporter', true).map((t) => t.id),
-    ['exams']
+    ['exams', 'exam_builder']
   );
   assert.deepEqual(
     getVisibleTabsForGroup('monitoring', 'supporter', true).map((t) => t.id),

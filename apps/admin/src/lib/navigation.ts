@@ -56,7 +56,10 @@ export const NAV_GROUPS: readonly NavGroupConfig[] = [
   {
     id: 'exams',
     label: 'آزمون‌ها',
-    tabs: [{ id: 'exams', label: 'نتایج آزمون' }],
+    tabs: [
+      { id: 'exams', label: 'نتایج آزمون' },
+      { id: 'exam_builder', label: 'ساخت آزمون' },
+    ],
   },
   {
     id: 'site-content',
@@ -102,6 +105,7 @@ export const LEGACY_TAB_MAP: Readonly<Record<string, RouteTarget>> = {
   courses: { group: 'courses-tuition', section: 'courses' },
   tuition: { group: 'courses-tuition', section: 'tuition' },
   exams: { group: 'exams', section: 'exams' },
+  exam_builder: { group: 'exams', section: 'exam_builder' },
   exam_entry: { group: 'exams', section: 'exams' },
   files: { group: 'exams', section: 'exams' },
   appointments: { group: 'overview', section: 'overview' },
