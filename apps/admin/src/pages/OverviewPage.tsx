@@ -5,6 +5,7 @@ import type { DashboardStats, PageId, ToastType } from '../types';
 import type { ActivityLogItem } from '../lib/activity-log';
 import { getActionBadgeStyle } from './ActivityLogsPage';
 import { AvgByFieldBarChart } from '../components/Charts';
+import { SmartAlertsCard } from '../components/SmartAlertsCard';
 
 interface OverviewPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -108,6 +109,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ showToast, onNavigat
           );
         })}
       </div>
+
+      {/* Proactive Smart Alerts */}
+      <SmartAlertsCard onNavigate={onNavigate} />
 
       {/* Average Percentage by Field Chart */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">

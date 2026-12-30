@@ -47,13 +47,14 @@ import { TuitionRecordPaymentModal } from './components/TuitionRecordPaymentModa
 import { TuitionTermDetailsModal } from './components/TuitionTermDetailsModal';
 import { TuitionSuggestionsTab } from './components/TuitionSuggestionsTab';
 import { TuitionAuditLogTab } from './components/TuitionAuditLogTab';
+import { TuitionReceiptsTab } from './components/TuitionReceiptsTab';
 import { StudentTuitionStatementModal } from './components/StudentTuitionStatementModal';
 import {
   TuitionPrintSheet,
   type TuitionPrintPayload,
 } from './components/TuitionPrintSheet';
 
-type TuitionSubTab = 'terms' | 'suggestions' | 'audit';
+type TuitionSubTab = 'terms' | 'suggestions' | 'audit' | 'receipts';
 
 export interface TuitionPageProps {
   showToast: (message: string, type?: ToastType) => void;
@@ -79,7 +80,7 @@ const TUITION_TERMS_SORT_CONFIG: TableSortConfig<TuitionTermsSortKey> = {
 function getInitialSubTabFromUrl(): TuitionSubTab {
   if (typeof window === 'undefined') return 'terms';
   const sub = new URLSearchParams(window.location.search).get('subtab');
-  if (sub === 'suggestions' || sub === 'audit') return sub;
+  if (sub === 'suggestions' || sub === 'audit' || sub === 'receipts') return sub;
   return 'terms';
 }
 
@@ -544,7 +545,9 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                   ? 'تخصیص ترم جدید'
                   : subTab === 'audit'
                     ? 'لاگ ممیزی شهریه'
-                    : 'مدیریت ترم‌های شهریه'}
+                    : subTab === 'receipts'
+                      ? 'رسیدهای کارت‌به‌کارت'
+                      : 'مدیریت ترم‌های شهریه'}
               </span>
             </h1>
           ) : subTab === 'terms' ? (
@@ -592,6 +595,16 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
                 className="whitespace-nowrap"
               >
                 CSV
+              </ActionButton>
+              <ActionButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => handleSelectSubTab('receipts')}
+                icon={<FileText className="w-4 h-4" />}
+                className="whitespace-nowrap"
+              >
+                رسیدهای ارسالی
               </ActionButton>
               {canSeeAuditLog && (
                 <ActionButton
@@ -956,6 +969,15 @@ export const TuitionPage: React.FC<TuitionPageProps> = ({
 
       {/* View 3: Admin-only Audit Log */}
       {subTab === 'audit' && canSeeAuditLog && <TuitionAuditLogTab showToast={showToast} />}
+
+      {/* View 4: Student Card-to-Card Receipts */}
+      {subTab === 'receipts' && (
+        <TuitionReceiptsTab
+          isAdmin={isAdmin}
+          showToast={showToast}
+          onApproved={() => loadTerms(page)}
+        />
+      )}
 
       {/* Modals */}
       <TuitionRecordPaymentModal
