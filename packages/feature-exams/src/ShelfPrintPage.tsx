@@ -711,9 +711,12 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
   }, [selectedShelves, queueConfigs]);
 
   const resolveDownloadUrl = useCallback(
-    (artifactId: string, fallbackUrl?: string) => {
-      if (API.getLernitoPdfDownloadUrl) return API.getLernitoPdfDownloadUrl(artifactId);
-      return fallbackUrl || '#';
+    (artifactId: string, fallbackUrl?: string, forceDownload = false) => {
+      const base = API.getLernitoPdfDownloadUrl
+        ? API.getLernitoPdfDownloadUrl(artifactId)
+        : fallbackUrl || '#';
+      if (!forceDownload || base === '#') return base;
+      return `${base}${base.includes('?') ? '&' : '?'}download=1`;
     },
     [API]
   );
@@ -1356,9 +1359,10 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                                   href={resolveDownloadUrl(resItem.artifact_id, resItem.download_url)}
                                   target="_blank"
                                   rel="noopener noreferrer"
+                                  title="باز کردن PDF در تب جدید"
                                   className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 transition-colors"
                                 >
-                                  <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                     <span className="truncate max-w-[240px]">
                                       {resItem.download_file_name || resItem.file_name || `${resItem.type === 'answersheet' ? 'پاسخنامه' : 'صورت‌سوال'}${resItem.student_name ? ` · ${resItem.student_name}` : ''}`}
                                     </span>
@@ -1689,20 +1693,45 @@ export const ShelfPrintPage: React.FC<ShelfPrintPageProps> = ({ showToast }) => 
                 data={historyPdfs}
                 rowKey={(row) => row.artifact_id}
                 ariaLabel="جدول تاریخچه فایل‌های چاپ‌شده"
-                actionsHeader="دانلود"
-                actionsHeaderClassName="w-24 text-center"
-                actionsCellClassName="w-24 text-center whitespace-nowrap"
-                renderActions={(row) => (
-                  <a
-                    href={resolveDownloadUrl(row.artifact_id, row.download_url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/5"
-                  >
-                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                    دانلود
-                  </a>
-                )}
+                actionsHeader="فایل"
+                actionsHeaderClassName="w-32 text-center"
+                actionsCellClassName="w-32 text-center whitespace-nowrap"
+                renderActions={(row) =>
+                  row.kind === 'zip' ? (
+                    <a
+                      href={resolveDownloadUrl(row.artifact_id, row.download_url, true)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/5"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      دانلود
+                    </a>
+                  ) : (
+                    <div className="inline-flex items-center gap-1">
+                      <a
+                        href={resolveDownloadUrl(row.artifact_id, row.download_url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="باز کردن PDF در تب جدید"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        باز کردن
+                      </a>
+                      <a
+                        href={resolveDownloadUrl(row.artifact_id, row.download_url, true)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="دانلود فایل PDF"
+                        aria-label={`دانلود ${row.display_title || row.file_name}`}
+                        className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-1.5 text-slate-500 hover:text-primary hover:bg-primary/5"
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      </a>
+                    </div>
+                  )
+                }
               />
             )}
           </div>
