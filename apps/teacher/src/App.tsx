@@ -473,6 +473,8 @@ export default function App() {
       toasts={toasts}
       onDismissToast={dismissToast}
       contentMaxWidthClass="max-w-5xl"
+      panelId="teacher"
+      focusSidebarMode
     >
       <div className="flex items-center justify-end mb-3">
         <NotificationBell

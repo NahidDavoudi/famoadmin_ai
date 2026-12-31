@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Keyboard,
   Loader2,
@@ -61,6 +61,11 @@ export interface SidebarProps<TId extends string = string> {
   isCollapsedDesktop?: boolean;
   /** Toggle desktop collapse (rendered only when provided) */
   onToggleCollapsedDesktop?: () => void;
+  /**
+   * Focus mode for desktop: expands sidebar as a floating overlay above content
+   * with a click-outside backdrop, auto-collapses on navigation/Escape.
+   */
+  focusSidebarMode?: boolean;
 }
 
 /** localStorage key persisting the desktop collapse preference across panels */
@@ -107,9 +112,28 @@ export function Sidebar<TId extends string = string>({
   footerExtra,
   isCollapsedDesktop = false,
   onToggleCollapsedDesktop,
+  focusSidebarMode = false,
 }: SidebarProps<TId>) {
   const [loggingOut, setLoggingOut] = useState(false);
   const collapsed = isCollapsedDesktop;
+
+  useEffect(() => {
+    const hasOpenMobile = isOpenMobile;
+    const hasOpenFocusDesktop = focusSidebarMode && !collapsed && Boolean(onToggleCollapsedDesktop);
+    if (!hasOpenMobile && !hasOpenFocusDesktop) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (hasOpenMobile) {
+        onCloseMobile();
+      } else if (hasOpenFocusDesktop && onToggleCollapsedDesktop) {
+        onToggleCollapsedDesktop();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpenMobile, focusSidebarMode, collapsed, onCloseMobile, onToggleCollapsedDesktop]);
 
   const resolvedTitle = panelTitle ?? brandTitle ?? '';
   const resolvedUserName =
@@ -169,10 +193,22 @@ export function Sidebar<TId extends string = string>({
         />
       )}
 
+      {/* Desktop Focus Mode Overlay (click outside to auto-collapse) */}
+      {focusSidebarMode && !collapsed && onToggleCollapsedDesktop && (
+        <div
+          id="sidebarFocusOverlay"
+          aria-hidden="true"
+          onClick={onToggleCollapsedDesktop}
+          className="hidden md:block fixed inset-0 bg-slate-950/20 backdrop-blur-[1px] z-40"
+        />
+      )}
+
       {/* Sidebar */}
       <aside
         id="sidebar"
-        className={`fixed top-0 right-0 bottom-0 z-50 bg-primary-800 text-slate-100 flex flex-col transition-all duration-300 ease-out shadow-xl md:shadow-none ${
+        className={`fixed top-0 right-0 bottom-0 z-50 bg-primary-800 text-slate-100 flex flex-col transition-[width,transform,box-shadow] duration-200 ease-out shadow-xl ${
+          focusSidebarMode && !collapsed ? 'md:shadow-2xl' : 'md:shadow-none'
+        } ${
           collapsed ? 'md:w-[76px]' : 'w-64 md:w-72'
         } ${isOpenMobile ? 'translate-x-0' : 'translate-x-full md:translate-x-0'}`}
       >
@@ -263,6 +299,9 @@ export function Sidebar<TId extends string = string>({
                 onClick={() => {
                   onNavigate(item.id);
                   onCloseMobile();
+                  if (focusSidebarMode && !collapsed && onToggleCollapsedDesktop) {
+                    onToggleCollapsedDesktop();
+                  }
                 }}
                 title={collapsed ? item.label : undefined}
                 aria-label={collapsed ? item.label : undefined}

@@ -50,6 +50,12 @@ export interface AppShellProps<TId extends string = string> {
   onToggleDesktopCollapsed?: () => void;
   /** Optional panel identifier for isolated sidebar collapse storage */
   panelId?: string;
+  /**
+   * Focus mode for desktop sidebar: keeps main content margin locked to the
+   * collapsed rail width, opens sidebar as an overlay, and auto-collapses when
+   * clicking empty space / pressing Escape / navigating.
+   */
+  focusSidebarMode?: boolean;
 }
 
 /**
@@ -84,10 +90,11 @@ export function AppShell<TId extends string = string>({
   isDesktopCollapsed: isDesktopCollapsedProp,
   onToggleDesktopCollapsed,
   panelId,
+  focusSidebarMode = false,
 }: AppShellProps<TId>) {
   const [internalMobileOpen, setInternalMobileOpen] = useState(false);
-  const [internalCollapsed, setInternalCollapsed] = useState(
-    () => readSidebarCollapsedPreference(panelId)
+  const [internalCollapsed, setInternalCollapsed] = useState(() =>
+    focusSidebarMode ? true : readSidebarCollapsedPreference(panelId)
   );
 
   const mobileOpen = isOpenMobile ?? internalMobileOpen;
@@ -100,7 +107,9 @@ export function AppShell<TId extends string = string>({
     (() =>
       setInternalCollapsed((prev) => {
         const next = !prev;
-        writeSidebarCollapsedPreference(next, panelId);
+        if (!focusSidebarMode) {
+          writeSidebarCollapsedPreference(next, panelId);
+        }
         return next;
       }));
 
@@ -124,6 +133,7 @@ export function AppShell<TId extends string = string>({
         footerExtra={footerExtra}
         isCollapsedDesktop={isDesktopCollapsed}
         onToggleCollapsedDesktop={handleToggleDesktopCollapsed}
+        focusSidebarMode={focusSidebarMode}
       />
     ) : null);
 
@@ -148,8 +158,8 @@ export function AppShell<TId extends string = string>({
 
       <main
         className={`flex-1 min-w-0 ${
-          isDesktopCollapsed ? 'md:mr-[76px]' : 'md:mr-72'
-        } pt-16 md:pt-0 transition-[margin] duration-300 ease-out`}
+          focusSidebarMode || isDesktopCollapsed ? 'md:mr-[76px]' : 'md:mr-72'
+        } pt-16 md:pt-0 ${focusSidebarMode ? '' : 'transition-[margin] duration-200 ease-out'}`}
       >
         {topBanner}
         <div className={`${contentPaddingClass} mx-auto ${contentMaxWidthClass}`}>{children}</div>
