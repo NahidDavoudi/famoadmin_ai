@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 @import "../../../packages/ui/src/styles/index.css";
 @import "../../../packages/feature-core/src/styles/sources.css";
 @import "../../../packages/feature-exams/src/styles/print.css";
